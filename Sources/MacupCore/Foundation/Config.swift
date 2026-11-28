@@ -98,6 +98,12 @@ public struct Config {
         # Offer to delete simulators nobody used for this many days
         simulator_days = 30
 
+        # Offer AI chats older than this many days (clean.ai_chats_old)
+        ai_chat_days = 14
+
+        # A memory file counts as untouched after this many days (check.ai_memory)
+        memory_days = 60
+
         # A project counts as stale when nothing in it changed for this many days
         stale_project_days = 90
 
@@ -209,6 +215,8 @@ public struct Settings {
     public var keepReports: Int
     public var staleProjectDays: Int
     public var simulatorDays: Int
+    public var aiChatDays: Int
+    public var memoryDays: Int
     public var stepSeconds: Int
     public var level: Int
     public var devPrefixes: String
@@ -224,6 +232,8 @@ public struct Settings {
         keepReports = Config.num(config.value("keep_reports", "20"), 20)
         staleProjectDays = Config.num(config.value("stale_project_days", "90"), 90)
         simulatorDays = Config.num(config.value("simulator_days", "30"), 30)
+        aiChatDays = Config.num(config.value("ai_chat_days", "14"), 14)
+        memoryDays = Config.num(config.value("memory_days", "60"), 60)
         var step = Config.num(config.value("step_timeout_minutes", "60"), 60).saturatingTimes(60)
         if let seconds = env.stepSecsHook { step = Config.num(seconds, step) }   // seconds, for the tests
         stepSeconds = step

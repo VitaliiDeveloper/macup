@@ -2023,9 +2023,9 @@
     "uk": "…і ще %s сесій, старших за %s днів, які Claude.app досі показує",
     "ru": "…и ещё %s сессий старше %s дней, которые Claude.app всё ещё показывает"
   },
-  "%s: %s sessions kept — in use, changed in the last day, or holding a memory file": {
-    "uk": "%s: залишено сесій: %s — у роботі, змінені за останню добу або містять файл пам'яті",
-    "ru": "%s: оставлено сессий: %s — в работе, изменены за последние сутки или содержат файл памяти"
+  "%s: %s sessions kept — in use, changed in the last day, shown in Claude.app, or holding a memory file": {
+    "uk": "%s: залишено сесій: %s — у роботі, змінені за останню добу, показані в Claude.app або містять файл пам'яті",
+    "ru": "%s: оставлено сессий: %s — в работе, изменены за последние сутки, показаны в Claude.app или содержат файл памяти"
   },
   "%s sessions kept": {
     "uk": "залишено сесій: %s",
@@ -2035,8 +2035,8 @@
     "uk": "%s і ще %s",
     "ru": "%s и ещё %s"
   },
-  "Claude.app's session folder holds no session records; no Claude Code chats are offered": {
-    "uk": "Папка сесій Claude.app не містить записів сесій; чати Claude Code не пропонуються",
-    "ru": "Папка сессий Claude.app не содержит записей сессий; чаты Claude Code не предлагаются"
+  "Claude.app holds no Claude Code session records; no Claude Code chats are offered": {
+    "uk": "Claude.app не має записів сесій Claude Code; чати Claude Code не пропонуються",
+    "ru": "В Claude.app нет записей сессий Claude Code; чаты Claude Code не предлагаются"
   }
 }

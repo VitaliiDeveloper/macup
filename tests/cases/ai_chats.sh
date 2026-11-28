@@ -19,7 +19,7 @@ env HOME="$home" macup_run check --only clean.ai_chats_gone,clean.ai_chats_old -
   && pass "AI chats: a check lists them and deletes nothing" || { fail "AI chats: check"; grep -i chat "$work/chats.out"; }
 env HOME="$home" macup_run clean --level aggressive --only clean.ai_chats_gone,clean.ai_chats_old --no-color </dev/null >/dev/null 2>&1
 [ -f "$projects/$(enc "$home/Projects/Live")/$OLD.jsonl" ] && pass "AI chats: nothing goes without a pick, even at --level aggressive" || fail "AI chats: went without a pick"
-(sleep 2; printf '1-20\n'; sleep 1; printf 'y\n'; until_done "$work/chats.pick") \
+(sleep 2; printf '1,2\n'; sleep 1; printf 'y\n'; until_done "$work/chats.pick") \
   | script -q /dev/null env HOME="$home" macup_run check --only clean.ai_chats_gone,clean.ai_chats_old --no-color >"$work/chats.pick" 2>&1
 [ -f "$home/.Trash/$WT.jsonl" ] && [ -f "$home/.Trash/$OLD.jsonl" ] && [ ! -e "$projects/$(enc "$home/Projects/Live")/$OLD.jsonl" ] \
   && [ -f "$projects/$(enc "$home/Projects/App/.claude/worktrees/w")/$SHOWN.jsonl" ] && [ -f "$projects/$(enc "$home/Projects/Live")/$NEW.jsonl" ] \

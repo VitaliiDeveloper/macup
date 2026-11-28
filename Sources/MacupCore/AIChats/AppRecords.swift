@@ -16,7 +16,7 @@ struct AppSession {
 enum AppRecords {
     case absent
     case unreadable
-    /// The folder is there with no session record in it: nothing protects the sessions the app may show.
+    /// Claude.app is there with no session record: nothing protects the sessions it may show.
     case empty
     case loaded([AppSession])
 
@@ -25,8 +25,13 @@ enum AppRecords {
     static func folder(_ home: String) -> String { home + "/Library/Application Support/Claude/claude-code-sessions" }
 
     static func load(home: String, transcriptIDs: Set<String>, now: Date) -> AppRecords {
-        let root = folder(home)
-        guard Checks.exists(root) else { return .absent }
+        let library = home + "/Library", support = library + "/Application Support", claude = support + "/Claude", root = folder(home)
+        // only a Claude folder that is not there means no Claude.app: one on a disk that is not mounted, or records an update
+        // moved, must offer nothing
+        if !Checks.exists(claude) {
+            return errno == ENOENT && !Run.isSymlink(library) && !Run.isSymlink(support) ? .absent : .unreadable
+        }
+        if !Checks.exists(root) { return Run.isDirectory(claude) && !Run.isSymlink(claude) ? .empty : .unreadable }
         var sessions: [AppSession] = [], knownFormat = false
         guard let accounts = Cleaners.sortedNames(root) else { return .unreadable }
         for account in accounts where Run.isDirectory(root + "/" + account) {
@@ -38,7 +43,7 @@ enum AppRecords {
                     // JSONSerialization, not JSONValue: the records run to hundreds of MB, and check.sizes reads them on every run
                     guard let data = FileManager.default.contents(atPath: records + "/" + name),
                           let json = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else { return .unreadable }
-                    guard let fields = json as? [String: Any] else { continue }
+                    guard let fields = json as? [String: Any] else { return .unreadable }
                     if fields["cliSessionId"] is String, isBool(fields["isArchived"]) { knownFormat = true }
                     sessions.append(session(fields))
                 }
@@ -72,6 +77,14 @@ enum AppRecords {
         if let date = formatter.date(from: text) { return date }
         formatter.formatOptions.insert(.withFractionalSeconds)
         return formatter.date(from: text)
+    }
+
+    /// Unreadable or empty records offer nothing.
+    var readable: Bool {
+        switch self {
+        case .unreadable, .empty: false
+        case .absent, .loaded: true
+        }
     }
 
     var sessions: [AppSession] {

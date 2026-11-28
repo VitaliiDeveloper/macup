@@ -73,18 +73,28 @@ extension Cleanup {
         if freed >= 1024 { out.ok("%s: freed %s", candidate.label, Size.hum(freed)) } else { out.ok("%s: cleaned", candidate.label) }
     }
 
-    /// The paths of sessions not in use: a session modified in the last day, or with a file open, stays whole.
+    /// The paths of sessions not in use: a session modified in the last day, with a file open, or that Claude.app shows again
+    /// since the pick was offered, stays whole.
     static func idleSessions(_ run: Run, _ label: String, _ paths: [String]) -> [String] {
-        let open = SessionBusy.openPaths(openFiles(run.shell)), now = Date()
+        let open = SessionBusy.openPaths(openFiles(run.shell)), now = Date(), records = currentRecords(run, now: now)
+        let visible = records.visibleIDs()
         var busy = Set<String>()
         for (id, group) in Dictionary(grouping: paths.filter { !$0.isEmpty }, by: { SessionBusy.sessionID(of: $0) ?? $0 })
-        where SessionBusy.busy(group, open: open, now: now) {
+        where !records.readable || visible.contains(id) || SessionBusy.busy(group, open: open, now: now) {
             busy.insert(id)
         }
         guard !busy.isEmpty else { return paths }
-        run.out.info("%s: %s sessions kept — in use, changed in the last day, or holding a memory file", label, String(busy.count))
+        run.out.info("%s: %s sessions kept — in use, changed in the last day, shown in Claude.app, or holding a memory file", label, String(busy.count))
         run.skipped.append("\(label) (\(run.out.i18n.format("%s sessions kept", args: [String(busy.count)])))")
         return paths.filter { !busy.contains(SessionBusy.sessionID(of: $0) ?? $0) }
+    }
+
+    /// Claude.app's records as they are now; one read serves the candidates of one pick, since it takes seconds.
+    static func currentRecords(_ run: Run, now: Date) -> AppRecords {
+        if let cached = run.executeRecords, now.timeIntervalSince(cached.at) < 30 { return cached.records }
+        let home = run.env.home, records = AppRecords.load(home: home, transcriptIDs: ClaudeProjects.transcriptIDs(home: home), now: now)
+        run.executeRecords = (now, records)
+        return records
     }
 
     /// `del`: false only when safe_path refused the path (the report says so).

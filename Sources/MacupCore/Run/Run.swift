@@ -34,6 +34,7 @@ public final class Run {
     public let sudo: SudoKeep
     var leftovers: Leftovers.State?
     var aiChats: AIChatScan?
+    var executeRecords: (at: Date, records: AppRecords)?
     var reportDone = false
     var quietDescriptor: Int32?
 

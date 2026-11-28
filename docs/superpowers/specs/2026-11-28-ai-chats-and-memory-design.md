@@ -101,9 +101,15 @@ encoding rule. App records outlive the transcripts. Without this fallback, a dir
 become unknown for good, and the "gone or moved project" memory flag could never fire for it. `~/.claude.json` is no
 help: it drops projects that are gone.
 
-**Bound:** read the newest transcripts first, then the subagent ones. Lines are capped at 1 MB, and reading stops at
-the first match. On the owner's Mac this resolves 291 of 295 dirs in 0.16 s, reading 4 MB. `check.sizes` runs in
-every scheduled check, so the resolver must stay within this bound.
+**Per session, not per dir (builder, after review):** the encoding is lossy, so `my-app`, `my_app` and `my.app`
+share one dir. Each session takes the folder its own transcript (or, for an orphan, its newest subagent transcript)
+names on its first matching line. A session whose transcript names none takes the dir's folder only when the dir's
+sessions name exactly one; otherwise it is unknown. The dir's own folder (for the memory report) is that one folder,
+or a live one among several.
+
+**Bound:** lines are capped at 1 MB and each file at 4 MB, and reading a file stops at its first match. On the owner's
+Mac a check of both chat tasks, Claude.app's records included, takes 2.8 s. `check.sizes` runs in every scheduled
+check, so the resolver must stay within this bound.
 
 A dir still without a match is **unknown**, and its chats are never offered. Orphaned sessions are the one exception
 (see New tasks).

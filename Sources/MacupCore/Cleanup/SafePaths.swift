@@ -20,15 +20,22 @@ public struct SafePaths {
                         "*.sqlite", "*/User", "*/User/*", "*/Backups", "*/Backups/*", "*/gradle.properties", "*/settings.xml", "*/.android/avd*",
                         "*/.android/*key*", "*/.ssh*", "*/.gnupg*", "*/Keychains*", "*/.aws", "*/.aws/*", "*/.kube", "*/.kube/*", "*/.netrc",
                         "*/.config", "*/.config/*", "*/.claude", "*/.claude/*", "*/org.sparkle-project.Sparkle", "*/org.sparkle-project.Sparkle/*",
-                        "*.ShipIt", "*.ShipIt/*"]
+                        "*.ShipIt", "*.ShipIt/*", "*/.codex/memories*", "*/MEMORY.md", "*/CLAUDE.md", "*/AGENTS.md", "*/GEMINI.md"]
 
     public func aiPath(_ path: String) -> Bool {
         if Bash.holds(path, "/../") || Bash.ends(path, "/..") || Bash.holds(path, "/./") || Bash.ends(path, "/.") { return false }
         func after(_ prefix: String) -> String { String(decoding: path.utf8.dropFirst(prefix.utf8.count), as: UTF8.self) }
-        let history = home + "/.claude/file-history/"
+        let claude = home + "/.claude", history = claude + "/file-history/", projects = claude + "/projects/"
         if Bash.starts(path, history) {
             let rest = after(history)
-            return !rest.isEmpty && SafePaths.isIdentifier(rest)
+            return !rest.isEmpty && SafePaths.isIdentifier(rest) && SafePaths.noSymlink([claude, claude + "/file-history"])
+        }
+        // a session's transcript and folder, exactly one dir deep: memory or any name Claude Code adds later never matches
+        if Bash.starts(path, projects) {
+            let parts = after(projects).unicodeScalars.split(separator: "/", omittingEmptySubsequences: false).map { String(String.UnicodeScalarView($0)) }
+            guard parts.count == 2, !parts[0].isEmpty, SafePaths.isIdentifier(parts[0]),
+                  ClaudeProjects.isSessionID(parts[1]) || ClaudeProjects.sessionID(ofTranscript: parts[1]) != nil else { return false }
+            return SafePaths.noSymlink([claude, claude + "/projects", projects + parts[0]])
         }
         let support = home + "/Library/Application Support/"
         guard Bash.starts(path, support) else { return false }
@@ -38,6 +45,8 @@ public struct SafePaths {
         let name = SafePaths.lastName(rest)
         return !name.isEmpty && !Bash.starts(name, ".") && SafePaths.isIdentifier(name)
     }
+
+    static func noSymlink(_ folders: [String]) -> Bool { !folders.contains(where: Run.isSymlink) }
 
     /// `${path##*/}`, by scalars.
     static func lastName(_ path: String) -> String {

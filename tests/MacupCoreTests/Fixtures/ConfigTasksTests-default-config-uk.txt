@@ -22,6 +22,12 @@ device_support_days = 90
 # Offer to delete simulators nobody used for this many days
 simulator_days = 30
 
+# Offer AI chats older than this many days (clean.ai_chats_old)
+ai_chat_days = 14
+
+# A memory file counts as untouched after this many days (check.ai_memory)
+memory_days = 60
+
 # A project counts as stale when nothing in it changed for this many days
 stale_project_days = 90
 

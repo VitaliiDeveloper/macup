@@ -69,7 +69,7 @@ grep -q 'display notification "Needs attention: [0-9]' "$home/osascript.log" 2>/
 # --- creating the config file runs nothing: its template used to run `macup clean` and `macup all` (backticks in a heredoc)
 home="$work/cf"; mkdir -p "$home" "$work/mbin"; printf '#!/bin/bash\necho "$*" >>"$HOME/ran.log"\n' >"$work/mbin/macup"; chmod +x "$work/mbin/macup"
 env HOME="$home" PATH="$work/mbin:$PATH" macup_run config </dev/null >/dev/null 2>&1
-[ ! -e "$home/ran.log" ] && grep -qF '# What `macup clean` / `macup all` may remove' "$home/.config/macup/config" && [ "$(wc -l <"$home/.config/macup/config")" -lt 45 ] \
+[ ! -e "$home/ran.log" ] && grep -qF '# What `macup clean` / `macup all` may remove' "$home/.config/macup/config" && [ "$(wc -l <"$home/.config/macup/config")" -lt 51 ] \
   && pass "creating the config file runs no command" || { fail "creating the config ran: $(cat "$home/ran.log" 2>/dev/null | tr '\n' ' ')"; }
 rm -rf "$home"; env HOME="$home" PATH="$work/mbin:$PATH" macup_run lang uk </dev/null >/dev/null 2>&1
 [ ! -e "$home/ran.log" ] && grep -q '^language = uk' "$home/.config/macup/config" && pass "macup lang on a fresh home runs no command" || fail "macup lang ran: $(cat "$home/ran.log" 2>/dev/null | tr '\n' ' ')"

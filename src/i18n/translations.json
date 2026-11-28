@@ -2026,5 +2026,9 @@
   "Claude Code deletes chats older than %s days (cleanupPeriodDays), and chats of Claude.app older than %s days (desktopSessionCleanupPeriodDays) even while Claude.app still shows them": {
     "uk": "Claude Code видаляє чати, старші за %s днів (cleanupPeriodDays), і чати Claude.app, старші за %s днів (desktopSessionCleanupPeriodDays), навіть якщо Claude.app їх ще показує",
     "ru": "Claude Code удаляет чаты старше %s дней (cleanupPeriodDays) и чаты Claude.app старше %s дней (desktopSessionCleanupPeriodDays), даже если Claude.app их ещё показывает"
+  },
+  "…and %s more sessions older than %s days that Claude.app still shows": {
+    "uk": "…і ще %s сесій, старших за %s днів, які Claude.app досі показує",
+    "ru": "…и ещё %s сессий старше %s дней, которые Claude.app всё ещё показывает"
   }
 }

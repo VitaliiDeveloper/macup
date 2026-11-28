@@ -21,6 +21,11 @@ final class AIReportTests: AIChatsTestCase {
         XCTAssertFalse(hints().contains { $0.reason == .missingPath("~/there") })
     }
 
+    func testPathBeforeASpaceIsNotCalledGone() {
+        write(memory + "/a.md", "Kept in ~/Library/Application Support/Foo, see ~/nope.")
+        XCTAssertEqual(hints().map(\.reason), [.missingPath("~/nope")])
+    }
+
     func testUntouchedHint() {
         write(memory + "/a.md", "plain")
         age(memory + "/a.md", days: 61)
@@ -49,7 +54,9 @@ final class AIReportTests: AIChatsTestCase {
     func testUnreadableRecordsLine() throws {
         write(records + "/local_x.json", "{")
         XCTAssertTrue(try report().contains("format macup does not know"))
-        XCTAssertFalse(try { try FileManager.default.removeItem(atPath: records + "/local_x.json"); return try report() }().contains("format macup does not know"))
+        try FileManager.default.removeItem(atPath: records + "/local_x.json")
+        record(Self.uuid(), archived: false)
+        XCTAssertFalse(try report().contains("format macup does not know"))
     }
 
     func testSizesLineCountsArchivedAndGone() throws {
@@ -103,7 +110,19 @@ final class AIReportTests: AIChatsTestCase {
         XCTAssertFalse(text.contains("Fresh chat"))
     }
 
+    func testStillShownLinesAreCapped() throws {
+        folder("Projects/Live")
+        for index in 0..<12 { record(session(cwd: home + "/Projects/Live", days: Double(20 + index)).id, archived: false, title: "Chat \(index)") }
+        let text = try report()
+        XCTAssertEqual(text.components(separatedBy: "Still shown in Claude.app").count - 1, 10)
+        XCTAssertTrue(text.contains("days old: Chat 11 "), text)
+        XCTAssertFalse(text.contains("Chat 0 "))
+        XCTAssertTrue(text.contains("…and 2 more sessions older than 14 days that Claude.app still shows"))
+    }
+
     func testRetentionLine() throws {
+        XCTAssertFalse(try report().contains("cleanupPeriodDays"))
+        folder(".claude")
         XCTAssertTrue(try report().contains("older than 30 days after it starts (cleanupPeriodDays); chats started or continued in Claude.app are kept"))
         write(".claude/settings.json", "{\"cleanupPeriodDays\": 10, \"desktopSessionCleanupPeriodDays\": 45}")
         XCTAssertTrue(try report().contains("older than 10 days (cleanupPeriodDays), and chats of Claude.app older than 45 days"))

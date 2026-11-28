@@ -37,21 +37,21 @@ final class AIChatsRecordsTests: AIChatsTestCase {
 
     func testBothIdsCount() {
         let first = Self.uuid(), last = Self.uuid()
-        write(records + "/local_a.json", "{\"cliSessionId\":\"\(first)\",\"lastAssistantCliSessionId\":\"\(last)\",\"isArchived\":false}")
+        write(records + "/local_a.json", "{\"cliSessionId\":\"\(first)\",\"lastAssistantCliSessionId\":\"\(last)\",\"isArchived\":false,\"lastActivityAt\":1}")
         XCTAssertEqual(load().visibleIDs(), [first, last])
     }
 
     func testNumericArchivedFlagCountsAsShown() {
         let id = Self.uuid()
         record(Self.uuid(), archived: true)
-        write(records + "/local_c.json", "{\"cliSessionId\":\"\(id)\",\"isArchived\":1}")
+        write(records + "/local_c.json", "{\"cliSessionId\":\"\(id)\",\"isArchived\":1,\"lastActivityAt\":1}")
         XCTAssertEqual(load().visibleIDs(), [id])
     }
 
     func testMissingArchivedFlagCountsAsShown() {
         let id = Self.uuid()
         record(Self.uuid(), archived: true)
-        write(records + "/local_b.json", "{\"cliSessionId\":\"\(id)\"}")
+        write(records + "/local_b.json", "{\"cliSessionId\":\"\(id)\",\"lastActivityAt\":1}")
         XCTAssertEqual(load().visibleIDs(), [id])
     }
 
@@ -71,6 +71,22 @@ final class AIChatsRecordsTests: AIChatsTestCase {
         record(Self.uuid(), archived: false)
         chmod(records, 0o300)
         defer { chmod(records, 0o755) }
+        XCTAssertTrue(isUnreadable(load()))
+    }
+
+    func testNoRecordsMakeUnreadable() {
+        write(records + "/scheduled-tasks.json", "{}")
+        XCTAssertTrue(isUnreadable(load()))
+        write(records + "/session_\(Self.uuid()).json", "{\"cliSessionId\":\"\(Self.uuid())\",\"isArchived\":false}")
+        XCTAssertTrue(isUnreadable(load()))
+    }
+
+    /// An update that renames the keys only in the records it writes from now on: the old records still look right.
+    func testRenamedKeysInNewRecordsMakeUnreadable() {
+        (0..<3).forEach { _ in record(Self.uuid(), archived: true) }
+        write(records + "/local_new.json", "{\"sessionUuid\":\"\(Self.uuid())\",\"isArchived\":false,\"lastActivityAt\":1}")
+        XCTAssertTrue(isUnreadable(load()))
+        write(records + "/local_new.json", "{\"cliSessionId\":\"\(Self.uuid())\",\"isArchived\":false,\"lastActive\":1}")
         XCTAssertTrue(isUnreadable(load()))
     }
 

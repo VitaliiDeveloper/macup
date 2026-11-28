@@ -75,6 +75,16 @@ final class AIChatsExecTests: AIChatsTestCase {
         XCTAssertEqual(run.skipped.count, 1)
     }
 
+    /// Anything that put a memory or instruction file in a session folder after the scan keeps the whole session.
+    func testExecuteKeepsASessionHoldingMemory() throws {
+        let odd = fullSession(), idle = fullSession()
+        write(odd[1] + "/memory/a.md")
+        age(odd[1], days: 20)
+        _ = try execute(odd + idle)
+        for path in odd { XCTAssertTrue(exists(path), path) }
+        XCTAssertFalse(exists(idle[0]))
+    }
+
     func testExecuteManyPaths() throws {
         let paths = (0..<1000).flatMap { _ in fullSession() }
         let started = Date()

@@ -114,6 +114,43 @@ final class AIChatsScanTests: AIChatsTestCase {
         for project in scan().values { XCTAssertFalse(project.sessions.flatMap(\.paths).contains { $0.contains("file-history") }) }
     }
 
+    func testSharedIdAndProtectedFilesAreKept() {
+        let shared = Self.uuid(), plain = session(cwd: home + "/Projects/One")
+        session(cwd: home + "/Projects/One", id: shared)
+        session(cwd: home + "/Projects/Two", id: shared)
+        let odd = session(cwd: home + "/Projects/One")
+        write(".claude/projects/\(Cleaners.base(odd.dir))/\(odd.id)/notes/Memory.md")
+        let sessions = scan().values.flatMap(\.sessions)
+        XCTAssertEqual(Set(sessions.filter(\.kept).map(\.id)), [shared, odd.id])
+        XCTAssertFalse(sessions.first { $0.id == plain.id }!.kept)
+    }
+
+    func testOrphanLeavesEditBackupsToAITools() {
+        let id = Self.uuid()
+        write(".claude/projects/-Users-me-app/\(id)/tool-results/r.txt")
+        write(".claude/file-history/\(id)/x")
+        XCTAssertEqual(scan()["-Users-me-app"]?.sessions.first?.paths, [projects + "/-Users-me-app/" + id])
+    }
+
+    func testUnreadableEntryNeverLooksOld() throws {
+        let project = session(cwd: home + "/Projects/Gone")
+        write(".claude/projects/\(Cleaners.base(project.dir))/\(project.id)/locked/x")
+        age(project.dir, days: 30)
+        chmod(project.dir + "/" + project.id + "/locked", 0o000)
+        defer { chmod(project.dir + "/" + project.id + "/locked", 0o755) }
+        XCTAssertEqual(Size.walk(project.dir + "/" + project.id).newest, Int.max)
+        XCTAssertEqual(Size.walk(project.dir + "/missing").newest, 0)
+    }
+
+    /// A folder macup may not look into (privacy settings) is not gone.
+    func testFolderThatCannotBeLookedIntoIsNotGone() {
+        folder("Private")
+        let hidden = session(cwd: home + "/Private/app")
+        chmod(home + "/Private", 0o000)
+        defer { chmod(home + "/Private", 0o755) }
+        XCTAssertEqual(scan()[Cleaners.base(hidden.dir)]?.kind, .unknown)
+    }
+
     func testEmptyMemoryIsNil() {
         let project = session(cwd: home + "/Projects/Gone")
         folder(".claude/projects/\(Cleaners.base(project.dir))/memory/sub")

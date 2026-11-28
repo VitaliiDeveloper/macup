@@ -1,0 +1,73 @@
+import Foundation
+
+/// Claude Code's chats and Claude.app's records, read once per run: both cleaners and the report use them.
+struct AIChatScan {
+    let records: AppRecords
+    let projects: [ChatProject]
+
+    static func load(_ run: Run) -> AIChatScan {
+        if let cached = run.aiChats { return cached }
+        let home = run.env.home
+        // the guard needs the transcript ids, and the projects need the records' folders
+        let records = AppRecords.load(home: home, transcriptIDs: ClaudeProjects.transcriptIDs(home: home), now: Date())
+        let scan = AIChatScan(records: records, projects: ClaudeProjects.scan(home: home, fallbackCwds: records.cwds()))
+        run.aiChats = scan
+        return scan
+    }
+
+    var readable: Bool {
+        if case .unreadable = records { return false }
+        return true
+    }
+
+    /// What either task may offer: never a session Claude.app still shows, nor one changed in the last day, nor any when the
+    /// records cannot be read.
+    func offerable(now: Date) -> [(project: ChatProject, session: ChatSession)] {
+        guard readable else { return [] }
+        let visible = records.visibleIDs(), since = now.addingTimeInterval(-SessionBusy.window)
+        return projects.flatMap { project in
+            project.sessions.filter { !visible.contains($0.id) && $0.newest < since }.map { (project, $0) }
+        }
+    }
+
+    /// clean.ai_chats_old: sessions of folders still there, older than `days`.
+    func old(days: Int, now: Date) -> [ChatSession] {
+        let since = now.addingTimeInterval(-Double(days) * 86400)
+        return offerable(now: now).filter { $0.project.kind == .live && !$0.session.orphaned && $0.session.newest < since }.map(\.session)
+    }
+}
+
+/// Claude Code chats, only on a pick and to the Trash. Memory, settings and instruction files are never among the paths.
+extension Cleaners {
+    static func aiChatsGone(_ run: Run) {
+        guard run.taskAllowed("clean.ai_chats_gone") else { return }
+        let offered = AIChatScan.load(run).offerable(now: Date())
+        let resumable = offered.filter { !$0.session.orphaned }
+        func of(_ kind: ProjectClass) -> [(project: ChatProject, session: ChatSession)] { resumable.filter { $0.project.kind == kind } }
+        let worktrees = of(.worktree), temporary = of(.temporary), gone = of(.project), orphans = offered.filter(\.session.orphaned)
+        registerChats(run, "clean.ai_chats_gone", "chats_gone_worktree", worktrees.map(\.session),
+                      format(run, "Claude Code chats of deleted worktrees (%s)", String(worktrees.count)))
+        registerChats(run, "clean.ai_chats_gone", "chats_gone_tmp", temporary.map(\.session),
+                      format(run, "Claude Code chats of temporary folders (%s)", String(temporary.count)))
+        // the folders are named so a renamed project is noticed before the pick
+        var folders: [String] = []
+        for folder in gone.compactMap(\.project.folder) where !folders.contains(folder) { folders.append(folder) }
+        registerChats(run, "clean.ai_chats_gone", "chats_gone_project", gone.map(\.session),
+                      format(run, "Claude Code chats of folders that are gone: %s (%s)", folders.map(run.env.paths.tildify).joined(separator: ", "), String(gone.count)))
+        registerChats(run, "clean.ai_chats_gone", "chats_orphaned", orphans.map(\.session),
+                      format(run, "Claude Code session folders without their chat (%s)", String(orphans.count)))
+    }
+
+    static func aiChatsOld(_ run: Run) {
+        guard run.taskAllowed("clean.ai_chats_old") else { return }
+        let days = run.settings.aiChatDays, sessions = AIChatScan.load(run).old(days: days, now: Date())
+        registerChats(run, "clean.ai_chats_old", "chats_old", sessions,
+                      format(run, "Claude Code chats older than %s days (%s)", String(days), String(sessions.count)))
+    }
+
+    static func registerChats(_ run: Run, _ task: String, _ key: String, _ sessions: [ChatSession], _ label: String) {
+        guard !sessions.isEmpty else { return }
+        run.register(task: task, level: 3, label: label, kb: sessions.reduce(0) { $0 + $1.kb }, kind: .trash,
+                     paths: sessions.flatMap(\.paths).joined(separator: "\n"), keySource: key, manual: true, perPathBusy: true)
+    }
+}

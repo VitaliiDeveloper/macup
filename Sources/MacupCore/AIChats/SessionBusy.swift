@@ -23,10 +23,13 @@ enum SessionBusy {
         return open
     }
 
-    /// The paths of one session: modified in the last day, open, or lsof could not tell.
+    /// The paths of one session: modified in the last day, open, lsof could not tell, or a memory or instruction file inside.
     static func busy(_ paths: [String], open: Set<String>?, now: Date) -> Bool {
         guard let open else { return true }
         let since = Int(now.timeIntervalSince1970 - window)
-        return paths.contains { open.contains($0) || Size.walk($0).newest > since }
+        return paths.contains { path in
+            let walked = Size.walk(path, flagged: ClaudeProjects.protectedNames)
+            return open.contains(path) || walked.newest > since || walked.flagged
+        }
     }
 }

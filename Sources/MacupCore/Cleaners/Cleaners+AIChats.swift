@@ -26,7 +26,7 @@ struct AIChatScan {
         guard readable else { return [] }
         let visible = records.visibleIDs(), since = now.addingTimeInterval(-SessionBusy.window)
         return projects.flatMap { project in
-            project.sessions.filter { !visible.contains($0.id) && $0.newest < since }.map { (project, $0) }
+            project.sessions.filter { !$0.kept && !visible.contains($0.id) && $0.newest < since }.map { (project, $0) }
         }
     }
 

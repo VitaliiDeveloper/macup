@@ -42,8 +42,9 @@ enum AppRecords {
                 }
             }
         }
-        // renamed keys would still parse, match no transcript, and offer sessions the app still shows
-        if !sessions.isEmpty, !knownFormat { return .unreadable }
+        // renamed keys, a renamed file or a new folder level would still parse, match no transcript, and offer sessions the app
+        // still shows; a session it shows without an id or an activity time may be one in a newer format
+        if !knownFormat || sessions.contains(where: { !$0.archived && ($0.ids.isEmpty || $0.lastActivity == nil) }) { return .unreadable }
         let recent = sessions.filter { !$0.archived && !$0.ids.isEmpty && ($0.lastActivity ?? .distantPast) >= now.addingTimeInterval(-recentDays * 86400) }
         let found = recent.filter { $0.ids.contains(where: transcriptIDs.contains) }.count
         return found * 2 < recent.count ? .unreadable : .loaded(sessions)

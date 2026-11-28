@@ -97,6 +97,16 @@ final class AIChatsCleanersTests: AIChatsTestCase {
         XCTAssertEqual(paths(found["chats_orphaned"]), [projects + "/-Users-me-unknown/" + id])
     }
 
+    func testKeptSessionsNotOffered() throws {
+        let id = Self.uuid()
+        session(cwd: home + "/Projects/App/.claude/worktrees/w", id: id)
+        session(cwd: home + "/Projects/Gone", id: id)
+        let odd = session(cwd: home + "/Projects/Other/.claude/worktrees/x")
+        write(".claude/projects/\(Cleaners.base(odd.dir))/\(odd.id)/CLAUDE.md")
+        age(odd.dir + "/" + odd.id, days: 20)
+        XCTAssertTrue(try candidates().isEmpty)
+    }
+
     func testUnknownDirChatsKept() throws {
         session(cwd: home + "/Projects/Other", dir: "-Users-me-unknown")
         session(cwd: "/Volumes/Ext-\(Self.uuid())/p")

@@ -11,7 +11,7 @@ NEW=44444444-4444-4444-8444-444444444444
 chat "$home/Projects/App/.claude/worktrees/w" $WT; chat "$home/Projects/App/.claude/worktrees/w" $SHOWN
 chat "$home/Projects/Live" $OLD; chat "$home/Projects/Live" $NEW; touch "$P/$(enc "$home/Projects/Live")/$NEW.jsonl"
 GONE="$P/$(enc "$home/Projects/Gone")"; mkdir -p "$GONE/memory"; echo keep >"$GONE/memory/a.md"; echo '- [a](a.md)' >"$GONE/MEMORY.md"
-printf '{"cliSessionId":"%s","isArchived":false,"title":"Shown"}\n' $SHOWN >"$R/local_1.json"
+printf '{"cliSessionId":"%s","isArchived":false,"title":"Shown","lastActivityAt":1700000000000}\n' $SHOWN >"$R/local_1.json"
 before=$(cd "$home" && find . -type f | sort)
 env HOME="$home" macup_run check --only clean.ai_chats_gone,clean.ai_chats_old --no-color </dev/null >"$work/chats.out" 2>&1
 [ "$(cd "$home" && find . -type f | sort | grep -v -e 'Logs/macup/' -e 'Support/macup/')" = "$(echo "$before" | grep -v -e 'Logs/macup/' -e 'Support/macup/')" ] \

@@ -40,16 +40,8 @@ enum AIReport {
         let out = run.out, scan = AIChatScan.load(run), home = run.env.home, now = Date(), paths = run.env.paths
         out.beginSection("AI chats and memory")
         if !scan.readable { out.info("Claude.app session records are in a format macup does not know; no Claude Code chats are offered") }
-        retention(run)
-        let sessions = Dictionary(scan.projects.flatMap(\.sessions).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for record in scan.records.sessions where !record.archived {
-            guard let session = record.ids.compactMap({ sessions[$0] }).max(by: { $0.newest < $1.newest }) else { continue }
-            let age = Int(now.timeIntervalSince(session.newest) / 86400)
-            if age > run.settings.aiChatDays {
-                out.info("Still shown in Claude.app, %s days old: %s (%s) — archive it there; macup offers archived chats on the next run",
-                         String(age), record.title.isEmpty ? session.id : record.title, Size.hum(session.kb))
-            }
-        }
+        if Cleaners.realFolder(home + "/.claude") { retention(run) }
+        stillShown(run, scan, now: now)
         for project in scan.projects {
             guard let memory = project.memory else { continue }
             let name = project.folder.map(paths.tildify) ?? Cleaners.base(project.dir)
@@ -68,6 +60,25 @@ enum AIReport {
         }
         let codex = Size.kbMany(Names.glob(home + "/.codex", "memories*"))
         if codex > 0 { out.info("Codex memory: %s (Codex consolidates it itself)", Size.hum(codex)) }
+    }
+
+    static let shownLines = 10
+
+    /// The oldest sessions Claude.app still shows: macup offers them once they are archived there.
+    static func stillShown(_ run: Run, _ scan: AIChatScan, now: Date) {
+        let sessions = Dictionary(scan.projects.flatMap(\.sessions).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let old = scan.records.sessions.filter { !$0.archived }.compactMap { record -> (title: String, age: Int, kb: Int64)? in
+            guard let session = record.ids.compactMap({ sessions[$0] }).max(by: { $0.newest < $1.newest }) else { return nil }
+            let age = Int(now.timeIntervalSince(session.newest) / 86400)
+            return age > run.settings.aiChatDays ? (record.title.isEmpty ? session.id : record.title, age, session.kb) : nil
+        }.sorted { $0.age > $1.age }
+        for shown in old.prefix(shownLines) {
+            run.out.info("Still shown in Claude.app, %s days old: %s (%s) — archive it there; macup offers archived chats on the next run",
+                         String(shown.age), shown.title, Size.hum(shown.kb))
+        }
+        if old.count > shownLines {
+            run.out.info("…and %s more sessions older than %s days that Claude.app still shows", String(old.count - shownLines), String(run.settings.aiChatDays))
+        }
     }
 
     static func describe(_ hint: MemoryHint, _ run: Run) -> String {

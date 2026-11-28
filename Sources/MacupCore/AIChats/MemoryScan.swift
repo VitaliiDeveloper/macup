@@ -33,15 +33,12 @@ enum MemoryScan {
         files(memory).flatMap { name -> [MemoryHint] in
             let path = memory + "/" + name, content = text(path)
             var reasons: [MemoryHint.Reason] = []
-            for match in Cleaners.matches(pathPattern, in: content) {
-                var mentioned = match
-                while let last = mentioned.last, ".,)".contains(last) { mentioned.removeLast() }
-                let full = mentioned.hasPrefix("~/") ? home + mentioned.dropFirst() : mentioned
-                if !Checks.exists(full), !reasons.contains(.missingPath(mentioned)) { reasons.append(.missingPath(mentioned)) }
+            for mentioned in mentionedPaths(content) where !reasons.contains(.missingPath(mentioned)) {
+                if missing(mentioned.hasPrefix("~/") ? home + mentioned.dropFirst() : mentioned) { reasons.append(.missingPath(mentioned)) }
             }
             if name == "MEMORY.md" {
                 for target in links(content) where !target.contains(":") && !target.hasPrefix("/") && !target.hasPrefix("#") {
-                    if !Checks.exists(memory + "/" + target), !reasons.contains(.brokenIndexLink(target)) { reasons.append(.brokenIndexLink(target)) }
+                    if missing(memory + "/" + target), !reasons.contains(.brokenIndexLink(target)) { reasons.append(.brokenIndexLink(target)) }
                 }
             }
             var info = stat()
@@ -51,6 +48,25 @@ enum MemoryScan {
             }
             return reasons.map { MemoryHint(file: name, reason: $0) }
         }
+    }
+
+    /// Paths in the text, without trailing punctuation. One followed straight by a space may go on past it ("Application
+    /// Support"), so it is left out rather than called gone.
+    static func mentionedPaths(_ content: String) -> [String] {
+        let text = content as NSString
+        return pathPattern.matches(in: content, range: NSRange(location: 0, length: text.length)).compactMap { match in
+            let end = NSMaxRange(match.range), found = text.substring(with: match.range)
+            var path = found
+            while let last = path.last, ".,)".contains(last) { path.removeLast() }
+            if path == found, end < text.length, text.substring(with: NSRange(location: end, length: 1)) == " " { return nil }
+            return path
+        }
+    }
+
+    /// Only a path the system says is not there: one macup may not look at (privacy settings) is not gone.
+    static func missing(_ path: String) -> Bool {
+        var info = stat()
+        return lstat(path, &info) != 0 && (errno == ENOENT || errno == ENOTDIR)
     }
 
     static func links(_ content: String) -> [String] {

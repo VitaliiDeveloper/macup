@@ -11,6 +11,8 @@ struct ChatSession {
     let kb: Int64
     let newest: Date
     let orphaned: Bool
+    /// Its id is in more than one dir, or it holds a memory or instruction file: never offered, whatever its age.
+    let kept: Bool
 }
 
 struct ChatProject {
@@ -25,6 +27,10 @@ struct ChatProject {
 /// Claude Code's chats in `~/.claude/projects`: which folder each project dir belongs to, and its sessions.
 enum ClaudeProjects {
     static let maxLine = 1 << 20
+    static let maxBytes = 4 << 20
+    static let filesAfterMatch = 10
+    /// A memory folder or an instruction file anywhere inside a session keeps it, whatever moved it there.
+    static let protectedNames: Set<String> = ["memory", "memory.md", "claude.md", "agents.md", "gemini.md"]
     static let temporaryRoots = ["/private/tmp/", "/tmp/", "/private/var/folders/", "/var/folders/"]
 
     /// A lowercase UUID: the only names that count as sessions, so a folder Claude Code adds later is never taken for one.
@@ -80,14 +86,15 @@ enum ClaudeProjects {
             let sessions = ids.compactMap { id -> ChatSession? in
                 let transcript = path + "/" + id + ".jsonl", folder = path + "/" + id, edits = history + "/" + id
                 if Run.isSymlink(transcript) || Run.isSymlink(folder) { return nil }
-                let hasTranscript = Cleaners.isFile(transcript)
+                let hasTranscript = Cleaners.isFile(transcript), shared = seen[id] != 1
                 var paths = hasTranscript ? [transcript] : []
                 if Run.isDirectory(folder) { paths.append(folder) }
-                // edit backups belong to one session: shared by two dirs, they stay with neither
-                if hasHistory, seen[id] == 1, Cleaners.realFolder(edits) { paths.append(edits) }
-                let sizes = paths.map(Size.walk)
+                // without the transcript, clean.ai_tools already offers the edit backups
+                if hasHistory, hasTranscript, !shared, Cleaners.realFolder(edits) { paths.append(edits) }
+                let sizes = paths.map { Size.walk($0, flagged: protectedNames) }
                 return ChatSession(id: id, dir: path, paths: paths, kb: sizes.reduce(0) { $0 + $1.kb },
-                                   newest: Date(timeIntervalSince1970: TimeInterval(sizes.map(\.newest).max() ?? 0)), orphaned: !hasTranscript)
+                                   newest: Date(timeIntervalSince1970: TimeInterval(sizes.map(\.newest).max() ?? 0)), orphaned: !hasTranscript,
+                                   kept: shared || sizes.contains(where: \.flagged))
             }
             let folder = projectFolder(path, fallbackCwds: fallbackCwds)
             let memory = path + "/memory"
@@ -97,9 +104,9 @@ enum ClaudeProjects {
     }
 
     static func sessionIDs(in dir: String) -> [String] {
-        var ids: [String] = []
+        var ids: [String] = [], seen = Set<String>()
         for name in names(dir) {
-            guard let id = sessionID(ofTranscript: name) ?? (isSessionID(name) ? name : nil), !ids.contains(id) else { continue }
+            guard let id = sessionID(ofTranscript: name) ?? (isSessionID(name) ? name : nil), seen.insert(id).inserted else { continue }
             ids.append(id)
         }
         return ids
@@ -116,6 +123,8 @@ enum ClaudeProjects {
     static func kind(of folder: String?, home: String) -> ProjectClass {
         guard let folder else { return .unknown }
         if access(folder, F_OK) == 0 { return .live }
+        // a folder macup may not look into (privacy settings) is not a folder that is gone
+        guard errno == ENOENT || errno == ENOTDIR else { return .unknown }
         let worktree = Bash.holds(folder, "/.claude/worktrees/")
         // a folder in the home folder is never temporary, though test homes live under /private/var/folders
         if Bash.starts(folder, home + "/") {
@@ -140,8 +149,12 @@ enum ClaudeProjects {
             if first == nil { first = cwds.first }
             return cwds.first { access($0, F_OK) == 0 }
         }
+        var afterMatch = 0
         for file in newestFirst(transcripts) + newestFirst(subagents) {
             if let found = existing(firstMatches(in: file, dir: name, maxLine: maxLine)) { return found }
+            // a project that is gone would otherwise have every transcript read on every check
+            if first != nil { afterMatch += 1 }
+            if afterMatch > filesAfterMatch { break }
         }
         return existing(fallbackCwds.filter { encode($0) == name }) ?? first
     }
@@ -154,13 +167,15 @@ enum ClaudeProjects {
         return files.map { ($0, mtime($0)) }.sorted { $0.1 > $1.1 }.map(\.0)
     }
 
-    /// The cwds on the first line of the file that has one encoding to `dir`. A line longer than `maxLine` is skipped, never held.
+    /// The cwds on the first line of the file that has one encoding to `dir`, within its first `maxBytes`. A line longer than
+    /// `maxLine` is skipped, never held.
     static func firstMatches(in file: String, dir: String, maxLine: Int) -> [String] {
         guard let handle = FileHandle(forReadingAtPath: file) else { return [] }
         defer { try? handle.close() }
-        var line = Data(), skipping = false
+        var line = Data(), skipping = false, read = 0
         func matches() -> [String] { skipping ? [] : cwds(in: line).filter { encode($0) == dir } }
-        while let chunk = try? handle.read(upToCount: 1 << 16), !chunk.isEmpty {
+        while read < maxBytes, let chunk = try? handle.read(upToCount: 1 << 16), !chunk.isEmpty {
+            read += chunk.count
             var start = chunk.startIndex
             while start < chunk.endIndex {
                 let end = chunk[start...].firstIndex(of: 0x0A) ?? chunk.endIndex

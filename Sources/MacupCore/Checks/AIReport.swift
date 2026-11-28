@@ -20,7 +20,9 @@ enum AIReport {
                      hum(figures[0]), hum(figures[1]), hum(figures[2]), String(days), hum(figures[3]))
         }
         let codex = run.env.home + "/.codex", archive = codex + "/archived_sessions"
-        let chats = Size.walk(codex + "/sessions").kb, archiveKB = Size.walk(archive).kb
+        // its thread history and state databases belong to the chats too
+        let databases = Names.glob(codex, "*.sqlite").filter { !Bash.starts(SafePaths.lastName($0), "logs_") } + [codex + "/sqlite"]
+        let chats = Size.walk(codex + "/sessions").kb + Size.kbMany(databases), archiveKB = Size.walk(archive).kb
         if chats + archiveKB >= atLeast {
             out.info("Codex chats: %s, archive %s (oldest %s days); Codex does not delete old chats", hum(chats), hum(archiveKB), String(oldestDays(archive, now: now)))
         }
@@ -39,7 +41,11 @@ enum AIReport {
     static func memory(_ run: Run) {
         let out = run.out, scan = AIChatScan.load(run), home = run.env.home, now = Date(), paths = run.env.paths
         out.beginSection("AI chats and memory")
-        if !scan.readable { out.info("Claude.app session records are in a format macup does not know; no Claude Code chats are offered") }
+        switch scan.records {
+        case .unreadable: out.info("Claude.app session records are in a format macup does not know; no Claude Code chats are offered")
+        case .empty: out.info("Claude.app's session folder holds no session records; no Claude Code chats are offered")
+        case .absent, .loaded: break
+        }
         if Cleaners.realFolder(home + "/.claude") { retention(run) }
         stillShown(run, scan, now: now)
         for project in scan.projects {

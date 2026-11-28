@@ -16,6 +16,8 @@ struct AppSession {
 enum AppRecords {
     case absent
     case unreadable
+    /// The folder is there with no session record in it: nothing protects the sessions the app may show.
+    case empty
     case loaded([AppSession])
 
     static let recentDays = 7.0
@@ -42,6 +44,7 @@ enum AppRecords {
                 }
             }
         }
+        if sessions.isEmpty { return .empty }
         // renamed keys, a renamed file or a new folder level would still parse, match no transcript, and offer sessions the app
         // still shows; a session it shows without an id or an activity time may be one in a newer format
         if !knownFormat || sessions.contains(where: { !$0.archived && ($0.ids.isEmpty || $0.lastActivity == nil) }) { return .unreadable }

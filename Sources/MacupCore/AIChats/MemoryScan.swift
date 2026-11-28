@@ -37,7 +37,8 @@ enum MemoryScan {
                 if missing(mentioned.hasPrefix("~/") ? home + mentioned.dropFirst() : mentioned) { reasons.append(.missingPath(mentioned)) }
             }
             if name == "MEMORY.md" {
-                for target in links(content) where !target.contains(":") && !target.hasPrefix("/") && !target.hasPrefix("#") {
+                for link in links(content) where !link.contains(":") && !link.hasPrefix("/") && !link.hasPrefix("#") {
+                    let target = Cleaners.percentDecoded(String(link.prefix { $0 != "#" }))
                     if missing(memory + "/" + target), !reasons.contains(.brokenIndexLink(target)) { reasons.append(.brokenIndexLink(target)) }
                 }
             }

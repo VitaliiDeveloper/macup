@@ -103,6 +103,7 @@ final class AIChatsScanTests: AIChatsTestCase {
         write(".claude/projects/\(Cleaners.base(project.dir))/cache/x")
         write(".claude/projects/\(Cleaners.base(project.dir))/notes.jsonl")
         write(".claude/projects/\(Cleaners.base(project.dir))/\(project.id).desktop-released.json")
+        write(".claude/projects/\(Cleaners.base(project.dir))/\(Self.uuid())")
         XCTAssertEqual(scan()[Cleaners.base(project.dir)]?.sessions.map(\.id), [project.id])
     }
 

@@ -58,7 +58,7 @@ final class AIChatsExecTests: AIChatsTestCase {
         let printed = printed(run)
         XCTAssertFalse(printed.contains("nothing removed"), printed)
         XCTAssertFalse(printed.contains("could not remove"), printed)
-        XCTAssertTrue(printed.contains("1 sessions in use"), printed)
+        XCTAssertTrue(printed.contains("1 sessions kept"), printed)
         XCTAssertTrue(run.didClean)
     }
 

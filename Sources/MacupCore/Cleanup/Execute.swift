@@ -60,6 +60,8 @@ extension Cleanup {
             if !candidate.measureDir.isEmpty { after = run.kbl(candidate.measureDir) }
             if let freed = result.freed { before = freed; after = 0 }
         }
+        // the report after a --pick must not count chats that just went
+        if candidate.perPathBusy { run.aiChats = nil }
         let freed = max(0, before - after)
         run.didClean = true
         // the Trash still holds it: nothing is freed until it is emptied
@@ -80,8 +82,8 @@ extension Cleanup {
             busy.insert(id)
         }
         guard !busy.isEmpty else { return paths }
-        run.out.info("%s: %s sessions in use or changed in the last day — skipped", label, String(busy.count))
-        run.skipped.append("\(label) (\(run.out.i18n.format("%s sessions in use", args: [String(busy.count)])))")
+        run.out.info("%s: %s sessions kept — in use, changed in the last day, or holding a memory file", label, String(busy.count))
+        run.skipped.append("\(label) (\(run.out.i18n.format("%s sessions kept", args: [String(busy.count)])))")
         return paths.filter { !busy.contains(SessionBusy.sessionID(of: $0) ?? $0) }
     }
 

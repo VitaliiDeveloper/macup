@@ -4,6 +4,7 @@ import Darwin
 extension Checks {
     static func sizes(_ run: Run) {
         if run.task("check.sizes") { notTouched(run) }
+        if run.task("check.ai_memory") { AIReport.memory(run) }
         if run.task("check.creative") { creative(run) }
     }
 
@@ -23,11 +24,7 @@ extension Checks {
         }
         mention(run, run.measure.get(dev + "/CoreSimulator/Devices"), atLeast: 1, "Simulator devices: %s (Xcode → Window → Devices and Simulators)")
         mention(run, run.kb(home + "/.pub-cache"), atLeast: 1, "Flutter pub-cache: %s (full reset: dart pub cache clean)")
-        let codex = home + "/.codex"
-        mention(run, list([codex + "/sessions", codex + "/archived_sessions"] + Names.glob(codex, "*.sqlite") + [codex + "/sqlite"]), atLeast: 102_400,
-                "Codex chat history: %s (not a cache; delete old chats in Codex itself)")
-        mention(run, run.kb(home + "/.claude/projects"), atLeast: 102_400,
-                "Claude Code chat history: %s (not a cache; Claude Code deletes transcripts older than cleanupPeriodDays, 30 days by default)")
+        AIReport.sizes(run)
         // the virtual machine Cowork runs in: a whole disk that Claude.app downloads again when it is gone
         mention(run, run.kb(home + "/Library/Application Support/Claude/vm_bundles"), atLeast: 1_048_576,
                 "Claude Cowork virtual machine: %s (not a cache; Claude.app downloads it again if it is removed)")

@@ -127,7 +127,11 @@ Both are opt-in by pick (`manual: true`), level 3, kind `.trash`, on by default,
 | `clean.ai_chats_gone` | Claude Code chats of folders that are gone: worktrees, temporary folders, deleted projects (only when you pick them, to the Trash; memory stays) |
 | `clean.ai_chats_old` | AI chats older than `ai_chat_days`: Claude Code sessions archived in Claude.app or never opened in it (only when you pick them, to the Trash). "and Codex chats" is added once a Codex folder is offered |
 
-**Claude.app rules apply to both tasks.** The app records are read once, before either task runs:
+**Claude.app rules apply to both tasks.** The app records are read once, before either task runs. Only `local_*.json`
+files are records: the same folder holds `scheduled-tasks.json`, `account-plugins-sent.json`, `archived-sessions.idx`,
+`deleted_<id>` and `backlog/`, which are not sessions. Some archived records have no `cliSessionId`; they protect nothing
+and match nothing. The records run to 336 MB on the owner's Mac, so they are parsed with `JSONSerialization` (about
+1.7 s), not with the Python-compatible `JSONValue` (30 s).
 
 - A session that belongs to a Claude.app session that is not archived is never offered, by either task.
 - If the records folder exists but cannot be read, neither task offers any Claude Code session. Codex is not affected.
@@ -231,6 +235,11 @@ They are printed as `info` lines with the exact place to change:
   - macup does not suggest lowering it to `ai_chat_days`: that would do exactly what the anti-goal forbids macup to
     do.
   - The builder confirms the setting's current behaviour in the Claude Code docs before writing the text.
+    **Confirmed 2026-11-28** (settings reference, "Privacy and telemetry"): the default is 30, 0 fails validation, and
+    the deletion runs as a background sweep after a session starts. Transcripts of sessions started or last continued
+    in Claude Desktop are kept past this period unless `desktopSessionCleanupPeriodDays` is set (default 0, no limit).
+    So the line says that Claude.app's chats are kept, and only when `desktopSessionCleanupPeriodDays` is set does it
+    say that Claude Code deletes them, sidebar or not.
 - **Codex.** "Codex does not delete old chats." Once a Codex folder is offered (see above), add "macup offers them
   under `clean.ai_chats_old`".
 
@@ -245,8 +254,9 @@ For each `~/.claude/projects/<dir>/memory/` that holds at least one file. On the
 - **Stale hints**, per file:
   - absolute or `~/` paths in the text that no longer exist;
   - index lines in `MEMORY.md` that point to a missing file;
-  - not modified for `memory_days`. This one is listed only beside one of the two above. On its own it would flag a
-    correct, stable memory on every run, forever.
+  - not modified for `memory_days`. This one is listed only beside one of the two above: a project gets the "may be
+    stale" line only when it has a missing path or a broken index link, and its untouched files are appended to that
+    line. On its own it would flag a correct, stable memory on every run, forever.
 - **Index size** in characters, with a rough token count (characters ÷ 4).
 - **Recommendation:** when a project has any stale hint, suggest asking the agent in that project to review its
   memory, or editing it through `/memory`. `/consolidate-memory` is a plugin skill and not part of every install, so
@@ -273,3 +283,17 @@ Gemini: none. `GEMINI.md` is one file the user writes.
   - renamed project flagged, not silently taken with its memory.
 - **i18n strings** for uk and ru.
 - **Exact wording, and the order of lines in the report.**
+
+## Results of the manual checks (2026-11-28)
+
+- **Claude.app: not run by hand.** Archiving and unarchiving a throwaway session needed a session action the build
+  environment refused. Evidence instead: of the owner's 505 archived records with a CLI session id, 18 already point
+  to transcripts that are gone (Claude Code pruned them), and Claude.app lists and runs as usual. Nothing in the
+  records changes when a transcript goes. `clean.ai_chats_old` keeps offering archived sessions. **Before the 3.1.0
+  release, unarchive one of those 18 sessions in Claude.app:** if the app crashes or loses other sessions, narrow both
+  tasks to sessions in no record. This needs no file moved.
+- **Codex: kept report-only, for both `sessions/` and `archived_sessions`.** Codex 0.172 has its own
+  `codex delete <id>` and `codex archive`, and migrates rollouts into a paginated thread history (`codex
+  migrate-rollouts`, sqlite). A rollout file moved out from under it may leave a broken entry in that history, and
+  only ChatGPT.app's thread and archive lists would show it. A later version could offer old Codex chats through
+  `codex delete` rather than by moving files.

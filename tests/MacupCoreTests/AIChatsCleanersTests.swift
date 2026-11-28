@@ -34,6 +34,12 @@ final class AIChatsCleanersTests: AIChatsTestCase {
         }
     }
 
+    func testGoneFolderListIsCapped() throws {
+        for name in ["A", "B", "C", "D", "E"] { session(cwd: home + "/Projects/\(name)") }
+        XCTAssertEqual(try candidates()["chats_gone_project"]?.label,
+                       "Claude Code chats of folders that are gone: ~/Projects/A, ~/Projects/B, ~/Projects/C and 2 more (5)")
+    }
+
     func testMemoryNeverInPaths() throws {
         let gone = session(cwd: home + "/Projects/Gone")
         write(".claude/projects/\(Cleaners.base(gone.dir))/memory/a.md")

@@ -35,7 +35,8 @@ final class AIReportTests: AIChatsTestCase {
 
     func testBrokenIndexLink() {
         write(memory + "/here.md")
-        write(memory + "/MEMORY.md", "- [x](gone.md) — hook\n- [y](here.md)\n- [z](https://example.com)\n")
+        write(memory + "/my note.md")
+        write(memory + "/MEMORY.md", "- [x](gone.md) — hook\n- [y](here.md#why)\n- [z](https://example.com)\n- [w](my%20note.md)\n")
         XCTAssertEqual(hints(), [MemoryHint(file: "MEMORY.md", reason: .brokenIndexLink("gone.md"))])
     }
 
@@ -55,6 +56,7 @@ final class AIReportTests: AIChatsTestCase {
         write(records + "/local_x.json", "{")
         XCTAssertTrue(try report().contains("format macup does not know"))
         try FileManager.default.removeItem(atPath: records + "/local_x.json")
+        XCTAssertTrue(try report().contains("holds no session records"))
         record(Self.uuid(), archived: false)
         XCTAssertFalse(try report().contains("format macup does not know"))
     }
@@ -83,9 +85,10 @@ final class AIReportTests: AIChatsTestCase {
         age(home + "/.codex/archived_sessions/rollout-b.jsonl.zst", days: 100)
         write(".codex/generated_images/i.png")
         write(".codex/logs_1.sqlite")
+        write(".codex/state_5.sqlite", String(repeating: "s", count: 10000))
         write(".codex/memories/m.md")
         let text = try report(sizes: true)
-        XCTAssertTrue(text.contains("(oldest 100 days); Codex does not delete old chats"), text)
+        XCTAssertTrue(text.contains("Codex chats: 24 KB, archive 4 KB (oldest 100 days); Codex does not delete old chats"), text)
         XCTAssertTrue(text.contains("Codex generated images: 4 KB; Codex logs: 4 KB"), text)
         XCTAssertTrue(try report().contains("Codex memory: 4 KB (Codex consolidates it itself)"))
     }

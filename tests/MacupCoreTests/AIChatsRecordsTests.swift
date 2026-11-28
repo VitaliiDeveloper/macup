@@ -74,11 +74,13 @@ final class AIChatsRecordsTests: AIChatsTestCase {
         XCTAssertTrue(isUnreadable(load()))
     }
 
-    func testNoRecordsMakeUnreadable() {
+    /// No record at all, or records under a new file name: nothing protects what the app shows, so nothing is offered.
+    func testNoRecordsOfferNothing() {
         write(records + "/scheduled-tasks.json", "{}")
-        XCTAssertTrue(isUnreadable(load()))
+        guard case .empty = load() else { return XCTFail("not empty") }
         write(records + "/session_\(Self.uuid()).json", "{\"cliSessionId\":\"\(Self.uuid())\",\"isArchived\":false}")
-        XCTAssertTrue(isUnreadable(load()))
+        guard case .empty = load() else { return XCTFail("not empty") }
+        XCTAssertFalse(AIChatScan(records: load(), projects: []).readable)
     }
 
     /// An update that renames the keys only in the records it writes from now on: the old records still look right.

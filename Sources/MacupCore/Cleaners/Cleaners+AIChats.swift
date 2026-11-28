@@ -16,8 +16,10 @@ struct AIChatScan {
     }
 
     var readable: Bool {
-        if case .unreadable = records { return false }
-        return true
+        switch records {
+        case .unreadable, .empty: false
+        case .absent, .loaded: true
+        }
     }
 
     /// What either task may offer: never a session Claude.app still shows, nor one changed in the last day, nor any when the
@@ -53,7 +55,7 @@ extension Cleaners {
         var folders: [String] = []
         for folder in gone.compactMap(\.project.folder) where !folders.contains(folder) { folders.append(folder) }
         registerChats(run, "clean.ai_chats_gone", "chats_gone_project", gone.map(\.session),
-                      format(run, "Claude Code chats of folders that are gone: %s (%s)", folders.map(run.env.paths.tildify).joined(separator: ", "), String(gone.count)))
+                      format(run, "Claude Code chats of folders that are gone: %s (%s)", folderList(run, folders), String(gone.count)))
         registerChats(run, "clean.ai_chats_gone", "chats_orphaned", orphans.map(\.session),
                       format(run, "Claude Code session folders without their chat (%s)", String(orphans.count)))
     }
@@ -63,6 +65,13 @@ extension Cleaners {
         let days = run.settings.aiChatDays, sessions = AIChatScan.load(run).old(days: days, now: Date())
         registerChats(run, "clean.ai_chats_old", "chats_old", sessions,
                       format(run, "Claude Code chats older than %s days (%s)", String(days), String(sessions.count)))
+    }
+
+    static let namedFolders = 3
+
+    static func folderList(_ run: Run, _ folders: [String]) -> String {
+        let named = folders.prefix(namedFolders).map(run.env.paths.tildify).joined(separator: ", ")
+        return folders.count > namedFolders ? format(run, "%s and %s more", named, String(folders.count - namedFolders)) : named
     }
 
     static func registerChats(_ run: Run, _ task: String, _ key: String, _ sessions: [ChatSession], _ label: String) {

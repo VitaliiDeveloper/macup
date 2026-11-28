@@ -85,7 +85,7 @@ enum ClaudeProjects {
             let path = projects + "/" + dir
             let sessions = ids.compactMap { id -> ChatSession? in
                 let transcript = path + "/" + id + ".jsonl", folder = path + "/" + id, edits = history + "/" + id
-                if Run.isSymlink(transcript) || Run.isSymlink(folder) { return nil }
+                if Run.isSymlink(transcript) || Run.isSymlink(folder) || !(Cleaners.isFile(transcript) || Run.isDirectory(folder)) { return nil }
                 let hasTranscript = Cleaners.isFile(transcript), shared = seen[id] != 1
                 var paths = hasTranscript ? [transcript] : []
                 if Run.isDirectory(folder) { paths.append(folder) }
@@ -106,7 +106,8 @@ enum ClaudeProjects {
     static func sessionIDs(in dir: String) -> [String] {
         var ids: [String] = [], seen = Set<String>()
         for name in names(dir) {
-            guard let id = sessionID(ofTranscript: name) ?? (isSessionID(name) ? name : nil), seen.insert(id).inserted else { continue }
+            guard let id = sessionID(ofTranscript: name) ?? (isSessionID(name) && Run.isDirectory(dir + "/" + name) ? name : nil),
+                  seen.insert(id).inserted else { continue }
             ids.append(id)
         }
         return ids

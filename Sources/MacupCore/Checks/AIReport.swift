@@ -11,7 +11,7 @@ enum AIReport {
         let total = kb(sessions)
         if total >= atLeast {
             let inArchive = kb(sessions.filter { archived.contains($0.id) && !visible.contains($0.id) })
-            let ofGone = kb(scan.projects.filter { [.worktree, .temporary, .project].contains($0.kind) }.flatMap(\.sessions))
+            let ofGone = kb(sessions.filter { [.worktree, .temporary, .project].contains($0.kind) })
             out.info("Claude Code chats: %s, of which %s in sessions archived in Claude.app and %s of folders that are gone", hum(total), hum(inArchive), hum(ofGone))
         }
         let days = run.settings.aiChatDays, figures = [7, 14, 30, days].map { kb(scan.old(days: $0, now: now)) }
@@ -31,10 +31,7 @@ enum AIReport {
     }
 
     static func oldestDays(_ folder: String, now: Date) -> Int {
-        let times = ClaudeProjects.names(folder).compactMap { name -> Int? in
-            var info = stat()
-            return lstat(folder + "/" + name, &info) == 0 ? info.st_mtimespec.tv_sec : nil
-        }
+        let times = ClaudeProjects.names(folder).compactMap { ClaudeProjects.mtime(folder + "/" + $0) }
         return times.min().map { Int(now.timeIntervalSince1970) - $0 }.map { max(0, $0 / 86400) } ?? 0
     }
 
@@ -43,7 +40,7 @@ enum AIReport {
         out.beginSection("AI chats and memory")
         switch scan.records {
         case .unreadable: out.info("Claude.app session records are in a format macup does not know; no Claude Code chats are offered")
-        case .empty: out.info("Claude.app's session folder holds no session records; no Claude Code chats are offered")
+        case .empty: out.info("Claude.app holds no Claude Code session records; no Claude Code chats are offered")
         case .absent, .loaded: break
         }
         if Cleaners.realFolder(home + "/.claude") { retention(run) }

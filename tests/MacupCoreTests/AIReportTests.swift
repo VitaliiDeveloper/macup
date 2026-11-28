@@ -56,7 +56,7 @@ final class AIReportTests: AIChatsTestCase {
         write(records + "/local_x.json", "{")
         XCTAssertTrue(try report().contains("format macup does not know"))
         try FileManager.default.removeItem(atPath: records + "/local_x.json")
-        XCTAssertTrue(try report().contains("holds no session records"))
+        XCTAssertTrue(try report().contains("holds no Claude Code session records"))
         record(Self.uuid(), archived: false)
         XCTAssertFalse(try report().contains("format macup does not know"))
     }

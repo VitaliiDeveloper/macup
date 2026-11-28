@@ -15,27 +15,18 @@ struct AIChatScan {
         return scan
     }
 
-    var readable: Bool {
-        switch records {
-        case .unreadable, .empty: false
-        case .absent, .loaded: true
-        }
-    }
-
     /// What either task may offer: never a session Claude.app still shows, nor one changed in the last day, nor any when the
     /// records cannot be read.
-    func offerable(now: Date) -> [(project: ChatProject, session: ChatSession)] {
-        guard readable else { return [] }
+    func offerable(now: Date) -> [ChatSession] {
+        guard records.readable else { return [] }
         let visible = records.visibleIDs(), since = now.addingTimeInterval(-SessionBusy.window)
-        return projects.flatMap { project in
-            project.sessions.filter { !$0.kept && !visible.contains($0.id) && $0.newest < since }.map { (project, $0) }
-        }
+        return projects.flatMap(\.sessions).filter { !$0.kept && !visible.contains($0.id) && $0.newest < since }
     }
 
     /// clean.ai_chats_old: sessions of folders still there, older than `days`.
     func old(days: Int, now: Date) -> [ChatSession] {
         let since = now.addingTimeInterval(-Double(days) * 86400)
-        return offerable(now: now).filter { $0.project.kind == .live && !$0.session.orphaned && $0.session.newest < since }.map(\.session)
+        return offerable(now: now).filter { $0.kind == .live && !$0.orphaned && $0.newest < since }
     }
 }
 
@@ -44,19 +35,18 @@ extension Cleaners {
     static func aiChatsGone(_ run: Run) {
         guard run.taskAllowed("clean.ai_chats_gone") else { return }
         let offered = AIChatScan.load(run).offerable(now: Date())
-        let resumable = offered.filter { !$0.session.orphaned }
-        func of(_ kind: ProjectClass) -> [(project: ChatProject, session: ChatSession)] { resumable.filter { $0.project.kind == kind } }
-        let worktrees = of(.worktree), temporary = of(.temporary), gone = of(.project), orphans = offered.filter(\.session.orphaned)
-        registerChats(run, "clean.ai_chats_gone", "chats_gone_worktree", worktrees.map(\.session),
+        func of(_ kind: ProjectClass) -> [ChatSession] { offered.filter { !$0.orphaned && $0.kind == kind } }
+        let worktrees = of(.worktree), temporary = of(.temporary), gone = of(.project), orphans = offered.filter(\.orphaned)
+        registerChats(run, "clean.ai_chats_gone", "chats_gone_worktree", worktrees,
                       format(run, "Claude Code chats of deleted worktrees (%s)", String(worktrees.count)))
-        registerChats(run, "clean.ai_chats_gone", "chats_gone_tmp", temporary.map(\.session),
+        registerChats(run, "clean.ai_chats_gone", "chats_gone_tmp", temporary,
                       format(run, "Claude Code chats of temporary folders (%s)", String(temporary.count)))
         // the folders are named so a renamed project is noticed before the pick
         var folders: [String] = []
-        for folder in gone.compactMap(\.project.folder) where !folders.contains(folder) { folders.append(folder) }
-        registerChats(run, "clean.ai_chats_gone", "chats_gone_project", gone.map(\.session),
+        for folder in gone.compactMap(\.folder) where !folders.contains(folder) { folders.append(folder) }
+        registerChats(run, "clean.ai_chats_gone", "chats_gone_project", gone,
                       format(run, "Claude Code chats of folders that are gone: %s (%s)", folderList(run, folders), String(gone.count)))
-        registerChats(run, "clean.ai_chats_gone", "chats_orphaned", orphans.map(\.session),
+        registerChats(run, "clean.ai_chats_gone", "chats_orphaned", orphans,
                       format(run, "Claude Code session folders without their chat (%s)", String(orphans.count)))
     }
 
@@ -76,7 +66,9 @@ extension Cleaners {
 
     static func registerChats(_ run: Run, _ task: String, _ key: String, _ sessions: [ChatSession], _ label: String) {
         guard !sessions.isEmpty else { return }
+        // a --pick key from an earlier check must not take sessions that joined the class since
+        let source = ([key] + sessions.map(\.id).sorted()).joined(separator: "|")
         run.register(task: task, level: 3, label: label, kb: sessions.reduce(0) { $0 + $1.kb }, kind: .trash,
-                     paths: sessions.flatMap(\.paths).joined(separator: "\n"), keySource: key, manual: true, perPathBusy: true)
+                     paths: sessions.flatMap(\.paths).joined(separator: "\n"), keySource: source, manual: true, perPathBusy: true)
     }
 }

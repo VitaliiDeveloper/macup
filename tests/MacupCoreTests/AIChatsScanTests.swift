@@ -181,9 +181,10 @@ final class AIChatsScanTests: AIChatsTestCase {
         let cwd = home + "/Projects/Live", name = ClaudeProjects.encode(cwd)
         // the live folder is named only at the end of a 3 MB line: a reader that held that line whole would find it
         let long = "{\"pad\":\"" + String(repeating: "a", count: 3 << 20) + "\",\"cwd\":\"\(cwd)\"}\n"
-        write(".claude/projects/\(name)/\(Self.uuid()).jsonl", long + "{\"cwd\":\"\(home)/Projects.Live\"}\n")
-        XCTAssertEqual(ClaudeProjects.projectFolder(projects + "/" + name, fallbackCwds: [], maxLine: 1 << 20), home + "/Projects.Live")
-        XCTAssertEqual(ClaudeProjects.projectFolder(projects + "/" + name, fallbackCwds: [], maxLine: 4 << 20), cwd)
+        let file = projects + "/" + name + "/" + Self.uuid() + ".jsonl"
+        write(file, long + "{\"cwd\":\"\(home)/Projects.Live\"}\n")
+        XCTAssertEqual(ClaudeProjects.firstMatches(in: file, dir: name, maxLine: 1 << 20), [home + "/Projects.Live"])
+        XCTAssertEqual(ClaudeProjects.firstMatches(in: file, dir: name, maxLine: 4 << 20), [cwd])
     }
 
     func testEscapedCwdIsRead() {
@@ -196,5 +197,28 @@ final class AIChatsScanTests: AIChatsTestCase {
         XCTAssertEqual(Cleaners.workspaceGone(.string("file://" + home + "/Projects/gone"), home: home), true)
         XCTAssertEqual(Cleaners.workspaceGone(.string("file://" + home + "/Projects/here"), home: home), false)
         XCTAssertEqual(Cleaners.workspaceGone(.string("file://" + home + "/Library/gone"), home: home), false)
+    }
+
+    /// my-app and my_app share a dir: each session takes its own transcript's folder, so the live one's chats are never "gone".
+    func testMixedCwdsInOneDir() {
+        folder("Projects/my-app")
+        let live = session(cwd: home + "/Projects/my-app"), name = Cleaners.base(live.dir)
+        let gone = session(cwd: home + "/Projects/my_app", dir: name)
+        let unclear = Self.uuid()
+        write(".claude/projects/\(name)/\(unclear).jsonl", "{\"cwd\":\"/elsewhere\"}\n")
+        let project = scan()[name], sessions = Dictionary(uniqueKeysWithValues: (project?.sessions ?? []).map { ($0.id, $0) })
+        XCTAssertEqual(sessions[live.id]?.kind, .live)
+        XCTAssertEqual(sessions[gone.id]?.kind, .project)
+        XCTAssertEqual(sessions[gone.id]?.folder, home + "/Projects/my_app")
+        XCTAssertEqual(sessions[unclear]?.kind, .unknown)
+        XCTAssertEqual(project?.kind, .live)
+        XCTAssertEqual(project?.folder, home + "/Projects/my-app")
+    }
+
+    func testSessionWithoutItsOwnCwdTakesTheDirsOnlyFolder() {
+        let gone = session(cwd: home + "/Projects/Gone"), other = Self.uuid()
+        write(".claude/projects/\(Cleaners.base(gone.dir))/\(other).jsonl", "{\"type\":\"summary\"}\n")
+        let sessions = scan()[Cleaners.base(gone.dir)]?.sessions ?? []
+        XCTAssertEqual(sessions.first { $0.id == other }?.kind, .project)
     }
 }

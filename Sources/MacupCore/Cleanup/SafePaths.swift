@@ -15,12 +15,14 @@ public struct SafePaths {
         return true
     }
 
+    static let instructionFiles = ["MEMORY.md", "CLAUDE.md", "AGENTS.md", "GEMINI.md"]
+
     /// Updaters keep downloaded updates in Sparkle and ShipIt folders until they are installed.
     static let never = ["*/../*", "*/..", "*/./*", "*/.", "*/.codex/sessions*", "*/.codex/archived_sessions*", "*/deno/location_data", "*/deno/location_data/*",
                         "*.sqlite", "*/User", "*/User/*", "*/Backups", "*/Backups/*", "*/gradle.properties", "*/settings.xml", "*/.android/avd*",
                         "*/.android/*key*", "*/.ssh*", "*/.gnupg*", "*/Keychains*", "*/.aws", "*/.aws/*", "*/.kube", "*/.kube/*", "*/.netrc",
                         "*/.config", "*/.config/*", "*/.claude", "*/.claude/*", "*/org.sparkle-project.Sparkle", "*/org.sparkle-project.Sparkle/*",
-                        "*.ShipIt", "*.ShipIt/*", "*/.codex/memories*", "*/MEMORY.md", "*/CLAUDE.md", "*/AGENTS.md", "*/GEMINI.md"]
+                        "*.ShipIt", "*.ShipIt/*", "*/.codex/memories*"] + instructionFiles.map { "*/" + $0 }
 
     public func aiPath(_ path: String) -> Bool {
         if Bash.holds(path, "/../") || Bash.ends(path, "/..") || Bash.holds(path, "/./") || Bash.ends(path, "/.") { return false }

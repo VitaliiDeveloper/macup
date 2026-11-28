@@ -7,10 +7,10 @@ final class AIChatsCleanersTests: AIChatsTestCase {
         let run = try makeRun(config: config)
         Cleaners.aiChatsGone(run)
         Cleaners.aiChatsOld(run)
+        let names = ["of deleted worktrees": "chats_gone_worktree", "of temporary folders": "chats_gone_tmp", "of folders that are gone": "chats_gone_project",
+                     "session folders without": "chats_orphaned", "chats older than": "chats_old"]
         return Dictionary(uniqueKeysWithValues: run.candidates.list.map { candidate in
-            let key = ["chats_gone_worktree", "chats_gone_tmp", "chats_gone_project", "chats_orphaned", "chats_old"]
-                .first { Candidates.key(task: candidate.task, source: $0) == candidate.key } ?? candidate.key
-            return (key, candidate)
+            (names.first { candidate.label.contains($0.key) }?.value ?? candidate.label, candidate)
         })
     }
 
@@ -141,5 +141,25 @@ final class AIChatsCleanersTests: AIChatsTestCase {
         Cleaners.aiChatsOld(run)
         XCTAssertTrue(run.candidates.list.isEmpty)
         XCTAssertNil(run.aiChats)
+    }
+
+    /// A --pick key from an earlier check names the sessions it listed: one more session in the class makes it another key.
+    func testKeyChangesWhenTheSessionsChange() throws {
+        folder("Projects/Live")
+        session(cwd: home + "/Projects/Live")
+        let before = try XCTUnwrap(try candidates()["chats_old"]?.key)
+        XCTAssertEqual(try candidates()["chats_old"]?.key, before)
+        session(cwd: home + "/Projects/Live")
+        XCTAssertNotEqual(try candidates()["chats_old"]?.key, before)
+    }
+
+    /// my-app is live and my_app is gone, both in one dir: only my_app's chats are offered as gone.
+    func testLiveChatsInASharedDirAreNotGone() throws {
+        folder("Projects/my-app")
+        let live = session(cwd: home + "/Projects/my-app")
+        let gone = session(cwd: home + "/Projects/my_app", dir: Cleaners.base(live.dir))
+        let found = try candidates()
+        XCTAssertEqual(paths(found["chats_gone_project"]), [gone.dir + "/" + gone.id + ".jsonl"])
+        XCTAssertEqual(paths(found["chats_old"]), [live.dir + "/" + live.id + ".jsonl"])
     }
 }

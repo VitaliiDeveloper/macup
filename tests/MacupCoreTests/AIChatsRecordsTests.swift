@@ -55,12 +55,6 @@ final class AIChatsRecordsTests: AIChatsTestCase {
         XCTAssertEqual(load().visibleIDs(), [id])
     }
 
-    func testNonObjectFileSkipped() {
-        record(Self.uuid(), archived: false)
-        write(records + "/local_x.json", "[]")
-        XCTAssertEqual(load().sessions.count, 1)
-    }
-
     func testUnparsableFileMakesUnreadable() {
         record(Self.uuid(), archived: false)
         write(records + "/local_x.json", "{")
@@ -80,7 +74,7 @@ final class AIChatsRecordsTests: AIChatsTestCase {
         guard case .empty = load() else { return XCTFail("not empty") }
         write(records + "/session_\(Self.uuid()).json", "{\"cliSessionId\":\"\(Self.uuid())\",\"isArchived\":false}")
         guard case .empty = load() else { return XCTFail("not empty") }
-        XCTAssertFalse(AIChatScan(records: load(), projects: []).readable)
+        XCTAssertFalse(load().readable)
     }
 
     /// An update that renames the keys only in the records it writes from now on: the old records still look right.
@@ -121,5 +115,25 @@ final class AIChatsRecordsTests: AIChatsTestCase {
         XCTAssertEqual(AppRecords.date("2026-11-01T10:00:00.500Z")?.timeIntervalSince1970, 1_793_527_200.5)
         XCTAssertEqual(AppRecords.date(NSNumber(value: 1_793_527_200_000))?.timeIntervalSince1970, 1_793_527_200)
         XCTAssertNil(AppRecords.date(NSNumber(value: true)))
+    }
+
+    /// A Claude folder on a disk that is not mounted is not "no Claude.app".
+    func testClaudeFolderOnMissingDiskIsUnreadable() throws {
+        folder("Library/Application Support")
+        try FileManager.default.createSymbolicLink(atPath: home + "/Library/Application Support/Claude", withDestinationPath: "/Volumes/Missing-\(Self.uuid())")
+        XCTAssertTrue(isUnreadable(load()))
+        XCTAssertFalse(load().readable)
+    }
+
+    func testClaudeFolderWithoutRecordsOffersNothing() {
+        folder("Library/Application Support/Claude")
+        guard case .empty = load() else { return XCTFail("not empty") }
+        XCTAssertFalse(load().readable)
+    }
+
+    func testNonObjectRecordIsUnreadable() {
+        (0..<3).forEach { _ in record(Self.uuid(), archived: true) }
+        write(records + "/local_list.json", "[]")
+        XCTAssertTrue(isUnreadable(load()))
     }
 }

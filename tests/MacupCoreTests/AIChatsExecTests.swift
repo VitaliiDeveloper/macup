@@ -92,4 +92,18 @@ final class AIChatsExecTests: AIChatsTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(started), 10)
         XCTAssertFalse(paths.contains(where: exists))
     }
+
+    /// A session Claude.app shows again while the pick waited stays; unreadable records keep every session.
+    func testExecuteRereadsClaudeAppRecords() throws {
+        let shown = fullSession(), idle = fullSession()
+        record(SessionBusy.sessionID(of: shown[0])!, archived: false, activeDaysAgo: 20)
+        _ = try execute(shown + idle)
+        for path in shown { XCTAssertTrue(exists(path), path) }
+        XCTAssertFalse(exists(idle[0]))
+        let other = fullSession()
+        write(records + "/local_bad.json", "{")
+        let run = try execute(other)
+        for path in other { XCTAssertTrue(exists(path), path) }
+        XCTAssertFalse(run.didClean)
+    }
 }

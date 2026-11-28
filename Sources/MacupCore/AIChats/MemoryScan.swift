@@ -42,9 +42,8 @@ enum MemoryScan {
                     if missing(memory + "/" + target), !reasons.contains(.brokenIndexLink(target)) { reasons.append(.brokenIndexLink(target)) }
                 }
             }
-            var info = stat()
-            if lstat(path, &info) == 0 {
-                let days = Int(now.timeIntervalSince1970 - Double(info.st_mtimespec.tv_sec)) / 86400
+            if let changed = ClaudeProjects.mtime(path) {
+                let days = (Int(now.timeIntervalSince1970) - changed) / 86400
                 if days >= untouchedDays { reasons.append(.untouched(days: days)) }
             }
             return reasons.map { MemoryHint(file: name, reason: $0) }

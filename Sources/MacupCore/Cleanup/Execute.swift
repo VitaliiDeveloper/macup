@@ -13,8 +13,12 @@ extension Cleanup {
             run.skipped.append("\(candidate.label) (\(size))")
             return
         }
+        var paths = Bash.lines(candidate.paths)
+        if candidate.perPathBusy {
+            paths = idleSessions(run, candidate.label, paths)
+            if paths.isEmpty { return }
+        }
         out.step("%s", candidate.label)
-        let paths = Bash.lines(candidate.paths)
         var before: Int64 = 0, after: Int64 = 0
         switch candidate.kind {
         case .empty:
@@ -26,13 +30,15 @@ extension Cleanup {
             }
             after = run.kbl(candidate.paths)
         case .rm, .trash:
-            before = run.kbl(candidate.paths)
+            // a session candidate can hold thousands of paths: one du each would take minutes
+            func size() -> Int64 { candidate.perPathBusy ? Size.kbMany(paths) : run.kbl(candidate.paths) }
+            before = size()
             var refused = false
             for path in paths where !path.isEmpty {
-                let done = candidate.kind == .trash ? moveToTrash(run, path) : delete(run, path)
+                let done = candidate.kind == .trash ? moveToTrash(run, path, native: candidate.perPathBusy) : delete(run, path)
                 if !done { refused = true }
             }
-            after = run.kbl(candidate.paths)
+            after = size()
             // never "cleaned" for something macup would not touch
             if refused, after >= before {
                 out.err("%s: nothing removed, the path is outside what macup may delete (see the report)", candidate.label)
@@ -65,6 +71,20 @@ extension Cleanup {
         if freed >= 1024 { out.ok("%s: freed %s", candidate.label, Size.hum(freed)) } else { out.ok("%s: cleaned", candidate.label) }
     }
 
+    /// The paths of sessions not in use: a session modified in the last day, or with a file open, stays whole.
+    static func idleSessions(_ run: Run, _ label: String, _ paths: [String]) -> [String] {
+        let open = SessionBusy.openPaths(openFiles(run.shell)), now = Date()
+        var busy = Set<String>()
+        for (id, group) in Dictionary(grouping: paths.filter { !$0.isEmpty }, by: { SessionBusy.sessionID(of: $0) ?? $0 })
+        where SessionBusy.busy(group, open: open, now: now) {
+            busy.insert(id)
+        }
+        guard !busy.isEmpty else { return paths }
+        run.out.info("%s: %s sessions in use or changed in the last day — skipped", label, String(busy.count))
+        run.skipped.append("\(label) (\(run.out.i18n.format("%s sessions in use", args: [String(busy.count)])))")
+        return paths.filter { !busy.contains(SessionBusy.sessionID(of: $0) ?? $0) }
+    }
+
     /// `del`: false only when safe_path refused the path (the report says so).
     static func delete(_ run: Run, _ path: String) -> Bool {
         if Run.isSymlink(path) || access(path, F_OK) != 0 { return true }
@@ -77,14 +97,17 @@ extension Cleanup {
     }
 
     /// `to_trash_path`: checked like `delete`, then moved into the Trash under a free name.
-    static func moveToTrash(_ run: Run, _ path: String) -> Bool {
+    static func moveToTrash(_ run: Run, _ path: String, native: Bool = false) -> Bool {
         if Run.isSymlink(path) || access(path, F_OK) != 0 { return true }
         guard run.safePaths.allows(path) else {
             run.log.append("macup refused to move: \(path)\n")
             return false
         }
+        let target = freeTrashName(run, trashName(path))
+        // two processes per path are too slow for thousands of chat paths; mv still moves what rename cannot (another disk)
+        if native, mkdir(run.env.home + "/.Trash", 0o700) == 0 || errno == EEXIST, rename(path, target) == 0 { return true }
         _ = run.shell.tl(0, ["mkdir", "-p", run.env.home + "/.Trash"])
-        _ = run.shell.tl(0, ["mv", path, freeTrashName(run, trashName(path))], stderr: .file(run.log.raw))
+        _ = run.shell.tl(0, ["mv", path, target], stderr: .file(run.log.raw))
         return true
     }
 

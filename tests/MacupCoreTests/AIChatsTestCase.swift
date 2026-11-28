@@ -12,7 +12,8 @@ class AIChatsTestCase: XCTestCase {
     override func setUpWithError() throws {
         home = (NSTemporaryDirectory() as NSString).resolvingSymlinksInPath + "/macup-ai-\(UUID().uuidString)"
         try FileManager.default.createDirectory(atPath: home + "/.config/macup", withIntermediateDirectories: true)
-        write("bin/lsof", "#!/bin/bash\nprintf 'p1\\ncSomeApp\\nn/\\n'; printf '%s\\n' \"${FAKE_OPEN:-}\" | sed '/^$/d; s/^/n/'\n")
+        // the files in ~/open-files are open; without the fake, lsof is not on the PATH and could never tell
+        write("bin/lsof", "#!/bin/bash\nprintf 'p1\\ncSomeApp\\nn/\\n'; sed 's/^/n/' \"$HOME/open-files\" 2>/dev/null\n")
         chmod(home + "/bin/lsof", 0o755)
     }
 

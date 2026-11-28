@@ -1,0 +1,107 @@
+@testable import MacupCore
+import XCTest
+
+/// AppRecords: Claude.app's session records, and the guard that refuses a format macup does not know.
+final class AIChatsRecordsTests: AIChatsTestCase {
+    func load(_ ids: Set<String> = []) -> AppRecords { AppRecords.load(home: home, transcriptIDs: ids, now: Date()) }
+
+    func isUnreadable(_ records: AppRecords) -> Bool {
+        if case .unreadable = records { return true }
+        return false
+    }
+
+    func testAbsentFolder() {
+        guard case .absent = load() else { return XCTFail("not absent") }
+        XCTAssertTrue(load().visibleIDs().isEmpty)
+    }
+
+    /// The real folder holds more than session records: none of it is a session, and none of it makes the records unreadable.
+    func testRealLayoutLoads() {
+        let shown = Self.uuid(), hidden = Self.uuid()
+        record(shown, archived: false)
+        record(hidden, archived: true)
+        write(records + "/local_\(Self.uuid()).json", "{\"sessionId\":\"x\",\"isArchived\":true,\"cwd\":\"/somewhere\"}")
+        write(records + "/scheduled-tasks.json", "{\"scheduledTasks\":[]}")
+        write(records + "/account-plugins-sent.json", "[]")
+        write(records + "/archived-sessions.idx", "{\"v\":1,\"archived\":[]}")
+        write(records + "/deleted_\(Self.uuid())", "1793550422016")
+        write(records + "/backlog/tasks.json", "{")
+        write(AppRecords.folder(home) + "/.DS_Store", "\0")
+        let records = load()
+        guard case .loaded(let sessions) = records else { return XCTFail("not loaded") }
+        XCTAssertEqual(sessions.count, 3)
+        XCTAssertEqual(records.visibleIDs(), [shown])
+        XCTAssertEqual(records.archivedIDs(), [hidden])
+        XCTAssertTrue(records.cwds().contains("/somewhere"))
+    }
+
+    func testBothIdsCount() {
+        let first = Self.uuid(), last = Self.uuid()
+        write(records + "/local_a.json", "{\"cliSessionId\":\"\(first)\",\"lastAssistantCliSessionId\":\"\(last)\",\"isArchived\":false}")
+        XCTAssertEqual(load().visibleIDs(), [first, last])
+    }
+
+    func testNumericArchivedFlagCountsAsShown() {
+        let id = Self.uuid()
+        record(Self.uuid(), archived: true)
+        write(records + "/local_c.json", "{\"cliSessionId\":\"\(id)\",\"isArchived\":1}")
+        XCTAssertEqual(load().visibleIDs(), [id])
+    }
+
+    func testMissingArchivedFlagCountsAsShown() {
+        let id = Self.uuid()
+        record(Self.uuid(), archived: true)
+        write(records + "/local_b.json", "{\"cliSessionId\":\"\(id)\"}")
+        XCTAssertEqual(load().visibleIDs(), [id])
+    }
+
+    func testNonObjectFileSkipped() {
+        record(Self.uuid(), archived: false)
+        write(records + "/local_x.json", "[]")
+        XCTAssertEqual(load().sessions.count, 1)
+    }
+
+    func testUnparsableFileMakesUnreadable() {
+        record(Self.uuid(), archived: false)
+        write(records + "/local_x.json", "{")
+        XCTAssertTrue(isUnreadable(load()))
+    }
+
+    func testUnlistableFolderMakesUnreadable() {
+        record(Self.uuid(), archived: false)
+        chmod(records, 0o300)
+        defer { chmod(records, 0o755) }
+        XCTAssertTrue(isUnreadable(load()))
+    }
+
+    func testRenamedKeysMakeUnreadable() {
+        for _ in 0..<3 { write(records + "/local_\(Self.uuid()).json", "{\"sessionId\":\"\(Self.uuid())\",\"archived\":false}") }
+        XCTAssertTrue(isUnreadable(load()))
+    }
+
+    func testRecentRecordsWithoutTranscriptsMakeUnreadable() {
+        let ids = (0..<4).map { _ in Self.uuid() }
+        ids.forEach { record($0, archived: false, activeDaysAgo: 1) }
+        XCTAssertTrue(isUnreadable(load([ids[0]])))
+        XCTAssertFalse(isUnreadable(load([ids[0], ids[1]])))
+    }
+
+    func testTerminalOnlyUserIsNotLockedOut() {
+        let ids = (0..<50).map { _ in Self.uuid() }
+        record(ids[0], archived: false, activeDaysAgo: 1)
+        record(ids[1], archived: false, activeDaysAgo: 2)
+        guard case .loaded = load(Set(ids)) else { return XCTFail("locked out") }
+    }
+
+    func testNoRecentRecordsPassesGuard() {
+        (0..<4).forEach { _ in record(Self.uuid(), archived: false, activeDaysAgo: 30) }
+        guard case .loaded = load() else { return XCTFail("not loaded") }
+    }
+
+    func testIsoDates() {
+        XCTAssertEqual(AppRecords.date("2026-11-01T10:00:00Z")?.timeIntervalSince1970, 1_793_527_200)
+        XCTAssertEqual(AppRecords.date("2026-11-01T10:00:00.500Z")?.timeIntervalSince1970, 1_793_527_200.5)
+        XCTAssertEqual(AppRecords.date(NSNumber(value: 1_793_527_200_000))?.timeIntervalSince1970, 1_793_527_200)
+        XCTAssertNil(AppRecords.date(NSNumber(value: true)))
+    }
+}

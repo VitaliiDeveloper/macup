@@ -1127,10 +1127,6 @@
     "uk": "Почистити зараз? Номери (1,3 або 2-5), рівень (safe, standard, aggressive) або Enter — пропустити: ",
     "ru": "Почистить сейчас? Номера (1,3 или 2-5), уровень (safe, standard, aggressive) или Enter — пропустить: "
   },
-  "Codex chat history: %s (not a cache; delete old chats in Codex itself)": {
-    "uk": "Історія чатів Codex: %s (це не кеш; старі чати видаляй у самому Codex)",
-    "ru": "История чатов Codex: %s (это не кэш; старые чаты удаляйте в самом Codex)"
-  },
   "DaVinci Resolve render cache: %s — Resolve: Playback → Delete Render Cache": {
     "uk": "Кеш рендеру DaVinci Resolve: %s — Resolve: Playback → Delete Render Cache",
     "ru": "Кэш рендера DaVinci Resolve: %s — Resolve: Playback → Delete Render Cache"
@@ -1927,8 +1923,108 @@
     "uk": "Залишки AI-інструментів для коду: тимчасові файли, резервні копії й недокачані завантаження Codex, старі версії Grok і Antigravity CLI, резервні копії правок видалених сесій Claude Code; історія чатів не чіпається",
     "ru": "Остатки AI-инструментов для кода: временные файлы, резервные копии и недокачанные загрузки Codex, старые версии Grok и Antigravity CLI, резервные копии правок удалённых сессий Claude Code; история чатов не трогается"
   },
-  "Claude Code chat history: %s (not a cache; Claude Code deletes transcripts older than cleanupPeriodDays, 30 days by default)": {
-    "uk": "Історія чатів Claude Code: %s (це не кеш; Claude Code сам видаляє транскрипти, старші за cleanupPeriodDays, типово 30 днів)",
-    "ru": "История чатов Claude Code: %s (это не кэш; Claude Code сам удаляет транскрипты старше cleanupPeriodDays, по умолчанию 30 дней)"
+  "Claude Code chats of folders that are gone: worktrees, temporary folders, deleted projects (only when you pick them, to the Trash; memory stays)": {
+    "uk": "Чати Claude Code для папок, яких уже немає: worktree, тимчасові папки, видалені проєкти (лише якщо вибрати, у Кошик; пам'ять лишається)",
+    "ru": "Чаты Claude Code для папок, которых уже нет: worktree, временные папки, удалённые проекты (только если выбрать, в Корзину; память остаётся)"
+  },
+  "AI chats older than ai_chat_days: Claude Code sessions archived in Claude.app or never opened in it (only when you pick them, to the Trash)": {
+    "uk": "AI-чати, старші за ai_chat_days: сесії Claude Code, архівовані в Claude.app або ніколи в ньому не відкриті (лише якщо вибрати, у Кошик)",
+    "ru": "AI-чаты старше ai_chat_days: сессии Claude Code, архивированные в Claude.app или никогда в нём не открытые (только если выбрать, в Корзину)"
+  },
+  "AI tools: retention advice and memory that looks stale (report only)": {
+    "uk": "AI-інструменти: як довго вони зберігають чати і пам'ять, що виглядає застарілою (лише звіт)",
+    "ru": "AI-инструменты: как долго они хранят чаты и память, которая выглядит устаревшей (только отчёт)"
+  },
+  "Claude Code chats of deleted worktrees (%s)": {
+    "uk": "Чати Claude Code видалених worktree (%s)",
+    "ru": "Чаты Claude Code удалённых worktree (%s)"
+  },
+  "Claude Code chats of temporary folders (%s)": {
+    "uk": "Чати Claude Code тимчасових папок (%s)",
+    "ru": "Чаты Claude Code временных папок (%s)"
+  },
+  "Claude Code chats of folders that are gone: %s (%s)": {
+    "uk": "Чати Claude Code папок, яких уже немає: %s (%s)",
+    "ru": "Чаты Claude Code папок, которых уже нет: %s (%s)"
+  },
+  "Claude Code session folders without their chat (%s)": {
+    "uk": "Папки сесій Claude Code без самого чату (%s)",
+    "ru": "Папки сессий Claude Code без самого чата (%s)"
+  },
+  "Claude Code chats older than %s days (%s)": {
+    "uk": "Чати Claude Code, старші за %s днів (%s)",
+    "ru": "Чаты Claude Code старше %s дней (%s)"
+  },
+  "%s: %s sessions in use or changed in the last day — skipped": {
+    "uk": "%s: сесій, що зараз використовуються або змінені за останню добу: %s — пропущено",
+    "ru": "%s: сессий, которые сейчас используются или изменены за последние сутки: %s — пропущено"
+  },
+  "%s sessions in use": {
+    "uk": "сесій у роботі: %s",
+    "ru": "сессий в работе: %s"
+  },
+  "Claude Code chats: %s, of which %s in sessions archived in Claude.app and %s of folders that are gone": {
+    "uk": "Чати Claude Code: %s, з них %s у сесіях, архівованих у Claude.app, і %s папок, яких уже немає",
+    "ru": "Чаты Claude Code: %s, из них %s в сессиях, архивированных в Claude.app, и %s папок, которых уже нет"
+  },
+  "Claude Code chats older than 7, 14, 30 days: %s, %s, %s (ai_chat_days = %s frees %s)": {
+    "uk": "Чати Claude Code, старші за 7, 14, 30 днів: %s, %s, %s (ai_chat_days = %s звільняє %s)",
+    "ru": "Чаты Claude Code старше 7, 14, 30 дней: %s, %s, %s (ai_chat_days = %s освобождает %s)"
+  },
+  "Codex chats: %s, archive %s (oldest %s days); Codex does not delete old chats": {
+    "uk": "Чати Codex: %s, архів %s (найстаріший — %s днів); Codex не видаляє старі чати",
+    "ru": "Чаты Codex: %s, архив %s (самый старый — %s дней); Codex не удаляет старые чаты"
+  },
+  "Codex generated images: %s; Codex logs: %s": {
+    "uk": "Згенеровані зображення Codex: %s; журнали Codex: %s",
+    "ru": "Сгенерированные изображения Codex: %s; журналы Codex: %s"
+  },
+  "AI chats and memory": {
+    "uk": "AI-чати і пам'ять",
+    "ru": "AI-чаты и память"
+  },
+  "Claude.app session records are in a format macup does not know; no Claude Code chats are offered": {
+    "uk": "Записи сесій Claude.app мають формат, якого macup не знає; чати Claude Code не пропонуються",
+    "ru": "Записи сессий Claude.app в формате, который macup не знает; чаты Claude Code не предлагаются"
+  },
+  "Still shown in Claude.app, %s days old: %s (%s) — archive it there; macup offers archived chats on the next run": {
+    "uk": "Досі показано в Claude.app, %s днів: %s (%s) — архівуй там; macup запропонує архівовані чати під час наступного запуску",
+    "ru": "Всё ещё показан в Claude.app, %s дней: %s (%s) — архивируйте там; macup предложит архивированные чаты при следующем запуске"
+  },
+  "Memory of a folder that is gone: %s — if the project was renamed or moved, move %s into the new project's folder in ~/.claude/projects": {
+    "uk": "Пам'ять папки, якої вже немає: %s — якщо проєкт перейменовано або перенесено, перемісти %s у папку нового проєкту в ~/.claude/projects",
+    "ru": "Память папки, которой уже нет: %s — если проект переименован или перенесён, переместите %s в папку нового проекта в ~/.claude/projects"
+  },
+  "Memory that may be stale in %s: %s — ask the agent there to review its memory, or edit it with /memory": {
+    "uk": "Пам'ять, що може бути застарілою, у %s: %s — попроси агента там переглянути свою пам'ять або зміни її через /memory",
+    "ru": "Память, которая может быть устаревшей, в %s: %s — попросите агента там пересмотреть свою память или измените её через /memory"
+  },
+  "Memory index of %s: %s characters, about %s tokens in every session": {
+    "uk": "Індекс пам'яті %s: %s символів, близько %s токенів у кожній сесії",
+    "ru": "Индекс памяти %s: %s символов, около %s токенов в каждой сессии"
+  },
+  "Codex memory: %s (Codex consolidates it itself)": {
+    "uk": "Пам'ять Codex: %s (Codex упорядковує її сам)",
+    "ru": "Память Codex: %s (Codex упорядочивает её сам)"
+  },
+  "%s (path gone: %s)": {
+    "uk": "%s (шляху вже немає: %s)",
+    "ru": "%s (пути уже нет: %s)"
+  },
+  "%s (link to a missing file: %s)": {
+    "uk": "%s (посилання на відсутній файл: %s)",
+    "ru": "%s (ссылка на отсутствующий файл: %s)"
+  },
+  "%s (untouched %s days)": {
+    "uk": "%s (не змінювався %s днів)",
+    "ru": "%s (не менялся %s дней)"
+  },
+  "Claude Code deletes chats older than %s days after it starts (cleanupPeriodDays); chats started or continued in Claude.app are kept": {
+    "uk": "Claude Code після запуску видаляє чати, старші за %s днів (cleanupPeriodDays); чати, почані або продовжені в Claude.app, лишаються",
+    "ru": "Claude Code после запуска удаляет чаты старше %s дней (cleanupPeriodDays); чаты, начатые или продолженные в Claude.app, остаются"
+  },
+  "Claude Code deletes chats older than %s days (cleanupPeriodDays), and chats of Claude.app older than %s days (desktopSessionCleanupPeriodDays) even while Claude.app still shows them": {
+    "uk": "Claude Code видаляє чати, старші за %s днів (cleanupPeriodDays), і чати Claude.app, старші за %s днів (desktopSessionCleanupPeriodDays), навіть якщо Claude.app їх ще показує",
+    "ru": "Claude Code удаляет чаты старше %s дней (cleanupPeriodDays) и чаты Claude.app старше %s дней (desktopSessionCleanupPeriodDays), даже если Claude.app их ещё показывает"
   }
 }

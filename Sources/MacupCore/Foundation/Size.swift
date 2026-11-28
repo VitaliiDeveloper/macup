@@ -50,3 +50,27 @@ public enum Size {
         }.joined()
     }
 }
+
+extension Size {
+    /// What `du -sk` counts (512-byte blocks) over a walk that never follows a symlink, and the newest mtime in it.
+    /// Native, because an AI chats candidate can hold thousands of paths.
+    static func walk(_ path: String) -> (kb: Int64, newest: Int) {
+        var blocks: Int64 = 0, newest = 0
+        path.withCString { root in
+            var roots: [UnsafeMutablePointer<CChar>?] = [UnsafeMutablePointer(mutating: root), nil]
+            guard let tree = fts_open(&roots, FTS_PHYSICAL | FTS_NOCHDIR, nil) else { return }
+            defer { fts_close(tree) }
+            while let entry = fts_read(tree) {
+                let info = Int32(entry.pointee.fts_info)
+                guard info != FTS_DP, info != FTS_NS, info != FTS_ERR, let stats = entry.pointee.fts_statp else { continue }
+                blocks += Int64(stats.pointee.st_blocks)
+                newest = max(newest, stats.pointee.st_mtimespec.tv_sec)
+            }
+        }
+        return (blocks / 2, newest)
+    }
+
+    static func kbMany(_ paths: [String]) -> Int64 {
+        paths.reduce(0) { $0 + walk($1).kb }
+    }
+}

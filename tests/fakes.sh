@@ -28,7 +28,7 @@ case "$*" in *lstart=*) ;; *) exec /bin/ps "$@" ;; esac
 [ -n "${FAKE_PS_ROOTS:-}" ] || { cat "$HOME/.fake/ps" 2>/dev/null; exit 0; }
 /bin/ps "$@" | awk -v roots=" $FAKE_PS_ROOTS " -v tree="$(/bin/ps -Ao pid=,ppid= | tr '\n' ';')" '
   BEGIN { count = split(tree, rows, ";"); for (row = 1; row <= count; row++) { split(rows[row], pair, " "); parent[pair[1]] = pair[2] } }
-  { pid = $1; steps = 0; while (pid > 1 && index(roots, " " pid " ") == 0 && steps++ < 1000) pid = parent[pid]; if (index(roots, " " pid " ")) print }'
+  { pid = $1; steps = 0; while ((pid in parent) && pid > 1 && index(roots, " " pid " ") == 0 && steps++ < 1000) pid = parent[pid]; if (index(roots, " " pid " ")) print }'
 FAKE
       # the data volume: FAKE_DF_TOTAL and FAKE_DF_FREE in KB; the swap volume: FAKE_SWAP_KB used
       df) cat <<'FAKE' ;;

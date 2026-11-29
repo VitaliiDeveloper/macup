@@ -13,7 +13,6 @@ struct ProcessRow: Equatable {
     let command: String
 }
 
-/// A process and everything under it.
 struct ProcessTree: Equatable {
     let root: ProcessRow
     let kb: Int64
@@ -25,7 +24,7 @@ struct ProcessTree: Equatable {
 /// open for a day or more. A program whose parent quits is adopted by launchd (parent pid 1); apps, their helpers and
 /// launchd's own jobs live like that on purpose, so they are never listed.
 enum ProcessTable {
-    static let keep: Set<String> = ["ssh-agent", "gpg-agent", "ssh", "autossh", "mosh-server", "tmux", "screen", "emacs", "caffeinate", "ollama",
+    static let keep: Set<String> = ["ssh-agent", "gpg-agent", "ssh", "autossh", "mosh-server", "tmux", "screen", "zellij", "dtach", "abduco", "emacs", "caffeinate", "ollama",
                                     "syncthing", "limactl", "colima", "adb", "sccache", "watchman", "postgres", "mysqld", "mariadbd", "redis-server", "mongod"]
     static let keepCommand = try! NSRegularExpression(pattern: "GradleDaemon|KotlinCompileDaemon|fsmonitor--daemon|A-server[.]jar|--daemon( |$)")
     static let bundle = try! NSRegularExpression(pattern: "\\.(app|appex|xpc)/Contents/")
@@ -61,7 +60,6 @@ enum ProcessTable {
         return days * day + rest.split(separator: ":").reduce(0) { $0 * 60 + (Int($1) ?? 0) }
     }
 
-    /// The pid and every parent above it.
     static func ancestors(of pid: Int, _ rows: [ProcessRow]) -> Set<Int> {
         let parent = parents(rows)
         var seen = Set<Int>(), current = pid
@@ -105,7 +103,6 @@ enum ProcessTable {
         }
     }
 
-    /// Each process under one of the roots, mapped to that root.
     private static func owners(_ rows: [ProcessRow], roots: Set<Int>) -> [Int: Int] {
         let parent = parents(rows)
         var owner: [Int: Int] = [:]

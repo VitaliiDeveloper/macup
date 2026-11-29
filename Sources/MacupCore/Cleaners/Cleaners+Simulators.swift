@@ -7,7 +7,7 @@ extension Cleaners {
         guard run.shell.have("xcrun"), ["clean.sim_runtimes", "clean.sim_erase", "clean.sim_unused"].contains(where: run.taskAllowed) else { return }
         let dev = run.env.dev, devices = dev + "/CoreSimulator/Devices"
         let listed = simList(run.shell.capture(["xcrun", "simctl", "list", "devices", "-j"], stdin: .inherit).output + "@@\n"
-                             + run.shell.capture(["xcrun", "simctl", "runtime", "list", "-j"], stdin: .inherit).output)
+                             + String(decoding: run.shell.timedCapture(Tools.answerSeconds, ["xcrun", "simctl", "runtime", "list", "-j"]).data, as: UTF8.self))
         for line in listed {
             let fields = read(line, "\t", 8)
             guard fields[0] == "R", fields[5] == "0" else { continue }

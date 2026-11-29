@@ -29,7 +29,7 @@ public enum Leftovers {
         var info = about(run, state.orphans[index]) + ["@" + paths.tildify(orphan.plist)]
         if !folder.isEmpty { info.append("@" + paths.tildify(folder)) }
         run.register(task: "clean.orphan_agents", level: 3, label: "\(orphan.name) · \(kind(run, orphan))\(orphan.system ? " 🔑" : "")", kb: size,
-                     kind: .cmd, paths: "orph:\(index)", info: info.joined(separator: "\n"), manual: true)
+                     kind: .cmd, paths: "orph:\(index)", info: info.joined(separator: "\n"), keySource: "orph|\(orphan.plist)", manual: true)
         let last = run.candidates.list.count - 1
         run.candidates.list[last].sudo = orphan.system
         run.candidates.list[last].leftoverPaths = orphan.plist + (folder.isEmpty ? "" : "\n" + folder)

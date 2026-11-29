@@ -16,6 +16,7 @@ cat >"$home/.fake/ps" <<EOF
 23771 9712 $me 150000 05:00:00 ?? $started /Users/me/Library/Application Support/Claude/claude-code/2.1.330/4262a1273231/claude.app/Contents/MacOS/claude --output-format stream-json --verbose
 27374 1 $me 240 02-18:12:00 ?? $started /usr/bin/ssh-agent -l
 27375 1 $me 240 02-18:12:00 ?? $started /usr/local/bin/launchd-job
+106900 1 $me 240 02-18:12:00 ?? $started /usr/local/bin/system-daemon-as-me
 193156 1 $me 1000 01-18:19:09 ?? $started script -q /dev/null env HOME=/var/folders/xx/T/macup-diff.geitFK/home MACUP_LANG=en tests/macup_run tasks
 193160 193156 $me 704 01-18:19:09 ttys002 $started /bin/bash /Users/me/macup/macup tasks
 172311 193160 $me 336 01-18:08:48 ttys002 $started /bin/bash /Users/me/macup/macup tasks
@@ -35,12 +36,13 @@ cat >"$home/.fake/ps" <<EOF
 EOF
 printf '27374\t0\tcom.openssh.ssh-agent\n-\t0\tcom.example.idle\n' >"$home/.fake/launchctl-list"
 printf '\t\t   27375      - \tcom.example.job\n\t\t       0      0 \tcom.example.idle\n' >"$home/.fake/launchctl-gui"
+printf '\t\t  106900      - \tcom.example.daemon\n' >"$home/.fake/launchctl-system"
 fake_first "$work/bin" ps HOME="$home" || return 1
 env HOME="$home" macup_run check --only check.memory,clean.stray_processes --no-color </dev/null >"$work/strays.out" 2>&1
 listed=$(tr -d '\r' <"$work/strays.out" | grep -E '^ +[0-9]+  ' | sed 's/  */ /g')
 [ "$listed" = "$(printf '%s\n' " 1 aggressive script · left running for 1 d (2 MB of memory) (only if you pick it)" " 2 aggressive mcp-server-git · left running for 1 d (41 MB of memory) (only if you pick it)")" ] \
   && grep -q 'Programs left running after what started them quit — found 2' "$work/strays.out" && grep -q 'It started 3 more processes, which stop with it: macup$' "$work/strays.out" \
-  && pass "left running: a test run and an MCP server whose tool quit; not apps, launchd's jobs (list and gui domain), ssh-agent, mysqld_safe, a script that started a database, an app or a root process, a young one, one in an open terminal" \
+  && pass "left running: a test run and an MCP server whose tool quit; not apps, launchd's jobs (list, gui and system domains), ssh-agent, mysqld_safe, a script that started a database, an app or a root process, a young one, one in an open terminal" \
   || { fail "left running"; cat "$work/strays.out"; }
 grep -q 'Claude Code sessions open in the Claude app for a day or more: 1, 154 MB of memory$' "$work/strays.out" && grep -q '/ · 2 d · 154 MB$' "$work/strays.out" \
   && pass "Claude sessions: one open for two days (with what it started), not one open for five hours" || { fail "Claude sessions"; cat "$work/strays.out"; }
@@ -53,6 +55,8 @@ mv "$home/.fake/launchctl-list.off" "$home/.fake/launchctl-list"; rm "$home/laun
 ! grep -q 'left running for' "$work/strays.nolaunchd" && pass "left running: none listed when launchctl cannot say which programs are its jobs" || { fail "launchctl failed"; cat "$work/strays.nolaunchd"; }
 env HOME="$home" FAKE_NO_GUI=1 macup_run check --only clean.stray_processes --no-color </dev/null >"$work/strays.nogui" 2>&1
 ! grep -q 'left running for' "$work/strays.nogui" && pass "left running: none listed when the login's own launchd agents cannot be read" || { fail "gui domain failed"; cat "$work/strays.nogui"; }
+env HOME="$home" FAKE_NO_SYSTEM=1 macup_run check --only clean.stray_processes --no-color </dev/null >"$work/strays.nogui" 2>&1
+! grep -q 'left running for' "$work/strays.nogui" && pass "left running: none listed when the system domain's daemons cannot be read" || { fail "system domain failed"; cat "$work/strays.nogui"; }
 
 # picked after an interactive check: by its own number and a yes; a range never takes one
 stray_pick(){ (sleep 2; printf '%s\n' "$1"; sleep 1; printf '%s\n' "${2:-}"; until_done "$work/strays.pick") \
@@ -83,8 +87,8 @@ kill -0 "$stray" 2>/dev/null && pass "enable does not make it automatic" || fail
 children=$(/bin/ps -Ao pid=,ppid= | awk -v root="$stray" '$2 == root { print $1 }' | paste -sd, -)
 stray_macup clean --pick "$key" --no-color >"$work/strays-real.out" 2>&1; rc=$?
 [ $rc = 0 ] && [ -n "$children" ] && ! kill -0 "$stray" 2>/dev/null && [ -z "$(/bin/ps -o pid= -p "$children" 2>/dev/null)" ] \
-  && grep -q 'stray-test.sh · left running for .*: stopped' "$work/strays-real.out" \
-  && pass "--pick stops it and what it started" || { fail "--pick (rc=$rc)"; cat "$work/strays-real.out"; }
+  && grep -q 'stray-test.sh · left running for .*: stopped' "$work/strays-real.out" && grep -q 'Programs stopped: 1' "$work/strays-real.out" && ! grep -q 'Freed:' "$work/strays-real.out" \
+  && pass "--pick stops it and what it started; the summary says so, not that it freed space" || { fail "--pick (rc=$rc)"; cat "$work/strays-real.out"; }
 stray_pids=""   # gone: its pid may be another process's by now
 stray_macup clean --pick "$key" --no-color >"$work/strays-real.out" 2>&1; rc=$?
 [ $rc = 3 ] && grep -q 'no longer there' "$work/strays-real.out" && pass "--pick of one that is gone: said, nothing else stopped" || { fail "--pick again (rc=$rc)"; cat "$work/strays-real.out"; }

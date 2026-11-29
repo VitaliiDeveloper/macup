@@ -46,18 +46,28 @@ class AIChatsTestCase: XCTestCase {
         return (projects + "/" + name, id)
     }
 
-    func record(_ id: String, archived: Bool, title: String = "Chat", cwd: String? = nil, activeDaysAgo: Double = 30) {
+    /// `~/.claude/sessions/<pid>-<id>.json` of a `claude` process: this test's own process unless another pid is given; nil
+    /// `started` leaves procStart out, as Claude Code does when its ps did not answer.
+    func liveSession(_ id: String, host: String? = nil, pid: Int32 = getpid(), started: String?? = .none) {
+        let given = started ?? Shell.lstart(Shell.startTime(pid) ?? 0, utc: true).split(separator: "_").joined(separator: " ")
+        let fields = ["\"pid\":\(pid)", "\"sessionId\":\"\(id)\""] + [given.map { "\"procStart\":\"\($0)\"" }, host.map { "\"hostSessionId\":\"\($0)\"" }].compactMap { $0 }
+        write(".claude/sessions/\(pid)-\(id).json", "{" + fields.joined(separator: ",") + "}")
+    }
+
+    @discardableResult func record(_ id: String, archived: Bool, title: String = "Chat", cwd: String? = nil, activeDaysAgo: Double = 30,
+                                   name: String = "local_" + uuid()) -> String {
         var fields = ["\"cliSessionId\":\"\(id)\"", "\"isArchived\":\(archived)", "\"title\":\"\(title)\"",
                       "\"lastActivityAt\":\(Int((Date().timeIntervalSince1970 - activeDaysAgo * day) * 1000))"]
         if let cwd { fields.append("\"cwd\":\"\(cwd)\"") }
-        write(records + "/local_\(Self.uuid()).json", "{" + fields.joined(separator: ",") + "}")
+        write(records + "/\(name).json", "{" + fields.joined(separator: ",") + "}")
+        return name
     }
 
     func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: path) }
 
     func makeRun(_ argv: [String] = ["check"], config: String = "") throws -> Run {
         try config.write(toFile: home + "/.config/macup/config", atomically: true, encoding: .utf8)
-        let env = try Env(["HOME": home, "PATH": home + "/bin:/usr/bin:/bin", "MACUP_PATH": "keep", "MACUP_SYSLIB": home + "/SysLib"])
+        let env = try Env(["HOME": home, "PATH": home + "/bin:/usr/bin:/bin", "MACUP_PATH": "keep", "MACUP_SYSLIB": home + "/SysLib", "MACUP_APPS": home + "/Apps"])
         let arguments = try Arguments.parse(argv)
         let settings = Settings(config: Config(env: env), env: env, cliSkip: arguments.cliSkip, cliOnly: arguments.cliOnly, cliEnable: arguments.cliEnable,
                                 cliLevel: arguments.level)

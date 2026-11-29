@@ -352,6 +352,7 @@ Not worth a release from `main`: the Swift port copies them so `diff.sh` stays e
 - [x] The `orph:N` and `odata:N` pick keys are indexes, not names. 3.2.0: the keys hash the plist and the data's paths; `orph:N` and `odata:N` stay as what execute looks up in the same run.
 - [x] Trashed leftovers are counted as "freed". 3.2.0: `orph:`, `odata:` and `devc:` say "moved to the Trash", as the `.trash` kind does.
 - [x] CHANGELOG: the 3.0.0 heading is dated (2026-11-28).
+- Trashed Claude Code sessions land in the Trash as bare `<uuid>.jsonl` (and `<uuid>` folders), with no trace of the project folder they came from; putting one back means finding its project by hand. Left as is in 3.2.0.
 - [x] `tests/fixture.sh` still has one-letter loop names (`a`, `v`, `s`), against ground rule 8. 3.2.0: those and its one-letter globals (`H`, `L`, `D`, `P`, `E`, `G`, `C`) are named.
 
 ## Progress

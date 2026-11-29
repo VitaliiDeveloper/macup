@@ -24,15 +24,23 @@ enum AppRecords {
 
     static func folder(_ home: String) -> String { home + "/Library/Application Support/Claude/claude-code-sessions" }
 
-    static func load(home: String, transcriptIDs: Set<String>, now: Date) -> AppRecords {
+    static func load(_ run: Run, transcriptIDs: Set<String>, live: [LiveSession], now: Date) -> AppRecords {
+        load(home: run.env.home, apps: run.env.apps.split(separator: ":").map(String.init), transcriptIDs: transcriptIDs,
+             hosts: Set(live.compactMap(\.host)), now: now)
+    }
+
+    /// `hosts`: the records Claude.app's running Claude Code sessions name, each of which must be there.
+    static func load(home: String, apps: [String], transcriptIDs: Set<String>, hosts: Set<String>, now: Date) -> AppRecords {
         let library = home + "/Library", support = library + "/Application Support", claude = support + "/Claude", root = folder(home)
-        // only a Claude folder that is not there means no Claude.app: one on a disk that is not mounted, or records an update
-        // moved, must offer nothing
+        // only a Claude folder that is not there, with no Claude.app installed, means no Claude.app: one on a disk that is not
+        // mounted, or records an update moved, must offer nothing
         if !Checks.exists(claude) {
-            return errno == ENOENT && !Run.isSymlink(library) && !Run.isSymlink(support) ? .absent : .unreadable
+            let missing = errno == ENOENT
+            return missing && !Run.isSymlink(library) && !Run.isSymlink(support) && hosts.isEmpty
+                && !apps.contains(where: { Checks.exists($0 + "/Claude.app") }) ? .absent : .unreadable
         }
         if !Checks.exists(root) { return Run.isDirectory(claude) && !Run.isSymlink(claude) ? .empty : .unreadable }
-        var sessions: [AppSession] = [], knownFormat = false
+        var sessions: [AppSession] = [], knownFormat = false, recordNames = Set<String>()
         guard let accounts = Cleaners.sortedNames(root) else { return .unreadable }
         for account in accounts where Run.isDirectory(root + "/" + account) {
             guard let orgs = Cleaners.sortedNames(root + "/" + account) else { return .unreadable }
@@ -40,6 +48,7 @@ enum AppRecords {
                 let records = root + "/" + account + "/" + org
                 guard let names = Cleaners.sortedNames(records) else { return .unreadable }
                 for name in names where name.hasPrefix("local_") && name.hasSuffix(".json") {
+                    recordNames.insert(String(name.dropLast(5)))
                     // JSONSerialization, not JSONValue: the records run to hundreds of MB, and check.sizes reads them on every run
                     guard let data = FileManager.default.contents(atPath: records + "/" + name),
                           let json = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else { return .unreadable }
@@ -53,6 +62,8 @@ enum AppRecords {
         // renamed keys, a renamed file or a new folder level would still parse, match no transcript, and offer sessions the app
         // still shows; a session it shows without an id or an activity time may be one in a newer format
         if !knownFormat || sessions.contains(where: { !$0.archived && ($0.ids.isEmpty || $0.lastActivity == nil) }) { return .unreadable }
+        // a session Claude.app runs now without its record here: the records are kept elsewhere
+        if !hosts.isSubset(of: recordNames) { return .unreadable }
         let recent = sessions.filter { !$0.archived && !$0.ids.isEmpty && ($0.lastActivity ?? .distantPast) >= now.addingTimeInterval(-recentDays * 86400) }
         let found = recent.filter { $0.ids.contains(where: transcriptIDs.contains) }.count
         return found * 2 < recent.count ? .unreadable : .loaded(sessions)

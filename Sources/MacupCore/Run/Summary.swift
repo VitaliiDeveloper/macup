@@ -19,7 +19,7 @@ enum Summary {
             try? handle.close()
         }
 
-        let couldClean = run.wantsCleanup, cleaned = run.cleans || run.didClean
+        let couldClean = run.wantsCleanup
         var text = "# " + i18n.format("macup report — %s", args: [Run.date("%Y-%m-%d %H:%M")]) + "\n\n"
         text += i18n.format("Mode: %s · macup %s · took %s", args: [run.mode, Env.version, took]) + "\n\n## " + i18n.translate("Summary") + "\n\n"
         if !run.updated.isEmpty {
@@ -27,7 +27,8 @@ enum Summary {
         } else if run.updates {
             text += "- " + i18n.translate("Updates: everything was already up to date") + "\n"
         }
-        if cleaned { text += "- **" + i18n.format("Freed: %s", args: [Size.hum(run.freed)]) + "**\n" }
+        if run.stopped > 0 { text += "- **" + i18n.format("Programs stopped: %s", args: [String(run.stopped)]) + "**\n" }
+        if run.showsFreed { text += "- **" + i18n.format("Freed: %s", args: [Size.hum(run.freed)]) + "**\n" }
         else if couldClean, run.potAuto > 0 { text += "- " + i18n.format("Could free: ~%s", args: [Size.hum(run.potAuto)]) + "\n" }
         if !run.cleans, !run.didClean, couldClean, run.potTrash > 0 {
             text += "- " + i18n.format("Would move to the Trash: ~%s (freed when you empty it)", args: [Size.hum(run.potTrash)]) + "\n"
@@ -157,7 +158,8 @@ enum Summary {
         } else if run.updates {
             line(colors.green, i18n.translate("Updates: everything was already up to date"))
         }
-        if run.cleans || run.didClean { line(colors.green, i18n.format("Freed: %s", args: [Size.hum(run.freed)])) }
+        if run.stopped > 0 { line(colors.green, i18n.format("Programs stopped: %s", args: [String(run.stopped)])) }
+        if run.showsFreed { line(colors.green, i18n.format("Freed: %s", args: [Size.hum(run.freed)])) }
         else if run.wantsCleanup, run.potAuto > 0 { line("", i18n.format("Could free: ~%s  (to free it: macup all)", args: [Size.hum(run.potAuto)])) }
         if !run.cleans, !run.didClean, run.wantsCleanup, run.potTrash > 0 {
             line("", i18n.format("Would move to the Trash: ~%s (freed when you empty it)", args: [Size.hum(run.potTrash)]))

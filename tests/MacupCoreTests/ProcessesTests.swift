@@ -92,7 +92,7 @@ final class ProcessesTests: XCTestCase {
 
     /// The stop signals only this user's members still having the start time the table gave, each pinned to it.
     func testStopPinsEachMember() {
-        let first = Strays.lstart(1_000_000).split(separator: "_").joined(separator: " "), second = Strays.lstart(9_000_000).split(separator: "_").joined(separator: " ")
+        let first = Shell.lstart(1_000_000).split(separator: "_").joined(separator: " "), second = Shell.lstart(9_000_000).split(separator: "_").joined(separator: " ")
         let listed = ProcessTable.parse("""
             106800 1 501 10 01:00:00 ?? \(first) /bin/bash run.sh
             106801 106800 501 10 01:00:00 ?? \(second) sleep 300
@@ -126,6 +126,13 @@ final class ProcessesTests: XCTestCase {
         XCTAssertEqual(row.map { ProcessTable.name($0.command) }, "\u{301}run.sh")
         XCTAssertNil(ProcessTable.row("106701 1 501\u{301} 100 01:00:00 ?? Wed Nov 25 20:04:15 2026 x"), "not a number")
         XCTAssertTrue(ProcessTable.managed("/usr/sbin/\u{301}thing"))
+    }
+
+    /// A row ps prints that does not parse holds its tree; one without even a pid lists nothing at all.
+    func testUnparsableRowsFailClosed() {
+        let broken = "106950 1 501 1000 03-00:00:00 ?? Wed Nov 25 20:04:15 2026 /bin/bash /Users/me/bin/long.sh\n106951 106950 501 x 03-00:00:00 ?? broken"
+        XCTAssertEqual(strays(rows: rows + ProcessTable.parse(broken)).map(\.root.pid), [193156, 105400], "its tree holds a row it cannot read")
+        XCTAssertEqual(ProcessTable.parse(ProcessesTests.table + "\n?? broken"), [])
     }
 
     func testYoungOneOnlyBelowTheMinimum() {
@@ -165,7 +172,11 @@ final class ProcessesTests: XCTestCase {
                         "/Applications/A.app/Contents/MacOS/A"] {
             XCTAssertTrue(ProcessTable.managed(command), command)
         }
-        for command in ["node server.js", "/bin/bash run.sh", "/usr/local/bin/sshd-like"] { XCTAssertFalse(ProcessTable.managed(command), command) }
+        for command in ["node server.js", "/bin/bash run.sh", "/usr/local/bin/sshd-like", "/Users/me/My Tools/run --port 6379"] { XCTAssertFalse(ProcessTable.managed(command), command) }
+        for command in ["/Users/me/My Tools/redis-server --port 6379", "PM2 v5.4.2: God Daemon (/Users/me/.pm2)", "nginx: master process /opt/homebrew/opt/nginx/bin/nginx -g daemon off;",
+                        "/opt/homebrew/bin/qemu-system-aarch64 -M virt", "/opt/homebrew/bin/gvproxy -listen", "/opt/homebrew/Cellar/erlang/27/lib/erlang/erts-15/bin/epmd -daemon"] {
+            XCTAssertTrue(ProcessTable.managed(command), command)
+        }
     }
 
     /// The start time macup checks before stopping reads as ps's lstart for the same process.
@@ -174,7 +185,7 @@ final class ProcessesTests: XCTestCase {
         let started = try XCTUnwrap(Shell.startTime(pid))
         let shell = Shell(env: try Env(["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin", "MACUP_PATH": "keep"]))
         let lstart = shell.capture(["env", "LC_ALL=C", "ps", "-o", "lstart=", "-p", String(pid)]).output
-        XCTAssertEqual(Strays.lstart(started), lstart.split(whereSeparator: { $0 == " " || $0 == "\n" }).joined(separator: "_"))
+        XCTAssertEqual(Shell.lstart(started), lstart.split(whereSeparator: { $0 == " " || $0 == "\n" }).joined(separator: "_"))
     }
 
     func testAges() {

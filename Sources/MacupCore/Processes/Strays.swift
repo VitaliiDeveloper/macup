@@ -33,7 +33,7 @@ enum Strays {
         }
         let pid = pid_t(number), start = String(parts[1]), rows = table(run)
         guard let tree = found(run, rows).first(where: { $0.root.pid == Int(pid) && $0.root.start == start }),
-              let started = Shell.startTime(pid), lstart(started) == start else {
+              let started = Shell.startTime(pid), Shell.lstart(started) == start else {
             run.out.info("%s: no longer running or no longer left over, skipped", label)
             return (2, nil)
         }
@@ -78,14 +78,18 @@ enum Strays {
     static func ancestors(_ rows: [ProcessRow]) -> Set<Int> { ProcessTable.ancestors(of: Int(getpid()), rows) }
 
     /// `launchctl list` names the jobs of the session macup runs in; over ssh that may leave out the login's own agents,
-    /// which `launchctl print gui/<uid>` names.
+    /// which `launchctl print gui/<uid>` names, and it never names a system daemon that runs as this user (`UserName`).
     static func launchdJobs(_ run: Run) -> Set<Int>? {
         let listed = run.shell.timedCapture(30, ["launchctl", "list"], stdin: .null)
-        let printed = run.shell.timedCapture(30, ["launchctl", "print", "gui/\(getuid())"], stdin: .null)
         let lines = Bash.lines(String(decoding: listed.data, as: UTF8.self))
-        guard listed.status == 0, printed.status == 0, let first = lines.first, Bash.starts(first, "PID"),
-              let services = ProcessTable.services(String(decoding: printed.data, as: UTF8.self)) else { return nil }
-        return services.union(lines.dropFirst().compactMap(ProcessTable.firstNumber))
+        guard listed.status == 0, let first = lines.first, Bash.starts(first, "PID") else { return nil }
+        var jobs = Set(lines.dropFirst().compactMap(ProcessTable.firstNumber))
+        for domain in ["gui/\(getuid())", "system"] {
+            let printed = run.shell.timedCapture(30, ["launchctl", "print", domain], stdin: .null)
+            guard printed.status == 0, let services = ProcessTable.services(String(decoding: printed.data, as: UTF8.self)) else { return nil }
+            jobs.formUnion(services)
+        }
+        return jobs
     }
 
     /// What a stop signals: this user's members whose start time is still the one the table gave, each pinned to it.
@@ -93,7 +97,7 @@ enum Strays {
         var known: [pid_t: UInt64] = [:]
         for member in tree.members where member.uid == me {
             let memberPid = pid_t(member.pid)
-            if let time = startTime(memberPid), lstart(time) == member.start { known[memberPid] = time }
+            if let time = startTime(memberPid), Shell.lstart(time) == member.start { known[memberPid] = time }
         }
         return known
     }
@@ -116,14 +120,5 @@ enum Strays {
         if seconds >= ProcessTable.day { return i18n.format("%s d", args: [String(seconds / ProcessTable.day)]) }
         if seconds >= 3600 { return i18n.format("%s h", args: [String(seconds / 3600)]) }
         return i18n.format("%s min", args: [String(seconds / 60)])
-    }
-
-    /// A start time as ps's lstart shows it in the C locale, its spaces as "_".
-    static func lstart(_ microseconds: UInt64) -> String {
-        var seconds = time_t(microseconds / 1_000_000), parts = tm()
-        localtime_r(&seconds, &parts)
-        var buffer = [CChar](repeating: 0, count: 64)
-        strftime(&buffer, buffer.count, "%a %b %e %H:%M:%S %Y", &parts)
-        return String(cString: buffer).split(separator: " ").joined(separator: "_")
     }
 }

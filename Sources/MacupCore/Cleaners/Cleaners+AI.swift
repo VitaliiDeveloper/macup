@@ -106,7 +106,12 @@ extension Cleaners {
         guard ["", "localhost"].contains(host) else { return false }
         rest = rest[hostEnd...]
         if let end = rest.firstIndex(where: { $0 == "?" || $0 == "#" }) { rest = rest[..<end] }
-        let path = percentDecoded(String(rest))
+        return folderGone(percentDecoded(String(rest)), home: home)
+    }
+
+    /// A folder in the home folder that is no longer there, with no symlink on the way and its deepest existing folder on the
+    /// home folder's disk: what `workspaceGone` and the AI chats call gone.
+    static func folderGone(_ path: String, home: String) -> Bool {
         guard Bash.starts(path, home + "/"), !Bash.holds(path, "/../"), !Checks.exists(path), !Bash.starts(path, home + "/Library/") else { return false }
         var current = home
         for part in after(home + "/", path).unicodeScalars.split(separator: "/", omittingEmptySubsequences: false).map({ String(String.UnicodeScalarView($0)) }) {

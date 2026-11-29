@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.2.0 — unreleased
+## 3.2.0 — 2026-11-29
 
 **Programs left running.** A script, a test run or an MCP server whose terminal or tool quit is adopted by launchd and runs on with no one to stop it.
 

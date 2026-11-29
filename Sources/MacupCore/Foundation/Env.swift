@@ -19,6 +19,8 @@ public struct Env {
     /// NO_COLOR set and not empty.
     public let noColor: Bool
     public let stepSecsHook: String?
+    /// MACUP_STRAY_SECS: how old a program left running must be (seconds), for the tests.
+    public let straySecsHook: String?
     public let apps: String
     public let sysLib: String
     public let tmpDir: String
@@ -62,6 +64,7 @@ public struct Env {
         langHook = Env.nonEmpty(vars, "MACUP_LANG")
         noColor = !(vars["NO_COLOR"] ?? "").isEmpty
         stepSecsHook = Env.nonEmpty(vars, "MACUP_STEP_SECS")
+        straySecsHook = Env.nonEmpty(vars, "MACUP_STRAY_SECS")
         apps = Env.nonEmpty(vars, "MACUP_APPS") ?? "/Applications:\(home)/Applications"
         sysLib = Env.nonEmpty(vars, "MACUP_SYSLIB") ?? "/Library"
         tmpDir = Env.nonEmpty(vars, "TMPDIR") ?? "/tmp"

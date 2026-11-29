@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+New:
+
+- **Programs left running.** A script, a test run or an MCP server whose terminal or tool quit is adopted by launchd and runs on with no one to stop it. `macup check` lists them under "Programs left running after what started them quit": what it is, how long it has run, from which folder, and how much memory it and what it started hold. Picked by its own number (never by a range, a level word, `enable` or a plain `clean`), it is asked to quit, then stopped 5 seconds later, with everything it started; `--pick` takes its key from `--json`. Right before, macup checks that it is still the same process (pid and start time) and still left over. Never listed: apps and their helpers (`.app`, `.appex`, `.xpc`), launchd's jobs, macOS's own programs, another user's, tmux, screen, ssh, ssh-agent, gpg-agent and similar programs kept on purpose, dev tools' own servers that detach on purpose (Gradle and Kotlin daemons, adb, watchman, sccache, `git fsmonitor--daemon`, postgres, MySQL, Redis, MongoDB), one on a terminal that is still open, one younger than an hour, and the program macup itself runs in. New task: `clean.stray_processes`.
+- **Claude Code sessions open in the Claude app for a day or more** are counted under memory, each with its folder, age and memory (with the MCP servers and tools it started). Only counted, never stopped.
+
+For developers:
+
+- `ProcessesTests` checks the rules against a process table taken from a real Mac; `tests/cases/processes.sh` starts real programs in their own session and stops them by key and by number. `MACUP_STRAY_SECS` lowers the one-hour minimum for the tests.
+
 ## 3.0.0 — 2026-11-28
 
 **macup is now one universal binary, written in Swift, instead of a bash script.** Commands, options, the config file, reports, history, `--json` and exit statuses stay the same, and so does what each run prints, in all three languages, apart from the changes below. It needs macOS 13 Ventura or later, on Apple silicon or Intel.

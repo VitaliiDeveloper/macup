@@ -7,6 +7,7 @@ public enum Cleanup {
         guard run.wantsCleanup else { return }
         Cleaners.register(run)
         Leftovers.registerCandidates(run)
+        Processes.registerCandidates(run)
         run.settle()
         if run.arguments.dry { markBusy(run) }
         for candidate in run.candidates.list where candidate.visible && !candidate.busy && !candidate.task.hasPrefix("clean.orphan_") {
@@ -102,26 +103,34 @@ public enum Cleanup {
     static func list(_ run: Run) {
         let out = run.out, colors = out.colors
         let leftovers = run.candidates.list.filter { $0.task.hasPrefix("clean.orphan_") && $0.visible }.count
-        var number = 0, headed = false
+        let strays = run.candidates.list.filter { $0.task == "clean.stray_processes" }.count
+        var number = 0, headed = false, straysHeaded = false
+        func head(_ header: String) {
+            out.flush()
+            out.write("\n")
+            out.write("\(colors.cl)  \(colors.bold)\(header)\(colors.reset)\n")
+            out.md("")
+            out.md("**\(header)**")
+        }
         for candidate in run.candidates.list where candidate.visible {
             if candidate.task.hasPrefix("clean.orphan_"), !headed {
                 headed = true
-                out.flush()
-                out.write("\n")
-                let header = out.i18n.format("Leftovers of deleted apps — found %s, total %s", args: [String(leftovers), Size.hum(Leftovers.total(run))])
-                out.write("\(colors.cl)  \(colors.bold)\(header)\(colors.reset)\n")
-                out.md("")
-                out.md("**\(header)**")
+                head(out.i18n.format("Leftovers of deleted apps — found %s, total %s", args: [String(leftovers), Size.hum(Leftovers.total(run))]))
+            }
+            if candidate.task == "clean.stray_processes", !straysHeaded {
+                straysHeaded = true
+                head(out.i18n.format("Programs left running after what started them quit — found %s", args: [String(strays)]))
             }
             number += 1
             var tag = candidate.auto ? "" : " " + out.i18n.translate("(only if you pick it)")
             if candidate.busy { tag += " " + out.i18n.translate("(in use now — skipped until it is closed)") }
             out.flush()
             let color = candidate.level == 1 ? colors.green : candidate.level == 2 ? colors.yellow : colors.red
-            let word = levelWord(candidate.level, out.i18n), size = Size.hum(candidate.kb ?? 0)
+            // a program left running holds memory, said in its label: nothing on disk
+            let word = levelWord(candidate.level, out.i18n), size = candidate.task == "clean.stray_processes" ? "" : Size.hum(candidate.kb ?? 0)
             out.write("\(colors.cl)  \(String(repeating: " ", count: max(0, 3 - String(number).count)))\(number)  \(color)\(Text.pad(word, 11))\(colors.reset) "
                       + "\(String(repeating: " ", count: max(0, 9 - size.utf8.count)))\(size)  \(candidate.label)\(colors.dim)\(tag)\(colors.reset)\n")
-            out.md("- \(number). [\(word)] \(candidate.label): \(size)\(tag)")
+            out.md("- \(number). [\(word)] \(candidate.label)\(size.isEmpty ? "" : ": " + size)\(tag)")
             for line in Bash.lines(candidate.info) where !line.isEmpty {
                 if line.hasPrefix("@") { out.md("    - `\(line.dropFirst())`") } else {
                     out.write("\(colors.cl)        \(colors.dim)\(line)\(colors.reset)\n")

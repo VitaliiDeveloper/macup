@@ -13,7 +13,7 @@ public enum Tasks {
     public static let all: [Task] = [
         Task(id: "check.system", on: true, text: "macOS version, model, uptime (warns after 14 days without restart)"),
         Task(id: "check.disk", on: true, text: "Free space, disk health (SMART), local Time Machine snapshots"),
-        Task(id: "check.memory", on: true, text: "Memory pressure and swap usage"),
+        Task(id: "check.memory", on: true, text: "Memory pressure and swap usage, Claude Code sessions open in the Claude app for a day or more"),
         Task(id: "check.cpu", on: true, text: "Load average, top CPU and memory processes, thermal throttling"),
         Task(id: "check.battery", on: true, text: "Charge, cycle count, maximum capacity, condition"),
         Task(id: "check.security", on: true, text: "FileVault, Firewall, SIP, Gatekeeper, automatic updates"),
@@ -106,6 +106,7 @@ public enum Tasks {
         Task(id: "clean.orphan_agents", on: false, text: "Background programs of deleted apps and their folders (only when you pick them)"),
         Task(id: "clean.orphan_data", on: false, text: "Data of deleted apps: settings, history, saved passwords (only when you pick them)"),
         Task(id: "clean.dev_containers", on: false, text: "Containers in ~/Library/Containers named by dev_container_prefixes whose app is gone (only when you pick them)"),
+        Task(id: "clean.stray_processes", on: false, text: "Programs left running after what started them quit: scripts, test runs, dev servers (only when you pick them; stopped, never automatically)"),
     ]
 
     private static let byId: [String: Task] = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })

@@ -65,6 +65,7 @@ enum Checks {
         } else {
             run.out.ok("Memory: %s GB, %s%% free, swap %s", String(gigabytes), free, swap)
         }
+        Processes.sessions(run)
     }
 
     /// The awk that reads `sysctl -n vm.swapusage`: the MB after the first "used", "" when there is none.

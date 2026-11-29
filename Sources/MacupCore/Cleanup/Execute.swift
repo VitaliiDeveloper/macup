@@ -51,6 +51,11 @@ extension Cleanup {
                 out.err("%s: failed (see the report)", candidate.label)
                 return
             }
+            if candidate.task == "clean.stray_processes" {
+                run.didClean = true
+                out.ok("%s: stopped", candidate.label)
+                return
+            }
             if !candidate.measureDir.isEmpty { after = run.kbl(candidate.measureDir) }
             if let freed = result.freed { before = freed; after = 0 }
         }

@@ -58,6 +58,7 @@ extension Cleanup {
         case _ where key.hasPrefix("orph:"): return Leftovers.removeAgent(run, Int(key.dropFirst(5)) ?? -1)
         case _ where key.hasPrefix("odata:"): return Leftovers.removeData(run, Int(key.dropFirst(6)) ?? -1)
         case _ where key.hasPrefix("devc:"): return Leftovers.removeContainer(run, String(key.dropFirst(5)))
+        case _ where key.hasPrefix("proc:"): return Processes.stop(run, key)
         default: return (0, nil)
         }
     }

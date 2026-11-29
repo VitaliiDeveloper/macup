@@ -6,12 +6,16 @@ enum Pick {
     /// After a check on a terminal with something to clean: numbers, ranges or a level; a yes for what is aggressive or
     /// opt-in; the Mac password for system items.
     static func afterCheck(_ run: Run) {
-        guard run.arguments.dry, !run.candidates.list.isEmpty, isatty(0) == 1, isatty(1) == 1, run.potAuto + run.potMore + run.potTrash > 0 else { return }
+        guard run.arguments.dry, !run.candidates.list.isEmpty, isatty(0) == 1, isatty(1) == 1, run.potAuto + run.potMore + run.potTrash > 0
+                || run.candidates.list.contains(where: { $0.task == "clean.stray_processes" }) else { return }
         let out = run.out, i18n = out.i18n, list = run.candidates.list
         out.write("\n")
         var chosen = choose(Terminal.ask(i18n.translate("Clean now? Numbers (1,3 or 2-5), a level (safe, standard, aggressive), or Enter to skip: ")),
                             list, i18n)
         guard !chosen.isEmpty else { return }
+        if chosen.contains(where: { list[$0].task == "clean.stray_processes" }) {
+            Terminal.say(i18n.translate("The picked programs are stopped: what they have not saved is lost.") + "\n")
+        }
         if chosen.contains(where: { list[$0].task == "clean.dev_containers" }) {
             Terminal.say(i18n.translate("The picked containers hold app data (documents, settings, databases): it goes to the Trash.") + "\n")
         }
@@ -42,7 +46,8 @@ enum Pick {
     }
 
     /// `pick`: the indexes an answer names, ascending, once each. A level word takes every candidate a clean at that level
-    /// would; leftovers of deleted apps and dev containers hold data, so only their own number takes them, never a range.
+    /// would; leftovers of deleted apps and dev containers hold data and a program left running may hold work, so only their
+    /// own number takes them, never a range.
     static func choose(_ answer: String, _ list: [Candidate], _ i18n: I18n) -> [Int] {
         let visible = list.indices.filter { list[$0].visible }
         var chosen = Set<Int>()
@@ -61,7 +66,7 @@ enum Pick {
             guard first <= last else { continue }
             for number in first...last where number >= 1 && number <= visible.count {
                 let index = visible[number - 1], task = list[index].task
-                if own || !(task.hasPrefix("clean.orphan_") || task == "clean.dev_containers") { chosen.insert(index) }
+                if own || !(task.hasPrefix("clean.orphan_") || task == "clean.dev_containers" || task == "clean.stray_processes") { chosen.insert(index) }
             }
         }
         return chosen.sorted()

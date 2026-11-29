@@ -17,9 +17,11 @@ public struct Candidate {
     public var sudo = false
     public var leftoverPaths = ""
     public var busy = false
+    /// Chat sessions: each one is checked at execute time and skipped whole while in use, instead of the whole candidate.
+    public var perPathBusy = false
 
     public var visible: Bool {
-        if task == "clean.ai_tools" || task == "clean.editor_workspaces" { return true }
+        if ["clean.ai_tools", "clean.editor_workspaces", "clean.ai_chats_gone", "clean.ai_chats_old"].contains(task) { return true }
         return (kb ?? 0) >= 1024 || (kind == .cmd && !auto) || task == "clean.profiles" || task == "clean.dev_containers"
     }
 }
@@ -50,12 +52,13 @@ public final class Candidates {
 
 public extension Run {
     func register(task: String, level: Int, label: String, kb: Int64?, kind: Candidate.Kind, paths: String, proc: String = "",
-                  measureDir: String = "", open: String = "", info: String = "", keySource: String = "", manual: Bool = false) {
+                  measureDir: String = "", open: String = "", info: String = "", keySource: String = "", manual: Bool = false,
+                  perPathBusy: Bool = false) {
         guard taskAllowed(task) else { return }
         let source = keySource.isEmpty ? "\(kind.rawValue)|\(paths)" : keySource
         candidates.list.append(Candidate(task: task, level: level, auto: self.task(task) && !manual, label: label, kb: kb, kind: kind,
                                          paths: paths, proc: proc, measureDir: measureDir, open: open, info: info,
-                                         key: Candidates.key(task: task, source: source)))
+                                         key: Candidates.key(task: task, source: source), perPathBusy: perPathBusy))
         if kind != .cmd { candidates.cover(paths) }
     }
 

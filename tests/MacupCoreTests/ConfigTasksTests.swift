@@ -127,7 +127,7 @@ final class ConfigTasksTests: XCTestCase {
         XCTAssertThrowsError(try Config.set("language", "en", path: dir + "/.config/macup/sub/config") { "" })
     }
 
-    /// The config write_default_conf of 2.9 wrote for MSG_LANG=uk.
+    /// The config write_default_conf of 2.9 wrote for MSG_LANG=uk, with ai_chat_days and memory_days added in 3.1.
     func testDefaultConfigIsTheBashTemplate() {
         XCTAssertEqual(Config.defaultText(lang: .uk), Checkout.fixture("ConfigTasksTests-default-config-uk.txt"))
     }
@@ -182,6 +182,16 @@ final class ConfigTasksTests: XCTestCase {
             XCTAssertEqual("\(settings.skip)|\(settings.enable)|\(settings.only)|\(settings.level)|\(settings.keepReports)|\(settings.stepSeconds)|\(settings.simulatorDays)",
                            example.settings, context)
         }
+    }
+
+    func testAIChatSettings() throws {
+        let env = try Env(["HOME": dir])
+        for (config, chat, memory) in [("", 14, 60), ("ai_chat_days = 7\nmemory_days = 90\n", 7, 90), ("ai_chat_days = 0\nmemory_days = x\n", 14, 60)] {
+            try config.write(toFile: confPath, atomically: true, encoding: .utf8)
+            let settings = Settings(config: Config(path: confPath), env: env, cliSkip: "", cliOnly: "", cliEnable: "", cliLevel: nil)
+            XCTAssertEqual([settings.aiChatDays, settings.memoryDays], [chat, memory], config)
+        }
+        for id in ["clean.ai_chats_gone", "clean.ai_chats_old", "check.ai_memory"] { XCTAssertEqual(Tasks.task(id)?.on, true, id) }
     }
 
     func testUnknownTasks() {

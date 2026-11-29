@@ -72,6 +72,29 @@ final class ExecTests: XCTestCase {
         for (path, answer) in zip(paths, expected) { XCTAssertEqual(safe.allows(path), answer, path) }
     }
 
+    /// Exactly a session's transcript and folder in ~/.claude/projects; never memory, an instruction file or anything deeper.
+    func testChatPathsAllowed() throws {
+        let session = "0b3f6a2e-1c4d-4e5f-8a9b-0c1d2e3f4a5b", projects = home + "/.claude/projects", dir = projects + "/-Users-me-app"
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let safe = SafePaths(home: home, projectDirs: "~/Code")
+        for allowed in ["\(dir)/\(session).jsonl", "\(dir)/\(session)", "\(home)/.claude/file-history/\(session)"] { XCTAssertTrue(safe.allows(allowed), allowed) }
+        let refused = ["\(dir)/memory", "\(dir)/memory/a.md", "\(dir)/MEMORY.md", "\(dir)/cache", "\(dir)/1a2b-3c.jsonl", "\(dir)/\(session)/subagents/x.jsonl",
+                       dir, "\(projects)/../x.jsonl", "\(dir)/a.b.jsonl", "\(projects)/a.b/\(session).jsonl", "\(projects)//\(session).jsonl",
+                       "\(dir)/\(session.uppercased()).jsonl", "\(dir)/\(session).json", "\(home)/.claude/settings.json", "\(home)/.claude/CLAUDE.md",
+                       "\(home)/.codex/sessions/2026/01/01/rollout-x.jsonl", "\(home)/.codex/memories", "\(home)/.codex/memories/a.md", "\(home)/.codex/AGENTS.md",
+                       "\(home)/.gemini/GEMINI.md", "\(home)/Code/app/CLAUDE.md", "\(home)/Code/app/AGENTS.md", "\(home)/Library/Caches/x/MEMORY.md"]
+        for path in refused { XCTAssertFalse(safe.allows(path), path) }
+        // a symlink on the way could lead anywhere
+        try FileManager.default.moveItem(atPath: dir, toPath: home + "/real")
+        try FileManager.default.createSymbolicLink(atPath: dir, withDestinationPath: home + "/real")
+        XCTAssertFalse(safe.allows("\(dir)/\(session).jsonl"))
+        try FileManager.default.removeItem(atPath: dir)
+        try FileManager.default.moveItem(atPath: home + "/.claude", toPath: home + "/real-claude")
+        try FileManager.default.createSymbolicLink(atPath: home + "/.claude", withDestinationPath: home + "/real-claude")
+        XCTAssertFalse(safe.allows("\(home)/.claude/file-history/\(session)"))
+        XCTAssertFalse(safe.allows("\(projects)/-Users-me-app/\(session)"))
+    }
+
     func testArtifactTable() throws {
         let made = ["pods/Podfile", "spm/Package.swift", "dart/pubspec.yaml", "next/package.json", "rust/Cargo.toml", "maven/pom.xml",
                     "gradle/build.gradle", "kts/build.gradle.kts"]

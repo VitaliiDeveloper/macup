@@ -76,6 +76,15 @@ final class ProcessesTests: XCTestCase {
                        "the program macup runs inside is never offered")
     }
 
+    /// macOS starts some of its own programs with a bare name (cloudphotod): their path says whose they are.
+    func testABareNameIsJudgedByItsPath() {
+        var daemon = Processes.parse("14012 1 501 2000 01:00:00 ?? cloudphotod")[0]
+        XCTAssertEqual(Processes.strays([daemon], me: Self.me, ancestors: [], launchdJobs: [], minimum: 60).count, 1)
+        daemon.executable = "/System/Library/PrivateFrameworks/CloudPhotoServices.framework/Versions/A/Support/cloudphotod"
+        XCTAssertEqual(Processes.strays([daemon], me: Self.me, ancestors: [], launchdJobs: [], minimum: 60).count, 0)
+        XCTAssertTrue(Processes.executable(getpid()).hasPrefix("/"), "proc_pidpath answers for this process")
+    }
+
     func testClaudeSessionsOpenForADay() {
         let sessions = Processes.claudeSessions(table, me: Self.me, ancestors: Processes.ancestors(of: 20500, in: table))
         XCTAssertEqual(sessions.map(\.root.pid), [20397], "not the five-hour one, and not the disclaimer that starts it")

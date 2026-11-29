@@ -17,6 +17,7 @@ check.gh|on|GitHub CLI: a saved login that no longer works
 check.certs|on|Code signing certificates that expire within 30 days
 check.crashes|on|Apps that crashed several times in the last 7 days
 check.sizes|on|Sizes of things macup never deletes: Archives, Trash, caches, pub-cache
+check.ai_memory|on|AI tools: retention advice and memory that looks stale (report only)
 check.creative|on|Render and preview caches of Final Cut, Premiere, DaVinci, Lightroom, Camera Raw (measured only)
 check.trends|on|Compare with the previous run: free space, swap, battery capacity
 check.self_update|on|Tell when a newer macup is on GitHub (once a week)
@@ -83,6 +84,8 @@ clean.playwright|on|Old Playwright, Puppeteer and Cypress builds (standard); the
 clean.profiles|on|Expired provisioning profiles
 clean.ai_tools|on|Leftovers of AI coding tools: Codex temporary files, backups and unfinished downloads, old Grok and Antigravity CLI versions, edit backups of deleted Claude Code sessions; chat history is never touched
 clean.editor_workspaces|on|Data VS Code, Cursor and similar editors keep for a workspace whose folder is gone, AI chats included (only when you pick it, to the Trash)
+clean.ai_chats_gone|on|Claude Code chats of folders that are gone: worktrees, temporary folders, deleted projects (only when you pick them, to the Trash; memory stays)
+clean.ai_chats_old|on|AI chats older than ai_chat_days: Claude Code sessions archived in Claude.app or never opened in it (only when you pick them, to the Trash)
 clean.editors|on|Caches of Electron apps: VS Code, Cursor, Claude, Slack, Discord and any other found by its folder layout (skipped while open)
 clean.browsers|on|Browser caches: Chrome, Arc, Edge, Brave, Firefox and any other Chromium or Firefox-based browser (aggressive, skipped while open)
 clean.app_caches|off|Other big folders in ~/Library/Caches (aggressive, only when you pick them)

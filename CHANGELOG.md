@@ -11,6 +11,23 @@ For developers:
 
 - `ProcessesTests` checks the rules against a process table taken from a real Mac; `tests/cases/processes.sh` starts real programs in their own session and stops them by key and by number. `MACUP_STRAY_SECS` lowers the one-hour minimum for the tests.
 
+## 3.1.0 — 2026-11-29
+
+**AI chats and memory.** Chats of AI coding tools fill the disk faster than anything else macup sees, and the tools do not always prune them.
+
+New:
+
+- **`clean.ai_chats_gone`:** Claude Code chats of folders that are gone — deleted worktrees, temporary folders, deleted projects (each folder named, so a renamed project is noticed) — and session folders left without their chat.
+- **`clean.ai_chats_old`:** Claude Code chats older than `ai_chat_days` (14 by default) of folders that still exist, archived in Claude.app or never opened in it.
+- Both go only when you pick them, by their own number or key (never by a range), to the Trash, in any run, scheduled or not. A session modified in the last day, with a file open, or shown in Claude.app again stays whole and is checked again right before it moves. A `--pick` key names the sessions it listed: if they changed, it takes nothing. Never offered: anything in `memory/`, `MEMORY.md`, `~/.codex/memories`, `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`; chats Claude.app still shows; chats of a folder macup cannot name; any Claude Code chat when Claude.app's session records cannot be read or are in a format macup does not know.
+- **`check.sizes`** shows Claude Code's chats (archived in Claude.app, of folders that are gone, and what 7, 14, 30 days and `ai_chat_days` would free), Codex's chats and archive, and its generated images and logs, in place of the two chat history lines.
+- **`check.ai_memory`** (report only): how long Claude Code keeps chats, sessions Claude.app still shows that are older than `ai_chat_days` (archive them there and macup offers them next time), memory of a project folder that is gone, memory that names paths or index entries that no longer exist, big memory indexes, Codex memory. `memory_days` (60) sets when a memory file counts as untouched; that alone never flags it.
+- Codex chats are measured only: Codex keeps its own index of threads, and a file moved from under it could break that index.
+
+Changed:
+
+- A Claude Code edit backup in `~/.claude/file-history` is no longer removed through a symlinked `~/.claude` or `file-history` folder.
+
 ## 3.0.0 — 2026-11-28
 
 **macup is now one universal binary, written in Swift, instead of a bash script.** Commands, options, the config file, reports, history, `--json` and exit statuses stay the same, and so does what each run prints, in all three languages, apart from the changes below. It needs macOS 13 Ventura or later, on Apple silicon or Intel.

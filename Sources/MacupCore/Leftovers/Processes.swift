@@ -14,6 +14,8 @@ enum Processes {
         var seconds: Int64
         var tty: String
         var command: String
+        /// The program's own path (proc_pidpath), filled for those adopted by launchd: a command line may be a bare name.
+        var executable = ""
     }
 
     struct Tree: Equatable {
@@ -123,7 +125,7 @@ enum Processes {
     static func strays(_ table: [Process], me: uid_t, ancestors: Set<pid_t>, launchdJobs: Set<pid_t>, minimum: Int64) -> [Tree] {
         let roots = table.filter { process in
             process.parent == 1 && process.uid == me && !launchdJobs.contains(process.pid) && !ancestors.contains(process.pid)
-                && process.seconds >= minimum && !isManaged(process.command) && !isKept(process.command)
+                && process.seconds >= minimum && !isManaged(process.command) && !isManaged(process.executable) && !isKept(process.command)
         }
         let owner = rootOf(table, Set(roots.map(\.pid)))
         let open = roots.filter { root in
@@ -143,7 +145,16 @@ enum Processes {
     // MARK: on this Mac
 
     static func table(_ run: Run) -> [Process] {
-        parse(run.shell.capture(["ps", "-Ao", psFields], stdin: .inherit).output)
+        parse(run.shell.capture(["ps", "-Ao", psFields], stdin: .inherit).output).map { process in
+            var process = process
+            if process.parent == 1 { process.executable = executable(process.pid) }
+            return process
+        }
+    }
+
+    static func executable(_ pid: pid_t) -> String {
+        var buffer = [CChar](repeating: 0, count: 4096)   // PROC_PIDPATHINFO_MAXSIZE
+        return proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 ? String(cString: buffer) : ""
     }
 
     static func launchdJobs(_ run: Run) -> Set<pid_t> {

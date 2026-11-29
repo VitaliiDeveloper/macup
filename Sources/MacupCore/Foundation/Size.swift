@@ -50,3 +50,31 @@ public enum Size {
         }.joined()
     }
 }
+
+extension Size {
+    /// What `du -sk` counts (512-byte blocks) over a walk that never follows a symlink, the newest mtime in it (Int.max when
+    /// something in it cannot be read, so it never looks old) and whether an entry below the path has one of `flagged`'s names,
+    /// compared in lowercase. Native, because an AI chats candidate can hold thousands of paths.
+    static func walk(_ path: String, flagged: Set<String> = []) -> (kb: Int64, newest: Int, flagged: Bool) {
+        var blocks: Int64 = 0, newest = 0, found = false
+        path.withCString { root in
+            var roots: [UnsafeMutablePointer<CChar>?] = [UnsafeMutablePointer(mutating: root), nil]
+            guard let tree = fts_open(&roots, FTS_PHYSICAL | FTS_NOCHDIR, nil) else { return }
+            defer { fts_close(tree) }
+            while let entry = fts_read(tree) {
+                let info = Int32(entry.pointee.fts_info)
+                if info == FTS_DNR || info == FTS_ERR || (info == FTS_NS && entry.pointee.fts_errno != ENOENT) { newest = Int.max }
+                guard info != FTS_DP, info != FTS_NS, info != FTS_ERR, let stats = entry.pointee.fts_statp else { continue }
+                if !flagged.isEmpty, entry.pointee.fts_level > 0, let full = entry.pointee.fts_path,
+                   flagged.contains(SafePaths.lastName(String(cString: full)).lowercased()) { found = true }
+                blocks += Int64(stats.pointee.st_blocks)
+                newest = max(newest, Int(stats.pointee.st_mtimespec.tv_sec))
+            }
+        }
+        return (blocks / 2, newest, found)
+    }
+
+    static func kbMany(_ paths: [String]) -> Int64 {
+        paths.reduce(0) { $0 + walk($1).kb }
+    }
+}

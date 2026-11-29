@@ -42,7 +42,7 @@ enum Pick {
     }
 
     /// `pick`: the indexes an answer names, ascending, once each. A level word takes every candidate a clean at that level
-    /// would; leftovers of deleted apps and dev containers hold data, so only their own number takes them, never a range.
+    /// would; leftovers of deleted apps, dev containers and AI chats hold data, so only their own number takes them, never a range.
     static func choose(_ answer: String, _ list: [Candidate], _ i18n: I18n) -> [Int] {
         let visible = list.indices.filter { list[$0].visible }
         var chosen = Set<Int>()
@@ -61,7 +61,7 @@ enum Pick {
             guard first <= last else { continue }
             for number in first...last where number >= 1 && number <= visible.count {
                 let index = visible[number - 1], task = list[index].task
-                if own || !(task.hasPrefix("clean.orphan_") || task == "clean.dev_containers") { chosen.insert(index) }
+                if own || !(task.hasPrefix("clean.orphan_") || task == "clean.dev_containers" || task.hasPrefix("clean.ai_chats_")) { chosen.insert(index) }
             }
         }
         return chosen.sorted()

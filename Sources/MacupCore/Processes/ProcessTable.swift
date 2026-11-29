@@ -27,15 +27,30 @@ struct ProcessTree: Equatable {
 /// launchd's own jobs live like that on purpose, so they are never listed.
 enum ProcessTable {
     static let keep: Set<String> = ["ssh-agent", "gpg-agent", "ssh", "autossh", "mosh-server", "tmux", "screen", "zellij", "dtach", "abduco", "emacs", "caffeinate", "ollama",
-                                    "syncthing", "limactl", "colima", "adb", "sccache", "watchman", "postgres", "mysqld", "mariadbd", "redis-server", "mongod"]
-    static let keepCommand = try! NSRegularExpression(pattern: "mysqld_safe|mariadbd-safe|GradleDaemon|KotlinCompileDaemon|fsmonitor--daemon|A-server[.]jar|--daemon( |$)")
+                                    "syncthing", "limactl", "colima", "gvproxy", "vfkit", "adb", "sccache", "watchman", "pm2", "nginx", "epmd",
+                                    "postgres", "mysqld", "mariadbd", "redis-server", "mongod"]
+    static let keepCommand = try! NSRegularExpression(pattern: "mysqld_safe|mariadbd-safe|qemu-system-|GradleDaemon|KotlinCompileDaemon|fsmonitor--daemon|A-server[.]jar|--daemon( |$)")
     static let bundle = try! NSRegularExpression(pattern: "\\.(app|appex|xpc)/Contents/")
     static let systemFolders = ["/System/", "/usr/libexec/", "/usr/sbin/", "/sbin/", "/Library/Apple/", "/Library/Developer/", "/Library/PrivilegedHelperTools/"]
     static let claudeSession = try! NSRegularExpression(pattern: "/Claude/claude-code/.*/MacOS/claude .*--output-format stream-json")
     static let interpreter = try! NSRegularExpression(pattern: "^(bash|sh|zsh|dash|fish|python[0-9.]*|node|ruby|perl[0-9.]*|deno|bun)$")
     static let day = 86400
 
-    static func parse(_ output: String) -> [ProcessRow] { Bash.lines(output).compactMap(row) }
+    /// A row that does not parse still holds its tree (another user's, so the tree is never listed); none at all when even its
+    /// pid and parent cannot be read.
+    static func parse(_ output: String) -> [ProcessRow] {
+        var rows: [ProcessRow] = []
+        for line in Bash.lines(output) where !words(line).isEmpty {
+            if let row = row(line) {
+                rows.append(row)
+                continue
+            }
+            let fields = words(line)
+            guard fields.count > 1, let pid = Int(fields[0]), let parent = Int(fields[1]) else { return [] }
+            rows.append(ProcessRow(pid: pid, parent: parent, uid: -1, kb: 0, seconds: 0, tty: "", start: "", command: ""))
+        }
+        return rows
+    }
 
     static func row(_ line: String) -> ProcessRow? {
         var rest = Substring(line).unicodeScalars, fields: [Substring] = []
@@ -87,9 +102,18 @@ enum ProcessTable {
 
     /// Apps and their helpers, macOS's own programs, and what people or dev tools keep running on purpose.
     static func managed(_ command: String) -> Bool {
-        var word = base(words(command).first ?? "")
-        if Bash.ends(word, ":") { word = String(word.dropLast()) }   // an ssh master calls itself "ssh: <socket> [mux]"
-        return bundle.hasMatch(in: command) || systemFolders.contains { Bash.starts(command, $0) } || keep.contains(word.lowercased()) || keepCommand.hasMatch(in: command)
+        bundle.hasMatch(in: command) || systemFolders.contains { Bash.starts(command, $0) } || keepCommand.hasMatch(in: command)
+            || programs(command).contains { keep.contains($0.lowercased()) }
+    }
+
+    /// The names its program may have: the first word, and for a path, the path up to each space, since ps joins the
+    /// arguments with spaces and a folder name may hold one; a name that is really an argument only keeps more.
+    static func programs(_ command: String) -> [String] {
+        let words = words(command)
+        guard let first = words.first else { return [] }
+        let paths = Bash.starts(first, "/") ? (1...words.count).map { words.prefix($0).joined(separator: " ") } : [first]
+        // an ssh master calls itself "ssh: <socket> [mux]"
+        return paths.map { path in base(Bash.ends(path, ":") ? String(path.dropLast()) : path) }
     }
 
     /// What to call it: the script an interpreter runs, else the program.
@@ -125,7 +149,7 @@ enum ProcessTable {
         Dictionary(rows.map { ($0.pid, $0.parent) }, uniquingKeysWith: { first, _ in first })
     }
 
-    /// launchd's jobs in `launchctl print gui/<uid>`: the running pids of its services block; nil without one.
+    /// launchd's jobs in `launchctl print <domain>`: the running pids of its services block; nil without one.
     static func services(_ printed: String) -> Set<Int>? {
         let lines = Bash.lines(printed)
         guard let open = lines.firstIndex(of: "\tservices = {") else { return nil }

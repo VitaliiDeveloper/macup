@@ -3,7 +3,9 @@ import XCTest
 
 /// AppRecords: Claude.app's session records, and the guard that refuses a format macup does not know.
 final class AIChatsRecordsTests: AIChatsTestCase {
-    func load(_ ids: Set<String> = []) -> AppRecords { AppRecords.load(home: home, transcriptIDs: ids, now: Date()) }
+    func load(_ ids: Set<String> = [], hosts: Set<String> = []) -> AppRecords {
+        AppRecords.load(home: home, apps: [home + "/Apps"], transcriptIDs: ids, hosts: hosts, now: Date())
+    }
 
     func isUnreadable(_ records: AppRecords) -> Bool {
         if case .unreadable = records { return true }
@@ -105,9 +107,27 @@ final class AIChatsRecordsTests: AIChatsTestCase {
         guard case .loaded = load(Set(ids)) else { return XCTFail("locked out") }
     }
 
-    func testNoRecentRecordsPassesGuard() {
+    /// No record active in a week: the share of recent records found says nothing, so only a session Claude.app runs now
+    /// without its record (below) refuses them. Claude.app rewrites records and other files in that folder long after their
+    /// activity, so neither the folder's time nor the records' own tells a moved format apart from an archive or a delete.
+    func testNoRecentRecordsPassGuardWhileNoAppSessionMissesItsRecord() {
         (0..<4).forEach { _ in record(Self.uuid(), archived: false, activeDaysAgo: 30) }
         guard case .loaded = load() else { return XCTFail("not loaded") }
+        XCTAssertTrue(isUnreadable(load(hosts: ["local_\(Self.uuid())"])))
+    }
+
+    /// A session Claude.app runs now names its record; one that is not there means the records are kept elsewhere.
+    func testRunningAppSessionWithoutItsRecordIsUnreadable() {
+        let id = Self.uuid(), name = record(id, archived: false, activeDaysAgo: 0)
+        guard case .loaded = load([id], hosts: [name]) else { return XCTFail("its record is there") }
+        XCTAssertTrue(isUnreadable(load([id], hosts: [name, "local_\(Self.uuid())"])))
+        XCTAssertTrue(isUnreadable(AppRecords.load(home: home + "/elsewhere", apps: [], transcriptIDs: [], hosts: [name], now: Date())), "no Claude folder at all")
+    }
+
+    /// Claude.app installed, its support folder not there: not "no Claude.app".
+    func testInstalledAppWithoutItsFolderIsUnreadable() {
+        folder("Apps/Claude.app/Contents")
+        XCTAssertTrue(isUnreadable(load()))
     }
 
     func testIsoDates() {

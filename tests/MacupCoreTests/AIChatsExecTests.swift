@@ -46,6 +46,19 @@ final class AIChatsExecTests: AIChatsTestCase {
         for path in ["/p/-d/memory", "/p/-d/\(id).json", "/p/-d/\(id)/x"] { XCTAssertNil(SessionBusy.sessionID(of: path), path) }
     }
 
+    /// The `claude` of a session picked a minute ago started again: it stays, the others still go.
+    func testExecuteKeepsARunningSession() throws {
+        let running = fullSession(), idle = fullSession()
+        liveSession(SessionBusy.sessionID(of: running[0]) ?? "")
+        _ = try execute(running + idle)
+        for path in running { XCTAssertTrue(exists(path), path) }
+        for path in idle { XCTAssertFalse(exists(path), path) }
+        write(".claude/sessions/broken.json", "{")
+        let kept = fullSession()
+        _ = try execute(kept)
+        for path in kept { XCTAssertTrue(exists(path), path) }
+    }
+
     /// Picked while idle, resumed before the confirmation: resuming touches only the transcript, and the whole session stays.
     func testExecuteSkipsTheWholeBusySession() throws {
         let resumed = fullSession(), idle = fullSession()

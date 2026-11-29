@@ -4,23 +4,25 @@ import Foundation
 struct AIChatScan {
     let records: AppRecords
     let projects: [ChatProject]
+    /// Sessions whose `claude` still runs; nil when that cannot be read.
+    let live: [LiveSession]?
 
     static func load(_ run: Run) -> AIChatScan {
         if let cached = run.aiChats { return cached }
-        let home = run.env.home
-        // the guard needs the transcript ids, and the projects need the records' folders
-        let records = AppRecords.load(home: home, transcriptIDs: ClaudeProjects.transcriptIDs(home: home), now: Date())
-        let scan = AIChatScan(records: records, projects: ClaudeProjects.scan(home: home, fallbackCwds: records.cwds()))
+        let home = run.env.home, live = SessionBusy.live(home: home)
+        // the guard needs the transcript ids and the running sessions, and the projects need the records' folders
+        let records = AppRecords.load(run, transcriptIDs: ClaudeProjects.transcriptIDs(home: home), live: live ?? [], now: Date())
+        let scan = AIChatScan(records: records, projects: ClaudeProjects.scan(home: home, fallbackCwds: records.cwds()), live: live)
         run.aiChats = scan
         return scan
     }
 
-    /// What either task may offer: never a session Claude.app still shows, nor one changed in the last day, nor any when the
-    /// records cannot be read.
+    /// What either task may offer: never a session Claude.app still shows, whose `claude` still runs, or changed in the last
+    /// day, nor any when the records or the running sessions cannot be read.
     func offerable(now: Date) -> [ChatSession] {
-        guard records.readable else { return [] }
-        let visible = records.visibleIDs(), since = now.addingTimeInterval(-SessionBusy.window)
-        return projects.flatMap(\.sessions).filter { !$0.kept && !visible.contains($0.id) && $0.newest < since }
+        guard records.readable, let live else { return [] }
+        let kept = records.visibleIDs().union(live.map(\.id)), since = now.addingTimeInterval(-SessionBusy.window)
+        return projects.flatMap(\.sessions).filter { !$0.kept && !kept.contains($0.id) && $0.newest < since }
     }
 
     /// clean.ai_chats_old: sessions of folders still there, older than `days`.

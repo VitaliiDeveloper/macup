@@ -76,13 +76,20 @@ enum Tools {
         let select = capture(run.shell, 0, ["xcode-select", "-p"])
         let developer = Bash.substitution(select.text)
         if select.status == 0, Run.isDirectory(developer) {
-            let version = firstLine(capture(run.shell, 0, ["xcodebuild", "-version"]).text)
-            out.ok("Developer tools: %s (%s)", version.isEmpty ? out.i18n.translate("Command Line Tools only") : version, run.env.paths.tildify(developer))
+            let answer = capture(run.shell, answerSeconds, ["xcodebuild", "-version"])
+            let version = firstLine(answer.text)
+            if answer.status == 124 {
+                noAnswer(run, "xcodebuild -version")
+            } else {
+                out.ok("Developer tools: %s (%s)", version.isEmpty ? out.i18n.translate("Command Line Tools only") : version, run.env.paths.tildify(developer))
+            }
         } else {
             out.warn("Developer tools: not installed or broken — run: xcode-select --install")
         }
         guard run.shell.have("xcrun") else { return }
-        let runtimes = simRuntimes(capture(run.shell, 0, ["xcrun", "simctl", "runtime", "list", "-j"]).text)
+        let listed = capture(run.shell, answerSeconds, ["xcrun", "simctl", "runtime", "list", "-j"])
+        guard listed.status != 124 else { return noAnswer(run, "simctl runtime list") }
+        let runtimes = simRuntimes(listed.text)
         guard !runtimes.isEmpty else { return }
         let lines = Bash.lines(runtimes), total = Updates.read(lines[0], 2)
         guard (Checks.integer(total[0]) ?? 0) > 0 else { return }
@@ -223,6 +230,13 @@ enum Tools {
     private static let ghRefused = try! NSRegularExpression(pattern: "token .* is (invalid|no longer valid)|authentication failed", options: .caseInsensitive)
 
     // MARK: helpers
+
+    /// How long xcodebuild, simctl, security and openssl get: a locked keychain or a broken Xcode can keep them waiting for good.
+    static let answerSeconds = 60
+
+    static func noAnswer(_ run: Run, _ tool: String) {
+        run.out.warn("%s: no answer in %s seconds, skipped", tool, String(answerSeconds))
+    }
 
     /// `$(tl seconds tool… 2>…)`: its status, what it printed as `$(…)` has it before the trailing newlines go (NUL bytes
     /// dropped) and the bytes themselves.

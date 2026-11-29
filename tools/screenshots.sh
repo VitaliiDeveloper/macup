@@ -77,6 +77,8 @@ printf '#!/bin/bash\nexit 0\n' >"$FAKE_BIN/sfltool"; printf '#!/bin/bash\nexit 0
 # system tools that would read this Mac (simulators, Spotlight, pip's own cache) answer nothing
 for tool in xcrun pip3 mdfind qlmanage tmutil; do printf '#!/bin/bash\nexit 1\n' >"$FAKE_BIN/$tool"; done
 printf '#!/bin/bash\n[ "$1" = print ] && exit 113\nexit 0\n' >"$FAKE_BIN/launchctl"
+# the process table macup judges (Claude sessions, programs left running) is empty; any other question goes to the real ps
+printf '#!/bin/bash\ncase "$*" in *lstart=*) exit 0 ;; esac\nexec /bin/ps "$@"\n' >"$FAKE_BIN/ps"
 cat >"$FAKE_BIN/codesign" <<EOF
 #!/bin/bash
 case "\${!#}" in "$AS/Perplexity/"*) echo "Authority=Developer ID Application: Perplexity AI Inc. (7S8W4W365S)" >&2; echo "TeamIdentifier=7S8W4W365S" >&2; exit 0 ;; esac

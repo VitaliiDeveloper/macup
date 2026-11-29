@@ -1,5 +1,25 @@
 # Changelog
 
+## 3.2.0 — unreleased
+
+**Programs left running.** A script, a test run or an MCP server whose terminal or tool quit is adopted by launchd and runs on with no one to stop it.
+
+New:
+
+- **`clean.stray_processes`:** `macup check` lists such programs under "Programs left running after what started them quit": what it is, how long it has run, from which folder, how much memory it and what it started hold. Picked by its own number (never by a range, never by `enable` or a plain `clean`), it is asked to quit, then stopped after 5 seconds, with everything it started; `--pick` takes its key from `--json`. Right before, macup checks it is still the same process (pid and start time) and still left over. Never listed: apps and their helpers (`.app`, `.appex`, `.xpc`), launchd's jobs, macOS's own programs, another user's, tmux, screen, ssh, ssh-agent, gpg-agent and similar programs kept on purpose, dev tools' own servers that detach on purpose (Gradle and Kotlin daemons, adb, watchman, sccache, `git fsmonitor--daemon`, postgres, MySQL, Redis, MongoDB), one in a terminal that is still open, one younger than an hour, and the program macup itself runs in. When `launchctl` cannot say which programs are its jobs, none is listed.
+- **`check.memory`** counts Claude Code sessions open in the Claude app for a day or more, with each one's folder, age and memory (with the MCP servers and tools it started). Only counted, never stopped.
+
+Changed:
+
+- **Picked leftovers count as moved to the Trash,** not as freed: background programs of deleted apps, their data and dev containers go to the Trash, and nothing is freed until it is emptied.
+- **A `--pick` key of a leftover names what it takes:** the key of a background program hashes its startup file, the key of an app's data hashes its folders. A key from an older check no longer reaches another leftover that took its place in the list.
+- **`xcodebuild -version`, `simctl runtime list`, `security` and `openssl` stop after 60 seconds** with "no answer in 60 seconds, skipped", instead of holding up the check for good.
+
+For developers:
+
+- `tests/cases/stray_processes.sh` checks the program-left-running rules against a process table taken from a real Mac (the suite's fake `ps`; the offered pids are above 99999, so a pick stops nothing real) and stops real processes it starts itself in their own session, with every run seeing only those (`FAKE_PS_ROOTS`). `MACUP_STRAY_SECS` lowers the one-hour minimum for it.
+- `tests/fixture.sh` has no one-letter variable names.
+
 ## 3.1.0 — 2026-11-29
 
 **AI chats and memory.** Chats of AI coding tools fill the disk faster than anything else macup sees, and the tools do not always prune them.

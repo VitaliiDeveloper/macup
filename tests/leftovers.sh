@@ -154,6 +154,15 @@ leftovers_home "$home"; pk "$home" "$nu" y "app '$home/Apps/Comet.app' ai.perple
 leftovers_home "$home"; lo "$home" clean --level aggressive --only clean.orphan_agents --no-color </dev/null >/dev/null 2>&1
 [ -f "$home/Library/LaunchAgents/ai.perplexity.CometUpdater.wake.plist" ] && [ -z "$(ls -A "$home/.Trash")" ] && pass "orphan_agents: nothing without a pick" || fail "orphan_agents: moved without a pick"
 
+leftovers_home "$home"; lo "$home" check --only clean.orphan_agents --json </dev/null >"$home.json" 2>/dev/null
+key=$(python3 -c 'import json,sys; print(next(item["key"] for item in json.load(open(sys.argv[1]))["cleanable"] if "empty startup file" in item["text"]))' "$home.json")
+rm "$home/Library/LaunchAgents/ai.perplexity.CometUpdater.wake.plist"   # the entry before it goes: the list moves up by one
+lo "$home" clean --pick "$key" --no-color </dev/null >"$home.out" 2>&1
+[ -f "$home/.Trash/ai.perplexity.keystone.agent.plist" ] && [ "$(ls -A "$home/.Trash")" = ai.perplexity.keystone.agent.plist ] \
+  && grep -q 'empty startup file: moved .* to the Trash' "$home.out" && grep -q 'Freed: 0 KB' "$home.out" \
+  && pass "orphan_agents: a --pick key takes the leftover it was listed for after the list changed; moved to the Trash, not freed" \
+  || { fail "orphan_agents: --pick key"; ls -A "$home/.Trash"; cat "$home.out"; }
+
 # --- clean.orphan_data: data of a vendor whose agent was orphaned
 data_home(){ # dir
   local home=$1 library="$1/Library"; leftovers_home "$home"

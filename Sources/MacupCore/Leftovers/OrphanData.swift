@@ -38,7 +38,7 @@ extension Leftovers {
             note.append(i18n.translate("Safe: yes, it goes to the Trash."))
             note += found.map { "@" + run.env.paths.tildify($0) }
             run.register(task: "clean.orphan_data", level: 3, label: "⚠ \(name) · \(i18n.translate("data of a deleted app"))", kb: run.kbl(outer(paths)),
-                         kind: .cmd, paths: "odata:\(index)", info: note.joined(separator: "\n"), manual: true)
+                         kind: .cmd, paths: "odata:\(index)", info: note.joined(separator: "\n"), keySource: "odata|\(paths)", manual: true)
             run.candidates.list[run.candidates.list.count - 1].leftoverPaths = paths
         }
     }

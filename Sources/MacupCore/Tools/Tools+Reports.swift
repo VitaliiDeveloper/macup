@@ -5,24 +5,29 @@ import Foundation
 extension Tools {
     // signing certificates: Xcode says nothing until the build fails on the day one expires
     static func certs(_ run: Run) {
-        let identities = capture(run.shell, 0, ["security", "find-identity", "-v", "-p", "codesigning"]).data
-        guard let text = String(data: identities, encoding: .utf8) else { return }   // Python cannot read it and stops
-        let expiring = expiringCertificates(text, shell: run.shell)
+        let identities = capture(run.shell, answerSeconds, ["security", "find-identity", "-v", "-p", "codesigning"])
+        guard identities.status != 124 else { return noAnswer(run, "security") }
+        guard let text = String(data: identities.data, encoding: .utf8) else { return }   // Python cannot read it and stops
+        guard let expiring = expiringCertificates(text, shell: run.shell) else { return noAnswer(run, "security, openssl") }
         guard !expiring.isEmpty else { return }
         run.out.warn("Signing certificates that expire within 30 days: %s — renew them in Xcode → Settings → Accounts", String(Run.count(expiring)))
         run.lines(expiring)
     }
 
     /// 2.9's inline Python: of the identities `security find-identity` lists, those whose newest certificate
-    /// expires within 30 days (one that already has is left to Keychain Access). Nothing where Python stops with an error.
-    static func expiringCertificates(_ identities: String, shell: Shell) -> String {
+    /// expires within 30 days (one that already has is left to Keychain Access). Nothing where Python stops with an error;
+    /// nil when security or openssl gave no answer in time.
+    static func expiringCertificates(_ identities: String, shell: Shell) -> String? {
         let names = Set(all(quoted, in: identities, group: 1).map { Array($0.unicodeScalars) })
         guard !names.isEmpty else { return "" }
-        guard let keychain = String(data: capture(shell, 0, ["security", "find-certificate", "-a", "-p"], stdin: .null).data, encoding: .utf8) else { return "" }
+        let found = capture(shell, answerSeconds, ["security", "find-certificate", "-a", "-p"], stdin: .null)
+        guard found.status != 124 else { return nil }
+        guard let keychain = String(data: found.data, encoding: .utf8) else { return "" }
         let pems = all(certificate, in: keychain, group: 0)
-        var failed = false
+        var failed = false, unanswered = false
         func openssl(_ pem: String, _ arguments: [String]) -> (status: Int32, text: String) {
-            let answer = capture(shell, 0, ["openssl", "x509", "-noout"] + arguments, input: pem)
+            let answer = capture(shell, answerSeconds, ["openssl", "x509", "-noout"] + arguments, input: pem)
+            if answer.status == 124 { unanswered = true }
             guard let text = String(data: answer.data, encoding: .utf8) else { failed = true; return (answer.status, "") }
             return (answer.status, text)
         }
@@ -41,6 +46,7 @@ extension Tools {
             .sorted { Names.codePointOrder($0.name, $1.name) }
             .filter { openssl($0.pem, ["-checkend", String(30 * 86400)]).status != 0 }
             .map(\.name).joined(separator: "\n")
+        if unanswered { return nil }
         return failed ? "" : soon
     }
 

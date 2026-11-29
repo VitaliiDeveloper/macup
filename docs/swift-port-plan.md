@@ -348,11 +348,11 @@ Not worth a release from `main`: the Swift port copies them so `diff.sh` stays e
 ## After 3.0.0
 
 - `main`'s test hole: a fake in the fake home's `~/.local/bin` comes after the real `/opt/homebrew/bin` and `/usr/local/bin`, so a case can reach a real `docker` (since 7eda6a1). Fixed on `swift/main` in #35 (`MACUP_PATH=keep`, `fake_first`); it goes away when 3.0 replaces `main`.
-- Untimed captures: `simctl runtime list`, `xcodebuild -version`, `security` and `openssl` have no time limit.
-- The `orph:N` and `odata:N` pick keys are indexes, not names.
-- Trashed leftovers are counted as "freed".
+- [x] Untimed captures: `simctl runtime list`, `xcodebuild -version`, `security` and `openssl` have no time limit. 3.2.0: 60 seconds each (`Tools.answerSeconds`), then "no answer, skipped".
+- [x] The `orph:N` and `odata:N` pick keys are indexes, not names. 3.2.0: the keys hash the plist and the data's paths; `orph:N` and `odata:N` stay as what execute looks up in the same run.
+- [x] Trashed leftovers are counted as "freed". 3.2.0: `orph:`, `odata:` and `devc:` say "moved to the Trash", as the `.trash` kind does.
 - [x] CHANGELOG: the 3.0.0 heading is dated (2026-11-28).
-- `tests/fixture.sh` still has one-letter loop names (`a`, `v`, `s`), against ground rule 8.
+- [x] `tests/fixture.sh` still has one-letter loop names (`a`, `v`, `s`), against ground rule 8. 3.2.0: those and its one-letter globals (`H`, `L`, `D`, `P`, `E`, `G`, `C`) are named.
 
 ## Progress
 

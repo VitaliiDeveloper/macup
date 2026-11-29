@@ -51,10 +51,16 @@ extension Cleanup {
             }
         case .cmd:
             if !candidate.measureDir.isEmpty { before = run.kbl(candidate.measureDir) }
-            let result = runKey(run, candidate.paths)
+            let stray = candidate.task == Strays.task
+            let result = stray ? Strays.stop(run, candidate.paths, label: candidate.label) : runKey(run, candidate.paths)
             if result.status == 2 { return }   // skipped; runKey said why
             guard result.status == 0 else {
                 out.err("%s: failed (see the report)", candidate.label)
+                return
+            }
+            if stray {
+                run.didClean = true
+                out.ok("%s: stopped", candidate.label)
                 return
             }
             if !candidate.measureDir.isEmpty { after = run.kbl(candidate.measureDir) }
@@ -65,7 +71,7 @@ extension Cleanup {
         let freed = max(0, before - after)
         run.didClean = true
         // the Trash still holds it: nothing is freed until it is emptied
-        if candidate.kind == .trash {
+        if candidate.movesToTrash {
             out.ok("%s: moved %s to the Trash", candidate.label, Size.hum(freed))
             return
         }

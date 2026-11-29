@@ -50,6 +50,38 @@ final class AIChatsCleanersTests: AIChatsTestCase {
         XCTAssertFalse(all.contains { $0.contains("memory") || $0.contains("MEMORY") || $0.contains("CLAUDE.md") })
     }
 
+    /// A `claude` left open in a terminal, idle for weeks: its process still runs, so its chat is not offered.
+    func testRunningSessionNotOffered() throws {
+        let running = session(cwd: home + "/Projects/App/.claude/worktrees/w")
+        let idle = session(cwd: home + "/Projects/App/.claude/worktrees/w", dir: Cleaners.base(running.dir))
+        liveSession(running.id)
+        liveSession(idle.id, pid: 99_999_999, started: "Thu Jan  1 00:00:00 1970")
+        liveSession(Self.uuid(), started: "Thu Jan  1 00:00:00 1970")
+        XCTAssertEqual(paths(try candidates()["chats_gone_worktree"]), [idle.dir + "/" + idle.id + ".jsonl"], "not the running one; a pid gone or given to another process keeps nothing")
+        write(".claude/sessions/broken.json", "{")
+        XCTAssertNil(try candidates()["chats_gone_worktree"], "a sessions file that cannot be read offers nothing")
+    }
+
+    func testRunningSessionsReadFromTheirFiles() {
+        let id = Self.uuid()
+        XCTAssertEqual(SessionBusy.live(home: home), [], "no sessions folder: none running")
+        liveSession(id, host: "local_x")
+        XCTAssertEqual(SessionBusy.live(home: home), [LiveSession(id: id, host: "local_x")])
+        let local = Shell.lstart(Shell.startTime(getpid()) ?? 0).split(separator: "_").joined(separator: " ")
+        liveSession(Self.uuid(), pid: getppid(), started: "Thu Jan  1 00:00:00 1970")
+        try? FileManager.default.removeItem(atPath: home + "/.claude/sessions/\(getpid())-\(id).json")
+        liveSession(id, started: local)
+        XCTAssertEqual(SessionBusy.live(home: home), [LiveSession(id: id, host: nil)], "its start time in local time too; not a parent whose start differs")
+        write(".claude/sessions/99999999.json", "{")
+        XCTAssertEqual(SessionBusy.live(home: home)?.count, 1, "a crash's leftover whose pid no longer runs says nothing, whatever it holds")
+        let unsure = Self.uuid(), localized = Self.uuid()
+        liveSession(unsure, pid: getpid(), started: .some(nil))
+        liveSession(localized, pid: getpid(), started: "вс 29 нояб. 2026 г. 12:46:10")
+        XCTAssertEqual(Set(SessionBusy.live(home: home)?.map(\.id) ?? []), [id, unsure, localized], "a running pid without a start time ps's C locale gives is kept")
+        write(".claude/sessions/\(getpid())-x.json", "{\"pid\":1}")
+        XCTAssertNil(SessionBusy.live(home: home))
+    }
+
     func testVisibleAppSessionNotOffered() throws {
         let shown = session(cwd: home + "/Projects/App/.claude/worktrees/w")
         let hidden = session(cwd: home + "/Projects/App/.claude/worktrees/w", dir: Cleaners.base(shown.dir))

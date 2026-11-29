@@ -14,7 +14,7 @@ quick_skip='update.*,clean.brew,clean.npm,clean.pnpm,clean.pip,clean.uv,clean.go
 
 # shellcheck source=tests/fakes.sh
 . tests/fakes.sh
-fakes "$work/bin" pgrep lsof launchctl osascript
+fakes "$work/bin" pgrep lsof launchctl osascript ps
 ln -s "$PWD/tests/macup_run" "$work/bin/macup_run"
 export PATH="$work/bin:$PATH"
 # fake_first DIR TOOL VAR=VALUE…: with that environment macup runs DIR's fake TOOL; else the rest of the case file is not run,
@@ -31,7 +31,7 @@ deleted(){ # fixture-dir macup-args… → files the run deleted
 until_done(){ local tries=0; while [ $tries -lt 240 ]; do grep -qE 'Report: |Звіт: |Отчёт: ' "$1" 2>/dev/null && return; sleep 0.5; tries=$((tries + 1)); done; }
 jq(){ python3 -c "import json,sys; data=json.load(open(sys.argv[1])); $2" "$1"; }   # file, python that reads data
 
-for case_file in basics pick_simulators commands_uninstall runs_dev_containers system_schedule_install own_files_json stale_busy_docker tools_misc ai_chats; do   # the order the suite has always run in
+for case_file in basics pick_simulators commands_uninstall runs_dev_containers system_schedule_install own_files_json stale_busy_docker tools_misc ai_chats stray_processes; do   # the order the suite has always run in
   # shellcheck source=/dev/null
   if [ -f "tests/cases/$case_file.sh" ]; then . "tests/cases/$case_file.sh"; else fail "tests/cases/$case_file.sh is missing"; fi
 done

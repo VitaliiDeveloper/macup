@@ -1,5 +1,31 @@
 # Changelog
 
+## 3.2.0 — 2026-11-29
+
+**Programs left running.** A script, a test run or an MCP server whose terminal or tool quit is adopted by launchd and runs on with no one to stop it.
+
+New:
+
+- **`clean.stray_processes`:** `macup check` lists such programs under "Programs left running after what started them quit": what it is, how long it has run, from which folder, how much memory it and what it started hold, and the names of what it started. Picked by its own number (never by a range, never by `enable` or a plain `clean`), it is asked to quit, then stopped after 5 seconds, with everything it started; `--pick` takes its key from `--json`. Right before, macup reads the process table again and checks it is still the same process (pid and start time) and still left over; it stops only the processes that table shows under it, each with the start time listed there, and only this user's. Never listed: apps and their helpers (`.app`, `.appex`, `.xpc`), launchd's jobs, macOS's own programs, another user's, tmux, screen, zellij, dtach, abduco, ssh, ssh-agent, gpg-agent and similar programs kept on purpose, dev tools' own servers that detach on purpose (Gradle and Kotlin daemons, adb, watchman, sccache, pm2, `git fsmonitor--daemon`, nginx, epmd, postgres, MySQL with `mysqld_safe`, MariaDB, Redis, MongoDB, and the VMs of colima, lima and podman: gvproxy, vfkit, qemu), anything that started one of these, an app or another user's process, one in a terminal that is still open, one younger than an hour, and the program macup itself runs in. launchd's jobs are read from `launchctl list`, from the login's own domain (`launchctl print gui/<uid>`, which `launchctl list` may leave out over ssh) and from the system domain (`launchctl print system`: a daemon that runs as you); when any cannot be read, none is listed, and a tree holding a row of the process table macup cannot read is not listed either. The summary says how many programs were stopped, not that space was freed.
+- **`check.memory`** counts Claude Code sessions open in the Claude app for a day or more, with each one's folder, age and memory (with the MCP servers and tools it started). Only counted, never stopped.
+
+Fixes:
+
+- **A Claude Code session whose `claude` still runs is never offered or moved** (in 3.1.0, a `claude` left open in a terminal or tmux, never opened in Claude.app and idle past `ai_chat_days`, or a day with its folder gone, could be offered, and a pick moved its chat out from under it: lsof never sees a file of an idle session open). macup reads `~/.claude/sessions/<pid>.json` and keeps every session whose pid still runs with the start time the file gives (or gives none), when it lists and again right before the move. When that folder, or the file of a running pid, cannot be read, no chat is offered.
+- **Claude.app's records are refused in more cases where they may be kept elsewhere:** a Claude Code session Claude.app runs now whose record is not there (this also covers a week with no record active, when the share of recent records found says nothing), and Claude.app installed without its support folder. No chat is offered then, and the check says why.
+- **`2-2` no longer takes Claude Code chats:** they go only by their own number, as 3.1.0 said.
+
+Changed:
+
+- **Picked leftovers count as moved to the Trash,** not as freed: background programs of deleted apps, their data and dev containers go to the Trash, and nothing is freed until it is emptied.
+- **A `--pick` key of a leftover names what it takes:** the key of a background program hashes its startup file, the key of an app's data hashes its folders. A key from an older check no longer reaches another leftover that took its place in the list.
+- **`xcodebuild -version`, `simctl runtime list`, `security` and `openssl` stop after 60 seconds** instead of holding up the run for good. The check says "no answer in 60 seconds, skipped"; the simulator cleanup (with `simctl list devices` limited too) offers nothing when either simulator list does not answer: without the devices, no runtime looks booted.
+
+For developers:
+
+- `tests/cases/stray_processes.sh` checks the program-left-running rules against a process table taken from a real Mac (the suite's fake `ps`; the offered pids are above 99999, so a pick stops nothing real) and stops real processes it starts itself in their own session, with every run seeing only those (`FAKE_PS_ROOTS`, which also shows them as running for a day; the binary has no hook for the one-hour minimum).
+- `tests/fixture.sh` has no one-letter variable names.
+
 ## 3.1.0 — 2026-11-29
 
 **AI chats and memory.** Chats of AI coding tools fill the disk faster than anything else macup sees, and the tools do not always prune them.

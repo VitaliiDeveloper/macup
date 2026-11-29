@@ -839,6 +839,10 @@
     "uk": "Оновлення: усе вже було актуальне",
     "ru": "Обновления: всё уже было актуально"
   },
+  "Programs stopped: %s": {
+    "uk": "Зупинено програм: %s",
+    "ru": "Остановлено программ: %s"
+  },
   "Freed: %s": {
     "uk": "Звільнено: %s",
     "ru": "Освобождено: %s"
@@ -895,9 +899,9 @@
     "uk": "Вільне місце, стан диска (SMART), локальні знімки Time Machine",
     "ru": "Свободное место, состояние диска (SMART), локальные снимки Time Machine"
   },
-  "Memory pressure and swap usage": {
-    "uk": "Навантаження на пам'ять і swap",
-    "ru": "Нагрузка на память и swap"
+  "Memory pressure and swap usage, Claude Code sessions open in the Claude app for a day or more": {
+    "uk": "Навантаження на пам'ять і swap, сесії Claude Code, відкриті в застосунку Claude день і довше",
+    "ru": "Нагрузка на память и swap, сессии Claude Code, открытые в приложении Claude день и дольше"
   },
   "Load average, top CPU and memory processes, thermal throttling": {
     "uk": "Навантаження CPU, найважчі процеси, перегрів",
@@ -1975,9 +1979,13 @@
     "uk": "AI-чати і пам'ять",
     "ru": "AI-чаты и память"
   },
-  "Claude.app session records are in a format macup does not know; no Claude Code chats are offered": {
-    "uk": "Записи сесій Claude.app мають формат, якого macup не знає; чати Claude Code не пропонуються",
-    "ru": "Записи сессий Claude.app в формате, который macup не знает; чаты Claude Code не предлагаются"
+  "Claude.app session records cannot be read, are in a format macup does not know, or are kept elsewhere; no Claude Code chats are offered": {
+    "uk": "Записи сесій Claude.app не читаються, мають формат, якого macup не знає, або зберігаються деінде; чати Claude Code не пропонуються",
+    "ru": "Записи сессий Claude.app не читаются, в формате, который macup не знает, или хранятся в другом месте; чаты Claude Code не предлагаются"
+  },
+  "Running Claude Code sessions cannot be read (~/.claude/sessions); no Claude Code chats are offered": {
+    "uk": "Не вдалося прочитати, які сесії Claude Code зараз працюють (~/.claude/sessions); чати Claude Code не пропонуються",
+    "ru": "Не удалось прочитать, какие сессии Claude Code сейчас работают (~/.claude/sessions); чаты Claude Code не предлагаются"
   },
   "Still shown in Claude.app, %s days old: %s (%s) — archive it there; macup offers archived chats on the next run": {
     "uk": "Досі показано в Claude.app, %s днів: %s (%s) — архівуй там; macup запропонує архівовані чати під час наступного запуску",
@@ -2038,5 +2046,69 @@
   "Claude.app holds no Claude Code session records; no Claude Code chats are offered": {
     "uk": "Claude.app не має записів сесій Claude Code; чати Claude Code не пропонуються",
     "ru": "В Claude.app нет записей сессий Claude Code; чаты Claude Code не предлагаются"
+  },
+  "Programs left running after what started them quit: scripts, test runs, dev servers (only when you pick them; stopped, never automatically)": {
+    "uk": "Програми, що лишилися працювати після того, як закрилось те, що їх запустило: скрипти, прогони тестів, dev-сервери (лише якщо вибрати; зупиняються, ніколи автоматично)",
+    "ru": "Программы, оставшиеся работать после того, как закрылось то, что их запустило: скрипты, прогоны тестов, dev-серверы (только если выбрать; останавливаются, никогда автоматически)"
+  },
+  "%s d": {
+    "uk": "%s дн",
+    "ru": "%s дн"
+  },
+  "%s h": {
+    "uk": "%s год",
+    "ru": "%s ч"
+  },
+  "%s min": {
+    "uk": "%s хв",
+    "ru": "%s мин"
+  },
+  "this session": {
+    "uk": "ця сесія",
+    "ru": "эта сессия"
+  },
+  "What: %s": {
+    "uk": "Що: %s",
+    "ru": "Что: %s"
+  },
+  "Started %s ago in %s.": {
+    "uk": "Запущено %s тому в %s.",
+    "ru": "Запущено %s назад в %s."
+  },
+  "It started %s more processes, which stop with it: %s": {
+    "uk": "Інших процесів, запущених нею: %s (%s); вони зупиняться разом з нею.",
+    "ru": "Других процессов, запущенных ею: %s (%s); они остановятся вместе с ней."
+  },
+  "Stopping: it is asked to quit, and stopped after 5 seconds if it does not; what it has not saved is lost.": {
+    "uk": "Зупинка: її просять завершитись, а якщо за 5 секунд не завершиться, зупиняють; незбережене в ній пропаде.",
+    "ru": "Остановка: её просят завершиться, а если за 5 секунд не завершится, останавливают; несохранённое в ней пропадёт."
+  },
+  "%s · left running for %s (%s of memory)": {
+    "uk": "%s · лишилась працювати %s (%s пам'яті)",
+    "ru": "%s · осталась работать %s (%s памяти)"
+  },
+  "%s: no longer running or no longer left over, skipped": {
+    "uk": "%s: вже не працює або вже не покинута, пропущено",
+    "ru": "%s: уже не работает или уже не брошена, пропущено"
+  },
+  "%s: stopped": {
+    "uk": "%s: зупинено",
+    "ru": "%s: остановлено"
+  },
+  "Programs left running after what started them quit — found %s": {
+    "uk": "Програми, що лишилися працювати після того, як закрилось те, що їх запустило — знайдено %s",
+    "ru": "Программы, оставшиеся работать после того, как закрылось то, что их запустило — найдено %s"
+  },
+  "The picked programs are stopped: what they have not saved is lost.": {
+    "uk": "Вибрані програми буде зупинено: незбережене в них пропаде.",
+    "ru": "Выбранные программы будут остановлены: несохранённое в них пропадёт."
+  },
+  "Claude Code sessions open in the Claude app for a day or more: %s, %s of memory": {
+    "uk": "Сесії Claude Code, відкриті в застосунку Claude день і довше: %s, %s пам'яті",
+    "ru": "Сессии Claude Code, открытые в приложении Claude день и дольше: %s, %s памяти"
+  },
+  "Why: what started it has quit, and neither macOS nor an app looks after it.": {
+    "uk": "Чому: те, що її запустило, вже закрилось, і ні macOS, ні жоден застосунок за нею не стежить.",
+    "ru": "Почему: то, что её запустило, уже закрылось, и ни macOS, ни какое-либо приложение за ней не следит."
   }
 }

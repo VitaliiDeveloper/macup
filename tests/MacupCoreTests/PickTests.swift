@@ -31,6 +31,6 @@ final class PickTests: XCTestCase {
         }
         let i18n = I18n(lang: .en, translations: [:])
         XCTAssertEqual(Pick.choose("1-4", list, i18n), [0, 3])
-        XCTAssertEqual(Pick.choose("2,3-3", list, i18n), [1, 2])
+        XCTAssertEqual(Pick.choose("2,3-3", list, i18n), [1], "range-shaped, even of one")
     }
 }

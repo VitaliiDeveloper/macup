@@ -6,8 +6,16 @@ extension Cleaners {
     static func simulators(_ run: Run) {
         guard run.shell.have("xcrun"), ["clean.sim_runtimes", "clean.sim_erase", "clean.sim_unused"].contains(where: run.taskAllowed) else { return }
         let dev = run.env.dev, devices = dev + "/CoreSimulator/Devices"
-        let listed = simList(run.shell.capture(["xcrun", "simctl", "list", "devices", "-j"], stdin: .inherit).output + "@@\n"
-                             + run.shell.capture(["xcrun", "simctl", "runtime", "list", "-j"], stdin: .inherit).output)
+        // a runtime counts as unused only when both lists answered: without the devices, none looks booted
+        var answers: [String] = []
+        for argv in [["xcrun", "simctl", "list", "devices", "-j"], ["xcrun", "simctl", "runtime", "list", "-j"]] {
+            let answer = run.shell.timedCapture(Tools.answerSeconds, argv)
+            if answer.status == 124 { Tools.noAnswer(run, argv.dropFirst().dropLast().joined(separator: " ")) }
+            guard answer.status == 0 else { return }
+            answers.append(String(decoding: answer.data, as: UTF8.self))
+        }
+        guard Bash.holds(answers[0], "\"devices\"") else { return }
+        let listed = simList(answers.joined(separator: "@@\n"))
         for line in listed {
             let fields = read(line, "\t", 8)
             guard fields[0] == "R", fields[5] == "0" else { continue }

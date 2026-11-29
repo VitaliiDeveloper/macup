@@ -185,6 +185,15 @@ public final class Shell {
         return UInt64(started.tv_sec) * 1_000_000 + UInt64(started.tv_usec)
     }
 
+    /// A start time as ps's lstart shows it in the C locale, its spaces as "_"; Claude Code writes its own in UTC.
+    static func lstart(_ microseconds: UInt64, utc: Bool = false) -> String {
+        var seconds = time_t(microseconds / 1_000_000), parts = tm()
+        if utc { gmtime_r(&seconds, &parts) } else { localtime_r(&seconds, &parts) }
+        var buffer = [CChar](repeating: 0, count: 64)
+        strftime(&buffer, buffer.count, "%a %b %e %H:%M:%S %Y", &parts)
+        return String(cString: buffer).split(separator: " ").joined(separator: "_")
+    }
+
     /// The process and every process below it, from `ps -Ao pid=,ppid=` (as 2.9's core.sh's tl finds them).
     func descendants(of root: pid_t) -> [pid_t] {
         var parent: [pid_t: pid_t] = [:]

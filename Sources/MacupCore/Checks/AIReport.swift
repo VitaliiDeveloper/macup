@@ -39,10 +39,11 @@ enum AIReport {
         let out = run.out, scan = AIChatScan.load(run), home = run.env.home, now = Date(), paths = run.env.paths
         out.beginSection("AI chats and memory")
         switch scan.records {
-        case .unreadable: out.info("Claude.app session records are in a format macup does not know; no Claude Code chats are offered")
+        case .unreadable: out.info("Claude.app session records cannot be read, are in a format macup does not know, or are kept elsewhere; no Claude Code chats are offered")
         case .empty: out.info("Claude.app holds no Claude Code session records; no Claude Code chats are offered")
         case .absent, .loaded: break
         }
+        if scan.live == nil { out.info("Running Claude Code sessions cannot be read (~/.claude/sessions); no Claude Code chats are offered") }
         if Cleaners.realFolder(home + "/.claude") { retention(run) }
         stillShown(run, scan, now: now)
         for project in scan.projects {

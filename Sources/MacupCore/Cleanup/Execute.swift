@@ -51,10 +51,16 @@ extension Cleanup {
             }
         case .cmd:
             if !candidate.measureDir.isEmpty { before = run.kbl(candidate.measureDir) }
-            let result = runKey(run, candidate.paths)
+            let stray = candidate.task == Strays.task
+            let result = stray ? Strays.stop(run, candidate.paths, label: candidate.label) : runKey(run, candidate.paths)
             if result.status == 2 { return }   // skipped; runKey said why
             guard result.status == 0 else {
                 out.err("%s: failed (see the report)", candidate.label)
+                return
+            }
+            if stray {
+                run.stopped += 1
+                out.ok("%s: stopped", candidate.label)
                 return
             }
             if !candidate.measureDir.isEmpty { after = run.kbl(candidate.measureDir) }
@@ -65,7 +71,7 @@ extension Cleanup {
         let freed = max(0, before - after)
         run.didClean = true
         // the Trash still holds it: nothing is freed until it is emptied
-        if candidate.kind == .trash {
+        if candidate.movesToTrash {
             out.ok("%s: moved %s to the Trash", candidate.label, Size.hum(freed))
             return
         }
@@ -73,14 +79,14 @@ extension Cleanup {
         if freed >= 1024 { out.ok("%s: freed %s", candidate.label, Size.hum(freed)) } else { out.ok("%s: cleaned", candidate.label) }
     }
 
-    /// The paths of sessions not in use: a session modified in the last day, with a file open, or that Claude.app shows again
-    /// since the pick was offered, stays whole.
+    /// The paths of sessions not in use: a session modified in the last day, with a file open, whose `claude` runs, or that
+    /// Claude.app shows again since the pick was offered, stays whole.
     static func idleSessions(_ run: Run, _ label: String, _ paths: [String]) -> [String] {
-        let open = SessionBusy.openPaths(openFiles(run.shell)), now = Date(), records = currentRecords(run, now: now)
-        let visible = records.visibleIDs()
+        let open = SessionBusy.openPaths(openFiles(run.shell)), now = Date(), live = SessionBusy.live(home: run.env.home)
+        let records = currentRecords(run, live: live ?? [], now: now), visible = records.visibleIDs(), running = Set((live ?? []).map(\.id))
         var busy = Set<String>()
         for (id, group) in Dictionary(grouping: paths.filter { !$0.isEmpty }, by: { SessionBusy.sessionID(of: $0) ?? $0 })
-        where !records.readable || visible.contains(id) || SessionBusy.busy(group, open: open, now: now) {
+        where !records.readable || live == nil || running.contains(id) || visible.contains(id) || SessionBusy.busy(group, open: open, now: now) {
             busy.insert(id)
         }
         guard !busy.isEmpty else { return paths }
@@ -90,9 +96,9 @@ extension Cleanup {
     }
 
     /// Claude.app's records as they are now; one read serves the candidates of one pick, since it takes seconds.
-    static func currentRecords(_ run: Run, now: Date) -> AppRecords {
+    static func currentRecords(_ run: Run, live: [LiveSession], now: Date) -> AppRecords {
         if let cached = run.executeRecords, now.timeIntervalSince(cached.at) < 30 { return cached.records }
-        let home = run.env.home, records = AppRecords.load(home: home, transcriptIDs: ClaudeProjects.transcriptIDs(home: home), now: now)
+        let records = AppRecords.load(run, transcriptIDs: ClaudeProjects.transcriptIDs(home: run.env.home), live: live, now: now)
         run.executeRecords = (now, records)
         return records
     }

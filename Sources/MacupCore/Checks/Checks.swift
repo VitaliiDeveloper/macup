@@ -65,6 +65,7 @@ enum Checks {
         } else {
             run.out.ok("Memory: %s GB, %s%% free, swap %s", String(gigabytes), free, swap)
         }
+        Strays.claudeSessions(run)
     }
 
     /// The awk that reads `sysctl -n vm.swapusage`: the MB after the first "used", "" when there is none.

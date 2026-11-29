@@ -20,6 +20,11 @@ public struct Candidate {
     /// Chat sessions: each one is checked at execute time and skipped whole while in use, instead of the whole candidate.
     public var perPathBusy = false
 
+    /// Picked leftovers go to the Trash too.
+    public var movesToTrash: Bool {
+        kind == .trash || (kind == .cmd && ["orph:", "odata:", "devc:"].contains(where: paths.hasPrefix))
+    }
+
     public var visible: Bool {
         if ["clean.ai_tools", "clean.editor_workspaces", "clean.ai_chats_gone", "clean.ai_chats_old"].contains(task) { return true }
         return (kb ?? 0) >= 1024 || (kind == .cmd && !auto) || task == "clean.profiles" || task == "clean.dev_containers"

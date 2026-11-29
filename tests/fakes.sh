@@ -18,8 +18,21 @@ FAKE
 printf 'p1\nc%s\nn/\n' "${FAKE_LSOF_CMD:-SomeApp}"; printf '%s\n' "${FAKE_OPEN:-}" | sed '/^$/d; s/^/n/'
 FAKE
       # only record what macup asked for: no test loads a LaunchAgent or shows a notification
-      # (print-disabled is a question, not a change: it answers from FAKE_SHARING and is not recorded)
-      launchctl|osascript) printf '#!/bin/bash\n[ "$1" = print-disabled ] && { printf "%%s\\n" "${FAKE_SHARING:-}"; exit 0; }\necho "$*" >>"$HOME/%s.log"\n' "$tool" ;;
+      # (print-disabled, list, print gui/<uid> and print system are questions, not changes: they answer from FAKE_SHARING,
+      # ~/.fake/launchctl-list, ~/.fake/launchctl-gui and ~/.fake/launchctl-system, unrecorded; FAKE_NO_GUI and FAKE_NO_SYSTEM
+      # make the last two fail)
+      launchctl|osascript) printf '#!/bin/bash\n[ "$1" = print-disabled ] && { printf "%%s\\n" "${FAKE_SHARING:-}"; exit 0; }\n[ "$1" = list ] && { printf "PID\\tStatus\\tLabel\\n"; cat "$HOME/.fake/launchctl-list" 2>/dev/null; exit 0; }\n[ "$1" = print ] && [[ "$2" =~ ^gui/[0-9]+$ ]] && { [ -n "${FAKE_NO_GUI:-}" ] && exit 113; printf "%%s = {\\n\\tservices = {\\n" "$2"; cat "$HOME/.fake/launchctl-gui" 2>/dev/null; printf "\\t}\\n}\\n"; exit 0; }\n[ "$*" = "print system" ] && { [ -n "${FAKE_NO_SYSTEM:-}" ] && exit 113; printf "system = {\\n\\tservices = {\\n"; cat "$HOME/.fake/launchctl-system" 2>/dev/null; printf "\\t}\\n}\\n"; exit 0; }\necho "$*" >>"$HOME/%s.log"\n' "$tool" ;;
+      # the process table macup judges (lstart=): ~/.fake/ps, none without it, or with FAKE_PS_ROOTS only the real processes
+      # under those pids, so no test can offer or stop another program, each shown as running for a day; any other
+      # question goes to the real ps
+      ps) cat <<'FAKE' ;;
+#!/bin/bash
+case "$*" in *lstart=*) ;; *) exec /bin/ps "$@" ;; esac
+[ -n "${FAKE_PS_ROOTS:-}" ] || { cat "$HOME/.fake/ps" 2>/dev/null; exit 0; }
+/bin/ps "$@" | awk -v roots=" $FAKE_PS_ROOTS " -v tree="$(/bin/ps -Ao pid=,ppid= | tr '\n' ';')" '
+  BEGIN { count = split(tree, rows, ";"); for (row = 1; row <= count; row++) { split(rows[row], pair, " "); parent[pair[1]] = pair[2] } }
+  { pid = $1; steps = 0; while ((pid in parent) && pid > 1 && index(roots, " " pid " ") == 0 && steps++ < 1000) pid = parent[pid]; if (index(roots, " " pid " ")) { $5 = "01-00:00:00"; print } }'
+FAKE
       # the data volume: FAKE_DF_TOTAL and FAKE_DF_FREE in KB; the swap volume: FAKE_SWAP_KB used
       df) cat <<'FAKE' ;;
 #!/bin/bash

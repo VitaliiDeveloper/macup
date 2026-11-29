@@ -24,6 +24,8 @@ public final class Run {
     public var swapMeasured = false
     public var freed: Int64 = 0
     public var didClean = false
+    /// Programs left running that a pick stopped: nothing freed on disk.
+    public var stopped = 0
     public var potAuto: Int64 = 0
     public var potMore: Int64 = 0
     public var potTrash: Int64 = 0
@@ -62,6 +64,8 @@ public final class Run {
     public func taskAllowed(_ id: String) -> Bool { selection.allowed(id) }
     public var updates: Bool { !arguments.dry && arguments.doUpdate }
     public var cleans: Bool { !arguments.dry && arguments.doClean }
+    /// A run that only stopped programs has freed nothing to report.
+    public var showsFreed: Bool { didClean || (cleans && stopped == 0) }
     public var wantsUpdates: Bool { arguments.doUpdate || arguments.dry }
     public var wantsCleanup: Bool { arguments.doClean || arguments.dry }
 

@@ -224,6 +224,11 @@ final class ToolsTests: XCTestCase {
         for (listed, expected) in cases {
             XCTAssertEqual(Tools.expiringCertificates(listed, shell: shell), expected, listed)
         }
+        // 124 is what the time limit gives a tool it stopped
+        try write("#!/bin/bash\nexit 124\n", "bin/openssl", executable: true)
+        XCTAssertNil(Tools.expiringCertificates(identities, shell: shell), "openssl gave no answer")
+        try write("#!/bin/bash\nexit 124\n", "bin/security", executable: true)
+        XCTAssertNil(Tools.expiringCertificates(identities, shell: shell), "security gave no answer")
     }
 
     func testBashPiecesAsBashHasThem() throws {

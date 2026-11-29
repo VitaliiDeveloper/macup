@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 
 extension Leftovers {
-    /// One launch agent or daemon the scan judged (2.9's leftovers.sh's O_* arrays); its index is the `orph:` key.
+    /// One launch agent or daemon the scan judged (2.9's leftovers.sh's O_* arrays); its index is what `orph:` names; the pick key hashes its plist.
     public struct Orphan {
         public enum Reason { case broken, empty, missing, gone }
         public let plist: String
@@ -15,7 +15,7 @@ extension Leftovers {
         public var folder = ""
     }
 
-    /// Data of a deleted app (D_*); its index is the `odata:` key.
+    /// Data of a deleted app (D_*); its index is what `odata:` names; the pick key hashes its paths.
     public struct AppData {
         public let vendor: String
         public let name: String

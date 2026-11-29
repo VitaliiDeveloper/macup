@@ -30,8 +30,8 @@ echo x >"$SD/DDDD-0004/data/x"                                                  
 cat >"$home/.local/bin/xcrun" <<'FAKE'
 #!/bin/bash
 case "$*" in
-  "simctl list devices -j") echo '{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-26-5":[{"udid":"AAAA-0001","state":"Booted","name":"iPhone A"},{"udid":"CCCC-0003","state":"Shutdown","name":"iPhone C"}],"com.apple.CoreSimulator.SimRuntime.iOS-27-0":[{"udid":"BBBB-0002","state":"Shutdown","name":"iPhone B"},{"udid":"DDDD-0004","state":"Shutdown","name":"iPhone D"}],"com.apple.CoreSimulator.SimRuntime.iOS-25-0":[]}}' ;;
-  "simctl runtime list -j") echo '{"A1B2-0026":{"runtimeIdentifier":"com.apple.CoreSimulator.SimRuntime.iOS-26-5","version":"26.5","sizeBytes":8000000000,"lastUsedAt":"2026-10-10T00:00:00Z","deletable":true},"A1B2-0027":{"runtimeIdentifier":"com.apple.CoreSimulator.SimRuntime.iOS-27-0","version":"27.0","sizeBytes":7000000000,"deletable":true},"A1B2-0025":{"runtimeIdentifier":"com.apple.CoreSimulator.SimRuntime.iOS-25-0","version":"25.0","sizeBytes":6000000000,"lastUsedAt":"2025-01-01T00:00:00Z","deletable":true}}' ;;
+  "simctl list devices -j") [ -n "$FAKE_SIM_SILENT" ] && exit 124; echo '{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-26-5":[{"udid":"AAAA-0001","state":"Booted","name":"iPhone A"},{"udid":"CCCC-0003","state":"Shutdown","name":"iPhone C"}],"com.apple.CoreSimulator.SimRuntime.iOS-27-0":[{"udid":"BBBB-0002","state":"Shutdown","name":"iPhone B"},{"udid":"DDDD-0004","state":"Shutdown","name":"iPhone D"}],"com.apple.CoreSimulator.SimRuntime.iOS-25-0":[]}}' ;;
+  "simctl runtime list -j") [ -n "$FAKE_SIM_FAIL" ] && exit 1; echo '{"A1B2-0026":{"runtimeIdentifier":"com.apple.CoreSimulator.SimRuntime.iOS-26-5","version":"26.5","sizeBytes":8000000000,"lastUsedAt":"2026-10-10T00:00:00Z","deletable":true},"A1B2-0027":{"runtimeIdentifier":"com.apple.CoreSimulator.SimRuntime.iOS-27-0","version":"27.0","sizeBytes":7000000000,"deletable":true},"A1B2-0025":{"runtimeIdentifier":"com.apple.CoreSimulator.SimRuntime.iOS-25-0","version":"25.0","sizeBytes":6000000000,"lastUsedAt":"2025-01-01T00:00:00Z","deletable":true}}' ;;
   simctl\ list*) ;;
   *) echo "$*" >>"$HOME/xcrun.log" ;;
 esac
@@ -44,6 +44,12 @@ env HOME="$home" macup_run clean --level aggressive --only "$SO" --no-color </de
 want=$(printf '%s\n' 'simctl runtime delete A1B2-0027' 'simctl runtime delete A1B2-0025' 'simctl erase BBBB-0002' 'simctl delete CCCC-0003' | sort)
 [ "$(sort "$home/xcrun.log" 2>/dev/null)" = "$want" ] && pass "simulators: exactly the picked runtimes and devices; booted and recent ones stay" \
   || { fail "simulators"; echo "want:"; echo "$want"; echo "got:"; cat "$home/xcrun.log"; tr -d '\r' <"$work/sim.out" | grep -iE 'simulat|runtime' | head; }
+# CoreSimulatorService slow to start: without the devices no runtime looks booted, so none is offered
+env FAKE_SIM_SILENT=1 HOME="$home" macup_run check --only "$SO" --no-color </dev/null >"$work/sim-silent.out" 2>&1
+grep -q 'simctl list devices: no answer in 60 seconds, skipped' "$work/sim-silent.out" && ! grep -qE 'Simulator runtime|Erase simulator|Simulators unused' "$work/sim-silent.out" \
+  && pass "simulators: nothing offered when the devices list does not answer" || { fail "simulators offered without the devices list"; grep -iE 'simul|runtime|answer' "$work/sim-silent.out"; }
+env FAKE_SIM_FAIL=1 HOME="$home" macup_run check --only "$SO" --no-color </dev/null >"$work/sim-silent.out" 2>&1
+! grep -qE 'Simulator runtime|Erase simulator|Simulators unused' "$work/sim-silent.out" && pass "simulators: nothing offered when the runtime list fails" || { fail "simulators offered without the runtime list"; grep -iE 'simul|runtime' "$work/sim-silent.out"; }
 
 # --- unavailable simulators: the default set and Xcode's test clones (XCTestDevices), with their real size; never while Xcode runs
 home="$work/unav"; mkdir -p "$home/.local/bin" "$home/.config/macup"; printf 'language = en\n' >"$home/.config/macup/config"

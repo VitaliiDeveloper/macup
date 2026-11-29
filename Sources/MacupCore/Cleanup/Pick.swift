@@ -48,8 +48,8 @@ enum Pick {
     }
 
     /// `pick`: the indexes an answer names, ascending, once each. A level word takes every candidate a clean at that level
-    /// would; leftovers of deleted apps, dev containers and AI chats hold data and a program left running may hold work, so only
-    /// their own number takes them, never a range.
+    /// would; leftovers of deleted apps, dev containers and AI chats hold data, so only their own number takes them (or a range
+    /// of one, as 2-2), never a longer range; a program left running may hold work, so only its own number, never a range.
     static func choose(_ answer: String, _ list: [Candidate], _ i18n: I18n) -> [Int] {
         let visible = list.indices.filter { list[$0].visible }
         var chosen = Set<Int>()
@@ -64,11 +64,13 @@ enum Pick {
             let ends = word.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
             guard ends.allSatisfy({ (1...4).contains($0.count) && $0.unicodeScalars.allSatisfy { ("0"..."9").contains($0) } }),
                   let first = Int(ends[0]), let given = Int(ends[ends.count - 1]) else { continue }
-            let last = min(given, list.count), own = ends[0] == ends[ends.count - 1]
+            // a program left running only by its own number: not even 2-2
+            let last = min(given, list.count), own = ends[0] == ends[ends.count - 1], single = ends.count == 1
             guard first <= last else { continue }
             for number in first...last where number >= 1 && number <= visible.count {
                 let index = visible[number - 1], task = list[index].task
-                if own || !(task.hasPrefix("clean.orphan_") || task.hasPrefix("clean.ai_chats_") || [Strays.task, "clean.dev_containers"].contains(task)) {
+                let guarded = task.hasPrefix("clean.orphan_") || task.hasPrefix("clean.ai_chats_") || task == "clean.dev_containers"
+                if task == Strays.task ? single : (own || !guarded) {
                     chosen.insert(index)
                 }
             }

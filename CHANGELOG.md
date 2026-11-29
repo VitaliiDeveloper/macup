@@ -6,14 +6,14 @@
 
 New:
 
-- **`clean.stray_processes`:** `macup check` lists such programs under "Programs left running after what started them quit": what it is, how long it has run, from which folder, how much memory it and what it started hold. Picked by its own number (never by a range, never by `enable` or a plain `clean`), it is asked to quit, then stopped after 5 seconds, with everything it started; `--pick` takes its key from `--json`. Right before, macup checks it is still the same process (pid and start time) and still left over. Never listed: apps and their helpers (`.app`, `.appex`, `.xpc`), launchd's jobs, macOS's own programs, another user's, tmux, screen, ssh, ssh-agent, gpg-agent and similar programs kept on purpose, dev tools' own servers that detach on purpose (Gradle and Kotlin daemons, adb, watchman, sccache, `git fsmonitor--daemon`, postgres, MySQL, Redis, MongoDB), one in a terminal that is still open, one younger than an hour, and the program macup itself runs in. When `launchctl` cannot say which programs are its jobs, none is listed.
+- **`clean.stray_processes`:** `macup check` lists such programs under "Programs left running after what started them quit": what it is, how long it has run, from which folder, how much memory it and what it started hold. Picked by its own number (never by a range, never by `enable` or a plain `clean`), it is asked to quit, then stopped after 5 seconds, with everything it started; `--pick` takes its key from `--json`. Right before, macup checks it is still the same process (pid and start time) and still left over. Never listed: apps and their helpers (`.app`, `.appex`, `.xpc`), launchd's jobs, macOS's own programs, another user's, tmux, screen, zellij, dtach, abduco, ssh, ssh-agent, gpg-agent and similar programs kept on purpose, dev tools' own servers that detach on purpose (Gradle and Kotlin daemons, adb, watchman, sccache, `git fsmonitor--daemon`, postgres, MySQL, Redis, MongoDB), one in a terminal that is still open, one younger than an hour, and the program macup itself runs in. When `launchctl` cannot say which programs are its jobs, none is listed.
 - **`check.memory`** counts Claude Code sessions open in the Claude app for a day or more, with each one's folder, age and memory (with the MCP servers and tools it started). Only counted, never stopped.
 
 Changed:
 
 - **Picked leftovers count as moved to the Trash,** not as freed: background programs of deleted apps, their data and dev containers go to the Trash, and nothing is freed until it is emptied.
 - **A `--pick` key of a leftover names what it takes:** the key of a background program hashes its startup file, the key of an app's data hashes its folders. A key from an older check no longer reaches another leftover that took its place in the list.
-- **`xcodebuild -version`, `simctl runtime list`, `security` and `openssl` stop after 60 seconds** with "no answer in 60 seconds, skipped", instead of holding up the check for good.
+- **`xcodebuild -version`, `simctl runtime list`, `security` and `openssl` stop after 60 seconds** instead of holding up the run for good. The check says "no answer in 60 seconds, skipped"; the simulator cleanup (with `simctl list devices` limited too) then offers nothing from the list that did not come.
 
 For developers:
 

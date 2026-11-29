@@ -56,9 +56,10 @@ stray_pick 1 y; grep -q 'The picked programs are stopped' "$work/strays.pick" \
 # real processes: a script that started another, its tool gone (its own session, no terminal)
 home="$work/strays-real"; mkdir -p "$home/.config/macup"; printf 'language = en\n' >"$home/.config/macup/config"
 printf '#!/bin/bash\nsleep 300 &\nsleep 301\n' >"$work/stray-test.sh"
-stray_pids=""
+stray_pids="" stray_started=""
+started_at(){ /bin/ps -o lstart= -p "$1" | tr -s ' \n' '__'; }
 stray_start(){ ( perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' /bin/bash "$1" </dev/null >/dev/null 2>&1 & echo $! >"$work/stray.pid" ); sleep 2
-  stray=$(cat "$work/stray.pid"); stray_pids="$stray_pids $stray"; }
+  stray=$(cat "$work/stray.pid"); stray_pids="$stray_pids $stray"; stray_started="$stray_started $stray:$(started_at "$stray")"; }
 stray_macup(){ env HOME="$home" MACUP_STRAY_SECS=1 FAKE_PS_ROOTS="$stray_pids" macup_run "$@" </dev/null; }
 stray_start "$work/stray-test.sh"
 [ "$(ps -o ppid= -p "$stray" | tr -d ' ')" = 1 ] || fail "test setup: the script is not left to launchd"
@@ -73,6 +74,7 @@ stray_macup clean --pick "$key" --no-color >"$work/strays-real.out" 2>&1; rc=$?
 [ $rc = 0 ] && [ -n "$children" ] && ! kill -0 "$stray" 2>/dev/null && [ -z "$(/bin/ps -o pid= -p "$children" 2>/dev/null)" ] \
   && grep -q 'stray-test.sh · left running for .*: stopped' "$work/strays-real.out" \
   && pass "--pick stops it and what it started" || { fail "--pick (rc=$rc)"; cat "$work/strays-real.out"; }
+stray_pids=""   # gone: its pid may be another process's by now
 stray_macup clean --pick "$key" --no-color >"$work/strays-real.out" 2>&1; rc=$?
 [ $rc = 3 ] && grep -q 'no longer there' "$work/strays-real.out" && pass "--pick of one that is gone: said, nothing else stopped" || { fail "--pick again (rc=$rc)"; cat "$work/strays-real.out"; }
 stray_start "$work/stray-test.sh"
@@ -87,4 +89,7 @@ stray_start "$work/runs-macup.sh"
 tries=0; until [ -s "$work/strays-self.json" ] || [ $tries -gt 120 ]; do sleep 0.5; tries=$((tries + 1)); done; sleep 0.5
 jq "$work/strays-self.json" 'texts=[item["text"] for item in data["cleanable"]]; assert not [text for text in texts if text.startswith("runs-macup.sh")] and [text for text in texts if text.startswith("stray-test.sh")], texts' \
   && pass "the program macup runs inside is never offered" || { fail "macup offered its own parent"; cat "$work/strays-self.json"; }
-for stray in $stray_pids; do pkill -KILL -P "$stray" 2>/dev/null; kill -KILL "$stray" 2>/dev/null; done
+# only what this file started, while its pid still has the start time it had
+for entry in $stray_started; do
+  stray=${entry%%:*}; [ "$(started_at "$stray")" = "${entry#*:}" ] && { pkill -KILL -P "$stray" 2>/dev/null; kill -KILL "$stray" 2>/dev/null; }
+done

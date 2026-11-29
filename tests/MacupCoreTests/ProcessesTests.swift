@@ -98,7 +98,7 @@ final class ProcessesTests: XCTestCase {
     }
 
     func testManaged() {
-        for command in ["SCREEN -S w", "ssh: /x [mux]", "/opt/homebrew/bin/redis-server *:6379", "/usr/sbin/cfprefsd", "java -jar kotlin-daemon --daemon",
+        for command in ["SCREEN -S w", "ssh: /x [mux]", "/opt/homebrew/bin/zellij --server /tmp/z", "/opt/homebrew/bin/redis-server *:6379", "/usr/sbin/cfprefsd", "java -jar kotlin-daemon --daemon",
                         "/Applications/A.app/Contents/MacOS/A"] {
             XCTAssertTrue(ProcessTable.managed(command), command)
         }

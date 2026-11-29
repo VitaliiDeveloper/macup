@@ -13,7 +13,7 @@ enum Strays {
         for tree in found(run, table(run)) {
             let root = tree.root, age = age(root.seconds, i18n)
             var info = [i18n.format("What: %s", args: [String(root.command.prefix(120))]),
-                        i18n.format("Started %s ago in %s.", args: [age, folder(run, root.pid)]),
+                        i18n.format("Started %s ago in %s.", args: [age, run.arguments.dry ? folder(run, root.pid) : "?"]),
                         i18n.translate("Why: what started it has quit, and neither macOS nor an app looks after it.")]
             if tree.count > 1 { info.append(i18n.format("It started %s more processes; they stop with it.", args: [String(tree.count - 1)])) }
             info.append(i18n.translate("Stopping: it is asked to quit, and stopped after 5 seconds if it does not; what it has not saved is lost."))
@@ -30,13 +30,17 @@ enum Strays {
             run.log.append("macup refused pid: \(key)\n")
             return (1, nil)
         }
-        let pid = pid_t(number), start = String(parts[1])
-        guard found(run, table(run)).contains(where: { $0.root.pid == Int(pid) && $0.root.start == start }),
+        let pid = pid_t(number), start = String(parts[1]), rows = table(run)
+        guard found(run, rows).contains(where: { $0.root.pid == Int(pid) && $0.root.start == start }),
               let started = Shell.startTime(pid), lstart(started) == start else {
             run.out.info("%s: no longer running or no longer left over, skipped", label)
             return (2, nil)
         }
-        let tree = run.shell.descendants(of: pid)
+        // a pid the table listed with another start time has gone to a new process since
+        let starts = Dictionary(rows.map { ($0.pid, $0.start) }, uniquingKeysWith: { first, _ in first })
+        let tree = run.shell.descendants(of: pid).filter { member in
+            starts[Int(member)].map { Shell.startTime(member).map(lstart) == $0 } ?? true
+        }
         run.log.append("macup stops \(pid) and what it started: \(tree.map { String($0) }.joined(separator: " "))\n")
         run.shell.stop(tree, known: [pid: started])
         // launchd reaps it a moment after the KILL
@@ -63,6 +67,8 @@ enum Strays {
     /// Strays that are not launchd's jobs; none when launchctl cannot say which those are.
     static func found(_ run: Run, _ rows: [ProcessRow]) -> [ProcessTree] {
         let minimum = Config.num(run.env.straySecsHook ?? "", 3600)
+        // as root, every adopted system process would count as this user's
+        guard getuid() != 0 else { return [] }
         let trees = ProcessTable.strays(rows, me: Int(getuid()), ancestors: ancestors(rows), minimum: minimum)
         guard !trees.isEmpty, let jobs = launchdJobs(run) else { return [] }
         return trees.filter { !jobs.contains($0.root.pid) }

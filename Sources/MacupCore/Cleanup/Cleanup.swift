@@ -104,7 +104,8 @@ public enum Cleanup {
         let out = run.out, colors = out.colors
         var number = 0, headed = Set<String>()
         for candidate in run.candidates.list where candidate.visible {
-            if let header = header(run, candidate.task), headed.insert(header).inserted {
+            let group = candidate.task.hasPrefix("clean.orphan_") ? "clean.orphan_" : candidate.task
+            if headed.insert(group).inserted, let header = header(run, candidate.task) {
                 out.flush()
                 out.write("\n")
                 out.write("\(colors.cl)  \(colors.bold)\(header)\(colors.reset)\n")

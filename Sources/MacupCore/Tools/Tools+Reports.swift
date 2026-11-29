@@ -26,6 +26,7 @@ extension Tools {
         let pems = all(certificate, in: keychain, group: 0)
         var failed = false, unanswered = false
         func openssl(_ pem: String, _ arguments: [String]) -> (status: Int32, text: String) {
+            guard !unanswered else { return (124, "") }
             let answer = capture(shell, answerSeconds, ["openssl", "x509", "-noout"] + arguments, input: pem)
             if answer.status == 124 { unanswered = true }
             guard let text = String(data: answer.data, encoding: .utf8) else { failed = true; return (answer.status, "") }
@@ -38,7 +39,7 @@ extension Tools {
             let name = Array(pythonStrip(all(commonName, in: subject, group: 1).first ?? "").unicodeScalars)
             guard names.contains(name), openssl(pem, ["-checkend", "0"]).status == 0 else { continue }
             let notAfter = pythonStrip(openssl(pem, ["-enddate"]).text).unicodeScalars.split(separator: "=", omittingEmptySubsequences: false)
-            guard notAfter.count > 1, let end = certificateDate(String(String.UnicodeScalarView(notAfter[1]))) else { return "" }
+            guard notAfter.count > 1, let end = certificateDate(String(String.UnicodeScalarView(notAfter[1]))) else { return unanswered ? nil : "" }
             // renewed in Xcode: same name, the newer one counts
             if newest[name].map({ end > $0.end }) ?? true { newest[name] = (end, pem) }
         }

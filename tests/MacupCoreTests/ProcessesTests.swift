@@ -65,6 +65,69 @@ final class ProcessesTests: XCTestCase {
         XCTAssertEqual(found.map { ProcessTable.name($0.root.command) }, ["script", "mcp-server-git"])
     }
 
+    /// Stopping a tree stops every member, so a tree is listed only when every member could be listed on its own.
+    func testATreeHoldingAKeptAnAppOrAnotherUsersMemberIsNeverListed() {
+        let extra = ProcessTable.parse("""
+            106000 1 501 1000 03-00:00:00 ?? Wed Nov 25 20:04:15 2026 /bin/sh /opt/homebrew/opt/mysql/bin/mysqld_safe --datadir=/opt/homebrew/var/mysql
+            106001 106000 501 400000 03-00:00:00 ?? Wed Nov 25 20:04:15 2026 /opt/homebrew/opt/mysql/bin/mysqld --basedir=/opt/homebrew/opt/mysql
+            106100 1 501 1000 03-00:00:00 ?? Wed Nov 25 20:04:15 2026 /bin/bash /Users/me/bin/start-db.sh
+            106101 106100 501 400000 03-00:00:00 ?? Wed Nov 25 20:04:15 2026 /opt/homebrew/opt/postgresql@16/bin/postgres -D /opt/homebrew/var/postgresql@16
+            106200 1 501 1000 03-00:00:00 ?? Wed Nov 25 20:04:15 2026 /bin/bash /Users/me/bin/open-app.sh
+            106201 106200 501 1000 03-00:00:00 ?? Wed Nov 25 20:04:15 2026 /Applications/Foo.app/Contents/MacOS/Foo
+            106300 1 501 1000 03-00:00:00 ?? Wed Nov 25 20:04:15 2026 /bin/bash /Users/me/bin/as-root.sh
+            106301 106300 0 1000 03-00:00:00 ?? Wed Nov 25 20:04:15 2026 sudo /usr/local/bin/thing
+            106400 1 501 1000 03-00:00:00 ?? Wed Nov 25 20:04:15 2026 /bin/bash /Users/me/bin/tunnel.sh
+            106401 106400 501 1000 03-00:00:00 ?? Wed Nov 25 20:04:15 2026 ssh -N -L 5432:db:5432 host
+            106500 1 501 1000 03-00:00:00 ?? Wed Nov 25 20:04:15 2026 /bin/bash /Users/me/bin/build.sh
+            106501 106500 501 1000 03-00:00:00 ?? Wed Nov 25 20:04:15 2026 /usr/bin/make all
+            106502 106501 501 1000 03-00:00:00 ?? Wed Nov 25 20:04:15 2026 cc -c main.c
+            106503 106500 501 1000 03-00:00:00 ?? Wed Nov 25 20:04:15 2026 /usr/bin/make all
+            """)
+        let found = strays(rows: rows + extra)
+        XCTAssertEqual(found.map(\.root.pid), [193156, 105400, 106500])
+        XCTAssertEqual(found.last?.members.map(\.pid), [106500, 106501, 106502, 106503])
+        XCTAssertTrue(ProcessTable.managed("/bin/sh /opt/homebrew/opt/mariadb/bin/mariadbd-safe --datadir=x"))
+        XCTAssertEqual(found.last.map { Strays.names($0, I18n(lang: .en, translations: [:])) }, "make, cc")
+    }
+
+    /// The stop signals only this user's members still having the start time the table gave, each pinned to it.
+    func testStopPinsEachMember() {
+        let first = Strays.lstart(1_000_000).split(separator: "_").joined(separator: " "), second = Strays.lstart(9_000_000).split(separator: "_").joined(separator: " ")
+        let listed = ProcessTable.parse("""
+            106800 1 501 10 01:00:00 ?? \(first) /bin/bash run.sh
+            106801 106800 501 10 01:00:00 ?? \(second) sleep 300
+            106802 106800 0 10 01:00:00 ?? \(first) sudo thing
+            106803 106800 501 10 01:00:00 ?? \(first) sleep 301
+            """)
+        let tree = ProcessTree(root: listed[0], members: listed, holdsMacup: false)
+        let times: [pid_t: UInt64] = [106800: 1_000_000, 106801: 20_000_000, 106802: 1_000_000, 106803: 1_500_000]
+        XCTAssertEqual(Strays.pinned(tree, me: 501, startTime: { times[$0] }), [106800: 1_000_000, 106803: 1_500_000],
+                       "not the one whose pid went to a newer process, not root's")
+    }
+
+    func testNamesShowFiveAtMost() {
+        let rows = ProcessTable.parse((0...7).map { "\(106600 + $0) \($0 == 0 ? 1 : 106600) 501 10 01:00:00 ?? Wed Nov 25 20:04:15 2026 /bin/tool\($0)" }.joined(separator: "\n"))
+        let tree = ProcessTree(root: rows[0], members: rows, holdsMacup: false)
+        XCTAssertEqual(Strays.names(tree, I18n(lang: .en, translations: [:])), "tool1, tool2, tool3, tool4, tool5 and 2 more")
+    }
+
+    /// `launchctl print gui/<uid>`: running services only, from the services block alone.
+    func testLaunchdServices() {
+        let printed = "gui/501 = {\n\ttype = User\n\tservices = {\n\t\t   72114      - \tapplication.com.apple.dt.Xcode.1\n\t\t       0      0 \tcom.apple.idle\n"
+            + "\t\t   63066   (pe) \tcom.apple.syncdefaults\n\t}\n\tunmanaged processes = {\n\t\t   99      - \tnot.a.service\n\t}\n}\n"
+        XCTAssertEqual(ProcessTable.services(printed), [72114, 63066])
+        XCTAssertNil(ProcessTable.services("Could not find domain for login session\n"))
+    }
+
+    /// Fields and words go by bytes: a combining mark after a space does not glue two fields together.
+    func testRowsSplitByBytes() {
+        let row = ProcessTable.row("106700 1 501 100 01:00:00 ?? Wed Nov 25 20:04:15 2026 /bin/bash \u{301}run.sh --x")
+        XCTAssertEqual(row?.command, "/bin/bash \u{301}run.sh --x")
+        XCTAssertEqual(row.map { ProcessTable.name($0.command) }, "\u{301}run.sh")
+        XCTAssertNil(ProcessTable.row("106701 1 501\u{301} 100 01:00:00 ?? Wed Nov 25 20:04:15 2026 x"), "not a number")
+        XCTAssertTrue(ProcessTable.managed("/usr/sbin/\u{301}thing"))
+    }
+
     func testYoungOneOnlyBelowTheMinimum() {
         XCTAssertTrue(strays(minimum: 0).contains { $0.root.pid == 5000 })
         XCTAssertFalse(strays(minimum: 1201).contains { $0.root.pid == 5000 })
@@ -127,6 +190,7 @@ final class ProcessesTests: XCTestCase {
         XCTAssertTrue(list[1].visible)
         XCTAssertEqual(Pick.choose("1-3", list, i18n), [0, 2])
         XCTAssertEqual(Pick.choose("2", list, i18n), [1])
+        XCTAssertEqual(Pick.choose("2-2", list, i18n), [], "range-shaped, even of one")
         XCTAssertEqual(Pick.choose("aggressive", list, i18n), [], "a level takes only what a clean would")
     }
 }

@@ -24,14 +24,23 @@ cat >"$home/.fake/ps" <<EOF
 5300 1 $me 9000 02-00:00:00 ttys009 $started /opt/homebrew/bin/python3 watcher.py
 5301 777 $me 1000 02-00:00:00 ttys009 $started -zsh
 105400 1 $me 40000 01-00:00:00 ?? $started /opt/homebrew/bin/node /Users/me/.npm/_npx/abc/node_modules/.bin/mcp-server-git --stdio
+106000 1 $me 1000 03-00:00:00 ?? $started /bin/sh /opt/homebrew/opt/mysql/bin/mysqld_safe --datadir=/opt/homebrew/var/mysql
+106001 106000 $me 400000 03-00:00:00 ?? $started /opt/homebrew/opt/mysql/bin/mysqld --basedir=/opt/homebrew/opt/mysql
+106100 1 $me 1000 03-00:00:00 ?? $started /bin/bash /Users/me/bin/start-db.sh
+106101 106100 $me 400000 03-00:00:00 ?? $started /opt/homebrew/opt/postgresql@16/bin/postgres -D /opt/homebrew/var/postgresql@16
+106200 1 $me 1000 03-00:00:00 ?? $started /bin/bash /Users/me/bin/open-app.sh
+106201 106200 $me 1000 03-00:00:00 ?? $started /Applications/Foo.app/Contents/MacOS/Foo
+106300 1 $me 1000 03-00:00:00 ?? $started /bin/bash /Users/me/bin/as-root.sh
+106301 106300 0 1000 03-00:00:00 ?? $started sudo /usr/local/bin/thing
 EOF
-printf '27374\t0\tcom.openssh.ssh-agent\n27375\t0\tcom.example.job\n-\t0\tcom.example.idle\n' >"$home/.fake/launchctl-list"
+printf '27374\t0\tcom.openssh.ssh-agent\n-\t0\tcom.example.idle\n' >"$home/.fake/launchctl-list"
+printf '\t\t   27375      - \tcom.example.job\n\t\t       0      0 \tcom.example.idle\n' >"$home/.fake/launchctl-gui"
 fake_first "$work/bin" ps HOME="$home" || return 1
 env HOME="$home" macup_run check --only check.memory,clean.stray_processes --no-color </dev/null >"$work/strays.out" 2>&1
 listed=$(tr -d '\r' <"$work/strays.out" | grep -E '^ +[0-9]+  ' | sed 's/  */ /g')
 [ "$listed" = "$(printf '%s\n' " 1 aggressive script · left running for 1 d (2 MB of memory) (only if you pick it)" " 2 aggressive mcp-server-git · left running for 1 d (41 MB of memory) (only if you pick it)")" ] \
-  && grep -q 'Programs left running after what started them quit — found 2' "$work/strays.out" && grep -q 'It started 3 more processes; they stop with it.' "$work/strays.out" \
-  && pass "left running: a test run and an MCP server whose tool quit; not apps, launchd's jobs, ssh-agent, a young one, one in an open terminal" \
+  && grep -q 'Programs left running after what started them quit — found 2' "$work/strays.out" && grep -q 'It started 3 more processes, which stop with it: macup$' "$work/strays.out" \
+  && pass "left running: a test run and an MCP server whose tool quit; not apps, launchd's jobs (list and gui domain), ssh-agent, mysqld_safe, a script that started a database, an app or a root process, a young one, one in an open terminal" \
   || { fail "left running"; cat "$work/strays.out"; }
 grep -q 'Claude Code sessions open in the Claude app for a day or more: 1, 154 MB of memory$' "$work/strays.out" && grep -q '/ · 2 d · 154 MB$' "$work/strays.out" \
   && pass "Claude sessions: one open for two days (with what it started), not one open for five hours" || { fail "Claude sessions"; cat "$work/strays.out"; }
@@ -42,6 +51,8 @@ mv "$home/.fake/launchctl-list" "$home/.fake/launchctl-list.off"; printf '#!/bin
 env HOME="$home" PATH="$home:$PATH" macup_run check --only clean.stray_processes --no-color </dev/null >"$work/strays.nolaunchd" 2>&1
 mv "$home/.fake/launchctl-list.off" "$home/.fake/launchctl-list"; rm "$home/launchctl"
 ! grep -q 'left running for' "$work/strays.nolaunchd" && pass "left running: none listed when launchctl cannot say which programs are its jobs" || { fail "launchctl failed"; cat "$work/strays.nolaunchd"; }
+env HOME="$home" FAKE_NO_GUI=1 macup_run check --only clean.stray_processes --no-color </dev/null >"$work/strays.nogui" 2>&1
+! grep -q 'left running for' "$work/strays.nogui" && pass "left running: none listed when the login's own launchd agents cannot be read" || { fail "gui domain failed"; cat "$work/strays.nogui"; }
 
 # picked after an interactive check: by its own number and a yes; a range never takes one
 stray_pick(){ (sleep 2; printf '%s\n' "$1"; sleep 1; printf '%s\n' "${2:-}"; until_done "$work/strays.pick") \
@@ -60,7 +71,7 @@ stray_pids="" stray_started=""
 started_at(){ /bin/ps -o lstart= -p "$1" | tr -s ' \n' '__'; }
 stray_start(){ ( perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' /bin/bash "$1" </dev/null >/dev/null 2>&1 & echo $! >"$work/stray.pid" ); sleep 2
   stray=$(cat "$work/stray.pid"); stray_pids="$stray_pids $stray"; stray_started="$stray_started $stray:$(started_at "$stray")"; }
-stray_macup(){ env HOME="$home" MACUP_STRAY_SECS=1 FAKE_PS_ROOTS="$stray_pids" macup_run "$@" </dev/null; }
+stray_macup(){ env HOME="$home" FAKE_PS_ROOTS="$stray_pids" macup_run "$@" </dev/null; }
 stray_start "$work/stray-test.sh"
 [ "$(ps -o ppid= -p "$stray" | tr -d ' ')" = 1 ] || fail "test setup: the script is not left to launchd"
 key=$(stray_macup check --only clean.stray_processes --json 2>/dev/null >"$work/strays-real.json"; jq "$work/strays-real.json" 'print(" ".join(item["key"] for item in data["cleanable"] if item["text"].startswith("stray-test.sh ·")))')
@@ -83,7 +94,7 @@ kill -0 "$stray" 2>/dev/null && pass "a key with another start time stops nothin
 cat >"$work/runs-macup.sh" <<EOF
 #!/bin/bash
 sleep 2
-env HOME="$home" MACUP_STRAY_SECS=1 FAKE_PS_ROOTS="\$\$ $stray" macup_run check --only clean.stray_processes --json </dev/null >"$work/strays-self.json" 2>/dev/null
+env HOME="$home" FAKE_PS_ROOTS="\$\$ $stray" macup_run check --only clean.stray_processes --json </dev/null >"$work/strays-self.json" 2>/dev/null
 EOF
 stray_start "$work/runs-macup.sh"
 tries=0; until [ -s "$work/strays-self.json" ] || [ $tries -gt 120 ]; do sleep 0.5; tries=$((tries + 1)); done; sleep 0.5

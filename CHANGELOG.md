@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.1.0 — unreleased
+## 3.1.0 — 2026-11-29
 
 **AI chats and memory.** Chats of AI coding tools fill the disk faster than anything else macup sees, and the tools do not always prune them.
 

@@ -1,8 +1,11 @@
 # Changelog
 
-## Unreleased
+## 3.3.0 — 2026-11-30
+
+**A new license.** Nothing in how macup works changes.
 
 - **License: FSL-1.1-MIT** (Functional Source License) instead of MIT. Using, changing and sharing macup stays free; a commercial product that competes with it is not allowed. Each version becomes MIT two years after its release. 3.2.0 and earlier stay MIT.
+- **The README has a contents list** for quick navigation.
 
 ## 3.2.0 — 2026-11-29
 

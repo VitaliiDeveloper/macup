@@ -6,6 +6,17 @@ One command to update, clean and check a developer's Mac.
 
 ![macup check: a numbered list of what can be cleaned, leftovers of deleted apps explained in plain words, startup items, then the pick](docs/images/check.svg)
 
+**Contents:**
+[Why](#why) ·
+[Features](#features) ·
+[Requirements](#requirements) ·
+[Installation](#installation) ·
+[Usage](#usage) ([Commands](#commands), [Options](#options), [Examples](#examples), [Scripts](#for-scripts-and-other-programs), [Schedule](#schedule-optional)) ·
+[Configuration](#configuration) ·
+[Tech stack](#tech-stack-and-architecture) ·
+[License](#license) ·
+[Author](#author)
+
 ## Why
 
 A developer's Mac has tools from many package managers, and each one updates with its own command.

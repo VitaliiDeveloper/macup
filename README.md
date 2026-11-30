@@ -292,7 +292,7 @@ Releases: `tools/release.sh OUTDIR [VERSION]` builds the universal binary, strip
 
 ## License
 
-[MIT](LICENSE)
+[FSL-1.1-MIT](LICENSE) (Functional Source License): use, change and share macup for anything except a commercial product that competes with it. Each version becomes MIT two years after its release. Versions up to 3.2.0 were released under MIT.
 
 ## Author
 

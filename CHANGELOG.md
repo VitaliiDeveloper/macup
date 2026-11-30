@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **License: FSL-1.1-MIT** (Functional Source License) instead of MIT. Using, changing and sharing macup stays free; a commercial product that competes with it is not allowed. Each version becomes MIT two years after its release. 3.2.0 and earlier stay MIT.
+
 ## 3.2.0 — 2026-11-29
 
 **Programs left running.** A script, a test run or an MCP server whose terminal or tool quit is adopted by launchd and runs on with no one to stop it.

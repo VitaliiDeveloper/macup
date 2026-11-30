@@ -1,5 +1,5 @@
 #!/bin/bash
-# macup — the bootstrap that moves a 2.9 install onto the 3.0 binary. https://github.com/VitaliiDeveloper/macup · MIT License
+# macup — the bootstrap that moves a 2.9 install onto the 3.0 binary. https://github.com/VitaliiDeveloper/macup · FSL-1.1-MIT License
 #
 # A 2.9 copy updates itself from main/macup: it reads MACUP_VERSION below, installs this file over itself and checks it with
 # bash -n, nothing more. The next run lands here: this downloads the release binary, checks it, replaces itself with it by

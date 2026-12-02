@@ -1923,9 +1923,9 @@
     "uk": "Віртуальна машина Claude Cowork: %s (це не кеш; Claude.app завантажить її знову, якщо її видалити)",
     "ru": "Виртуальная машина Claude Cowork: %s (это не кэш; Claude.app скачает её снова, если её удалить)"
   },
-  "Leftovers of AI coding tools: Codex temporary files, backups and unfinished downloads, old Grok and Antigravity CLI versions, edit backups of deleted Claude Code sessions; chat history is never touched": {
-    "uk": "Залишки AI-інструментів для коду: тимчасові файли, резервні копії й недокачані завантаження Codex, старі версії Grok і Antigravity CLI, резервні копії правок видалених сесій Claude Code; історія чатів не чіпається",
-    "ru": "Остатки AI-инструментов для кода: временные файлы, резервные копии и недокачанные загрузки Codex, старые версии Grok и Antigravity CLI, резервные копии правок удалённых сессий Claude Code; история чатов не трогается"
+  "Leftovers of AI coding tools: Codex temporary files, backups and unfinished downloads, old Grok and Antigravity CLI versions, unfinished Claude Code settings writes, edit backups of deleted Claude Code sessions; chat history is never touched": {
+    "uk": "Залишки AI-інструментів для коду: тимчасові файли, резервні копії й недокачані завантаження Codex, старі версії Grok і Antigravity CLI, недописані файли налаштувань Claude Code, резервні копії правок видалених сесій Claude Code; історія чатів не чіпається",
+    "ru": "Остатки AI-инструментов для кода: временные файлы, резервные копии и недокачанные загрузки Codex, старые версии Grok и Antigravity CLI, недописанные файлы настроек Claude Code, резервные копии правок удалённых сессий Claude Code; история чатов не трогается"
   },
   "Claude Code chats of folders that are gone: worktrees, temporary folders, deleted projects (only when you pick them, to the Trash; memory stays)": {
     "uk": "Чати Claude Code для папок, яких уже немає: worktree, тимчасові папки, видалені проєкти (лише якщо вибрати, у Кошик; пам'ять лишається)",
@@ -2110,5 +2110,25 @@
   "Why: what started it has quit, and neither macOS nor an app looks after it.": {
     "uk": "Чому: те, що її запустило, вже закрилось, і ні macOS, ні жоден застосунок за нею не стежить.",
     "ru": "Почему: то, что её запустило, уже закрылось, и ни macOS, ни какое-либо приложение за ней не следит."
+  },
+  "Unfinished Claude Code settings writes": {
+    "uk": "Недописані файли налаштувань Claude Code",
+    "ru": "Недописанные файлы настроек Claude Code"
+  },
+  "Claude Code worktrees in <repo>/.claude/worktrees with nothing uncommitted, already merged, untouched for 7 days and no longer shown in Claude.app (only when you pick them, to the Trash; the branch stays)": {
+    "uk": "Worktree Claude Code у <repo>/.claude/worktrees без незакомічених змін, уже злиті, не змінювані 7 днів і більше не показані в Claude.app (лише якщо вибрати, у Кошик; гілка лишається)",
+    "ru": "Worktree Claude Code в <repo>/.claude/worktrees без незакоммиченных изменений, уже слитые, не менявшиеся 7 дней и больше не показанные в Claude.app (только если выбрать, в Корзину; ветка остаётся)"
+  },
+  "Claude Code worktree already merged: %s (%s, idle since %s)": {
+    "uk": "Worktree Claude Code, уже злитий: %s (%s, без змін з %s)",
+    "ru": "Worktree Claude Code, уже слитый: %s (%s, без изменений с %s)"
+  },
+  "%s: kept — changed, in use or shown in Claude.app since the check": {
+    "uk": "%s: лишається — після перевірки змінився, зайнятий або знову показаний у Claude.app",
+    "ru": "%s: остаётся — после проверки изменился, занят или снова показан в Claude.app"
+  },
+  "%s: once you will not put it back, git forgets it with: git -C %s worktree prune": {
+    "uk": "%s: коли повертати не будеш, git забуде його так: git -C %s worktree prune",
+    "ru": "%s: когда возвращать не будешь, git забудет его так: git -C %s worktree prune"
   }
 }

@@ -56,6 +56,7 @@ enum Cleaners {
         playwright(run)
         aiTools(run)
         editorWorkspaces(run)
+        aiWorktrees(run)
         aiChatsGone(run)
         aiChatsOld(run)
         editors(run)

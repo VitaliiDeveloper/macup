@@ -22,7 +22,7 @@ public struct Candidate {
 
     /// Picked leftovers go to the Trash too.
     public var movesToTrash: Bool {
-        kind == .trash || (kind == .cmd && ["orph:", "odata:", "devc:"].contains(where: paths.hasPrefix))
+        kind == .trash || (kind == .cmd && ["orph:", "odata:", "devc:", "wt:"].contains(where: paths.hasPrefix))
     }
 
     public var visible: Bool {

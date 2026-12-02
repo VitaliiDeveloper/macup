@@ -90,6 +90,8 @@ old "$home/.grok/downloads/grok-1.0.89-macos-aarch64" "$home/.grok/downloads/gro
 # Codex: a stale plugin backup next to the live plugin set, an unfinished state write, the catalog of an account unused for a month
 blob "$home/.codex/.tmp/plugins/repo" 64; blob "$home/.codex/.tmp/plugins-backup-Ab12Cd/repo" 2048; old "$home/.codex/.tmp/plugins-backup-Ab12Cd"
 echo '{}' >"$home/.codex/.codex-global-state.json"; dd if=/dev/zero of="$home/.codex/..codex-global-state.json.tmp-1784380121760-c8bf" bs=1024 count=1024 2>/dev/null; old "$home/.codex/..codex-global-state.json.tmp-1784380121760-c8bf"
+# Claude Code: an unfinished ~/.claude.json write goes to the Trash; the file and its own backup stay
+echo '{}' >"$home/.claude.json"; echo '{}' >"$home/.claude.json.backup"; echo '{' >"$home/.claude.json.tmp.97104.a6a79325df3f"; old "$home/.claude.json.tmp.97104.a6a79325df3f" "$home/.claude.json.backup"
 mkdir -p "$home/.codex/cache/remote_plugin_catalog"
 dd if=/dev/zero of="$home/.codex/cache/remote_plugin_catalog/old.json" bs=1024 count=2048 2>/dev/null; old "$home/.codex/cache/remote_plugin_catalog/old.json"; echo '{}' >"$home/.codex/cache/remote_plugin_catalog/fresh.json"
 # Claude Code prunes its own plugin versions: none of them go

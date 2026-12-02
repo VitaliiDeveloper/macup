@@ -47,6 +47,9 @@ extension Cleaners {
                     files.filter { !listed(base($0), in: inUse) }.joined(separator: "\n"), .rm, grokBusy)
             }
         }
+        // Claude Code writes ~/.claude.json to .claude.json.tmp.<pid>.<hex> and renames it; one a week old was never renamed
+        add("claude_cfg_tmp", 1, translate(run, "Unfinished Claude Code settings writes"),
+            find(run, [home, "-mindepth", "1", "-maxdepth", "1", "-type", "f", "-name", ".claude.json.tmp.[0-9]*.[0-9a-f]*", "-mtime", "+7"]), .trash, claudeBusy)
         // rewind needs the session's transcript; without it in ~/.claude/projects the edit backups have no use. No transcripts at all: nothing goes.
         let claude = home + "/.claude", history = claude + "/file-history", projects = claude + "/projects"
         guard realFolder(claude), realFolder(history), realFolder(projects) else { return }

@@ -5,11 +5,16 @@ public struct SafePaths {
     public let projectDirs: String
 
     public func allows(_ path: String) -> Bool {
-        if aiPath(path) { return true }
+        if aiPath(path) || worktreePath(path) { return true }
+        var probe = path
         if !(Bash.starts(path, home + "/Library/") || Bash.starts(path, home + "/.")) {
             guard inProjects(path), SafePaths.artifactOK(path) else { return false }
+            // a build folder in a Claude Code worktree is judged as if the worktree were the project: */.claude/* stays refused elsewhere
+            if let worktree = enclosingWorktree(path) {
+                probe = Measure.parent(Measure.parent(Measure.parent(worktree))) + "/" + SafePaths.lastName(worktree) + String(path.dropFirst(worktree.count))
+            }
         }
-        if SafePaths.never.contains(where: { fnmatch($0, path, 0) == 0 }) { return false }
+        if SafePaths.never.contains(where: { fnmatch($0, probe, 0) == 0 }) { return false }
         let support = home + "/Library/Application Support"
         if Bash.starts(path, support + "/") { return SafePaths.inCacheFolder(String(decoding: path.utf8.dropFirst(support.utf8.count), as: UTF8.self)) }
         return true
@@ -46,6 +51,24 @@ public struct SafePaths {
               !Bash.starts(rest, "/") else { return false }
         let name = SafePaths.lastName(rest)
         return !name.isEmpty && !Bash.starts(name, ".") && SafePaths.isIdentifier(name)
+    }
+
+    /// `<repo>/.claude/worktrees/<name>` in a project folder, reached through no symlink: the worktree cleaner's own.
+    public func worktreePath(_ path: String) -> Bool {
+        let holder = Measure.parent(path), claude = Measure.parent(holder)
+        guard !Bash.holds(path, "/../"), !Bash.holds(path, "/./"), inProjects(claude),
+              SafePaths.lastName(holder) == "worktrees", SafePaths.lastName(claude) == ".claude", SafePaths.isIdentifier(SafePaths.lastName(path)),
+              !SafePaths.lastName(path).isEmpty else { return false }
+        return SafePaths.noSymlink([claude, holder])
+    }
+
+    func enclosingWorktree(_ path: String) -> String? {
+        var folder = Measure.parent(path)
+        while folder.count > 1 {
+            if worktreePath(folder) { return folder }
+            folder = Measure.parent(folder)
+        }
+        return nil
     }
 
     static func noSymlink(_ folders: [String]) -> Bool { !folders.contains(where: Run.isSymlink) }

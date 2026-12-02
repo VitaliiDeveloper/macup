@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+New:
+
+- **`clean.ai_worktrees`:** worktrees Claude Code made in `<repo>/.claude/worktrees`, in your project folders, that are done with. Offered only when nothing in it is uncommitted (untracked files count), its HEAD is already in another branch (merged, or nothing was ever committed there; a squash merge is not seen, so it is not offered), git has not touched it for 7 days, it is not locked and no merge, rebase, cherry-pick, revert or bisect is halfway, no session Claude.app still shows works in it, and no program has it as its folder or a file open in it. Picked by its own number, it goes to the Trash; all of this is checked again right before. The branch stays, and git keeps its record of the worktree until `git worktree prune`, which macup prints after the move: until then git will not switch to the branch elsewhere or delete it, and a worktree put back where it was works again. Needs git. Files git ignores (`.env.local`, build folders) go with it.
+- **Stale build folders inside Claude Code worktrees:** `clean.stale_node_modules` and `clean.stale_artifacts` now look into `<repo>/.claude/worktrees/<name>` as a project of its own, with the same rules (a build file next to it, nothing tracked by git, project untouched for `stale_project_days`). A worktree a Claude.app session still uses keeps its code; only the build output goes. Other hidden folders are still skipped.
+- **`clean.ai_tools` takes an unfinished Claude Code settings write** (`~/.claude.json.tmp.<pid>.<hex>`, a week old) to the Trash. `~/.claude.json` and `~/.claude.json.backup` are never touched.
+
+Fixed:
+
+- **Stale build folders in a worktree git lost its record of stay:** git cannot tell there whether it tracks files in them, and macup took that for "tracks nothing".
+
 ## 3.3.0 — 2026-11-30
 
 **A new license.** Nothing in how macup works changes.

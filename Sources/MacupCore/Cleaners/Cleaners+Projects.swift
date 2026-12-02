@@ -11,9 +11,17 @@ extension Cleaners {
         run.out.step("Looking for stale build folders")
         let days = run.settings.staleProjectDays
         var modules = "", artifacts = ""
-        for root in run.safePaths.projectRoots() {
-            let found = Bash.lines(find(run, [root, "-maxdepth", "5", "-type", "d", "(", "-name", ".git"] + artifactNames.flatMap { ["-o", "-name", $0] }
-                                              + [")", "-prune", "-print"])).filter { !Bash.ends($0, "/.git") }
+        // Claude Code worktrees are looked into as projects of their own: hidden folders are skipped below
+        var roots = run.safePaths.projectRoots(), next = 0
+        while next < roots.count {
+            let root = roots[next]
+            next += 1
+            let pruned = Bash.lines(find(run, [root, "-maxdepth", "5", "-type", "d", "(", "-name", ".git", "-o", "-path", "*/.claude/worktrees"]
+                                              + artifactNames.flatMap { ["-o", "-name", $0] } + [")", "-prune", "-print"]))
+            for holder in pruned where Bash.ends(holder, "/.claude/worktrees") {
+                roots += (sortedNames(holder) ?? []).map { holder + "/" + $0 }.filter { run.safePaths.worktreePath($0) && realFolder($0) }
+            }
+            let found = pruned.filter { !Bash.ends($0, "/.git") && !Bash.ends($0, "/.claude/worktrees") }
             let real = found.filter { !$0.isEmpty && SafePaths.artifactOK($0) }
             for folder in found where !folder.isEmpty {
                 let relative = after(root, folder)
@@ -48,13 +56,14 @@ extension Cleaners {
                      kb: run.kbl(artifacts), kind: .rm, paths: artifacts, keySource: "stale_art")
     }
 
-    /// Anything but "not a git repository" keeps the folder: tracked files, or a repository git refuses to read.
+    /// Anything but "not a git repository (or any of the parent directories)" keeps the folder: tracked files, a repository git
+    /// refuses to read, or a worktree whose record is gone ("not a git repository: <path>").
     static func tracked(_ run: Run, _ folder: String) -> Bool {
         let output = String(decoding: outputAndErrors(run, ["git", "-C", folder, "ls-files", "."]).output, as: UTF8.self)
         guard !output.isEmpty else { return false }
         var lines = Bash.lines(output)
         if output.hasSuffix("\n") { lines.removeLast() }
-        return !(lines.first { !$0.contains("not a git repository") } ?? "").isEmpty
+        return !(lines.first { !$0.contains("not a git repository (or any") } ?? "").isEmpty
     }
 
     static let threeNumbers = try! NSRegularExpression(pattern: "[0-9]+\\.[0-9]+\\.[0-9]+")

@@ -11,14 +11,19 @@ blob "$code/oldswift/.build/debug"; echo '// swift' >"$code/oldswift/Package.swi
 blob "$code/built/target/debug"; echo '[package]' >"$code/built/Cargo.toml"                  # old sources, built yesterday
 blob "$code/oldvenv/.venv/lib"; echo x >"$code/oldvenv/requirements.txt"                     # a venv may hold packages no file lists
 blob "$code/.hidden/proj/target/debug"; echo '[package]' >"$code/.hidden/proj/Cargo.toml"
-if command -v git >/dev/null; then (cd "$code/oldpods" && git init -q . && git add -A && git -c user.name=t -c user.email=t@t commit -qm x) >/dev/null 2>&1; fi
-for dir in oldrs oldplain oldpods oldswift oldvenv .hidden; do old "$code/$dir"; done; old "$code/built/Cargo.toml"
+blob "$code/oldapp/.claude/worktrees/w/.build/debug"; echo '// swift' >"$code/oldapp/.claude/worktrees/w/Package.swift"   # a Claude Code worktree is a project
+blob "$code/oldapp/.claude/other/.build/debug"; echo '// swift' >"$code/oldapp/.claude/other/Package.swift"                 # anything else in .claude is not
+if command -v git >/dev/null; then (cd "$code/oldpods" && git init -q . && git add -A && git -c user.name=t -c user.email=t@t commit -qm x
+  git worktree add -q -b kept .claude/worktrees/kept && git worktree add -q -b broken .claude/worktrees/broken && rm -rf .git/worktrees/broken) >/dev/null 2>&1   # Pods git tracks there, and Pods of a worktree git lost
+  [ -d "$code/oldpods/.claude/worktrees/kept/Pods" ] && [ -d "$code/oldpods/.claude/worktrees/broken/Pods" ] || fail "stale build folders: worktree fixture"
+fi
+for dir in oldrs oldplain oldpods oldswift oldvenv .hidden oldapp; do old "$code/$dir"; done; old "$code/built/Cargo.toml"
 (cd "$home" && find . -type f | sort) >"$home.b"
 env HOME="$home" macup_run check --only clean.stale_artifacts --no-color </dev/null >"$work/art.out" 2>&1
-grep -q 'Stale build folders (2, .*(only if you pick it)' "$work/art.out" && [ -d "$code/oldrs/target" ] && pass "stale build folders: listed by a check, only when picked" || { fail "stale build folders: check"; cat "$work/art.out"; }
+grep -q 'Stale build folders (3, .*(only if you pick it)' "$work/art.out" && [ -d "$code/oldrs/target" ] && pass "stale build folders: listed by a check, only when picked" || { fail "stale build folders: check"; cat "$work/art.out"; }
 env HOME="$home" macup_run clean --level standard --only clean.stale_artifacts --enable clean.stale_artifacts --no-color </dev/null >"$work/art.out" 2>&1
 got=$( (cd "$home" && find . -type f | sort) | comm -23 "$home.b" - | grep -v 'macup/')
-[ "$got" = "$(printf '%s\n' ./Code/oldrs/target/debug/blob ./Code/oldswift/.build/debug/blob)" ] && pass "stale build folders: only the stale ones with a build file; git-tracked, recent, hidden and .venv stay" || { fail "stale build folders"; echo "$got"; cat "$work/art.out"; }
+[ "$got" = "$(printf '%s\n' ./Code/oldapp/.claude/worktrees/w/.build/debug/blob ./Code/oldrs/target/debug/blob ./Code/oldswift/.build/debug/blob)" ] && pass "stale build folders: only the stale ones with a build file, Claude Code worktrees included; git-tracked, recent, hidden and .venv stay" || { fail "stale build folders"; echo "$got"; cat "$work/art.out"; }
 # a project edited recently only deep inside (src/app/components/ui/x.tsx) is not stale; the same project untouched is
 home="$work/deep"; code="$home/Code"; mkdir -p "$home/.config/macup"; printf 'language = en\n' >"$home/.config/macup/config"
 for project in edited untouched; do blob "$code/$project/node_modules/x"; echo '{}' >"$code/$project/package.json"; mkdir -p "$code/$project/src/app/components/ui"; echo x >"$code/$project/src/app/components/ui/x.tsx"; old "$code/$project"; done

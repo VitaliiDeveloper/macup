@@ -45,10 +45,8 @@ enum Reports {
             return 2
         }
         if context.arguments.json {
-            let reports = mds.map { file -> String in
-                let mode = self.mode(file).map { "\"\($0)\"" } ?? "null"
-                let size = du([file, String(file.dropLast(3)) + ".log"], context.shell)
-                return "{\"file\":\"\(JSON.str(file))\",\"date\":\"\(date(file))\",\"mode\":\(mode),\"kb\":\(size)}"
+            let reports = mds.map { file in
+                entryJSON(file: file, mode: self.mode(file), kb: du([file, String(file.dropLast(3)) + ".log"], context.shell))
             }
             out.write("{\"schema\":1,\"folder\":\"\(JSON.str(dir))\",\"count\":\(mds.count),\"kb\":\(kb),\"reports\":[" + reports.joined(separator: ",") + "]}\n")
             return 0
@@ -80,6 +78,10 @@ enum Reports {
     }
 
     /// du is the tool that knows the size on disk.
+    static func entryJSON(file: String, mode: String?, kb: Int64) -> String {
+        "{\"file\":\"\(JSON.str(file))\",\"date\":\"\(JSON.str(date(file)))\",\"mode\":\(mode.map { "\"\(JSON.str($0))\"" } ?? "null"),\"kb\":\(kb)}"
+    }
+
     private static func du(_ files: [String], _ shell: Shell) -> Int64 {
         guard !files.isEmpty else { return 0 }
         let sum = Bash.lines(shell.capture(["du", "-k"] + files).output).reduce(0.0) { $0 + Awk.number(Awk.firstField($1)) }

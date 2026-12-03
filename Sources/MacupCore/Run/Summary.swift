@@ -154,7 +154,7 @@ enum Summary {
             + "\"could_free_more_kb\":\(run.potMore),\"to_trash_kb\":\(run.potTrash),\"trashed_kb\":\(run.trashed),\"stopped_programs\":\(run.stopped),"
             + "\"updated\":\(JSON.array(run.updated)),\"skipped_open\":\(JSON.array(run.skipped)),\"needs_attention\":\(JSON.array(out.warnings)),"
             // "log" stays for older readers: the command output is at the end of the report now
-            + "\"failed_steps\":\(out.errors),\"newer_macup\":\"\(newer)\",\"report\":\"\(report)\",\"log\":\"\(report)\",\"items\":[\(items)],"
+            + "\"failed_steps\":\(out.errors),\"newer_macup\":\"\(JSON.str(newer))\",\"report\":\"\(report)\",\"log\":\"\(report)\",\"items\":[\(items)],"
             + "\"outcomes\":\(Cleanup.outcomesJSON(run, full: full)),\"cleanable\":\(Cleanup.json(run))\(full ? run.eventFieldsJSON : "")}"
     }
 

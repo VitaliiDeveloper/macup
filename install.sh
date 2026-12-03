@@ -134,6 +134,9 @@ text(){ # message id
   uk:help)    echo "усі команди" ;;
   ru:help)    echo "все команды" ;;
   *:help)     echo "all commands" ;;
+  uk:root)    echo "Встановлювач не потребує sudo: запусти його від свого імені." ;;
+  ru:root)    echo "Установщику не нужен sudo: запустите его от своего имени." ;;
+  *:root)     echo "The installer does not need sudo: run it as yourself." ;;
   esac
 }
 tld(){ echo "$1" | sed "s|^$HOME|~|"; }
@@ -141,6 +144,8 @@ say(){ printf '%s==>%s %s\n' "$bold" "$reset" "$*"; }
 die(){ printf '%s✗%s %s\n' "$red" "$reset" "$*" >&2; exit 1; }
 
 # ---------------------------------------------------------------- install
+# as root ~/.local/bin, the config and the shell's rc file would become root's
+[ "$(id -u)" = 0 ] && die "$(text root)"
 mkdir -p "$BIN_DIR" || die "mkdir $BIN_DIR"
 BIN_DIR=$(cd "$BIN_DIR" && pwd) || die "$BIN_DIR"; TARGET="$BIN_DIR/macup"
 # next to the target, so installing is a rename: a macup that is running keeps its old file

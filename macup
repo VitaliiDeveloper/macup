@@ -66,6 +66,9 @@ say(){ # message id, its values → stderr, so a command's own output stays clea
     uk:installed) text='macup %s встановлено: %s' ;;
     ru:installed) text='macup %s установлен: %s' ;;
     *:installed)  text='macup %s is installed: %s' ;;
+    uk:root)      text='macup не потребує sudo: запусти його від свого імені.' ;;
+    ru:root)      text='macup не нужен sudo: запустите его от своего имени.' ;;
+    *:root)       text='macup does not need sudo: run it as yourself.' ;;
   esac
   shift; printf "$text\n" "$@" >&2
 }
@@ -127,6 +130,8 @@ reschedule(){
 
 main(){
   local self=$0 link major
+  # as root the file and the schedule would become root's, and launchctl would load the job into the system domain
+  [ "$(id -u)" = 0 ] && { say root; exit 1; }
   # bash runs `bash macup` from the current folder, else from PATH
   case "$self" in /*) ;; */*) self="$PWD/$self" ;; *) if [ -f "$self" ]; then self="$PWD/$self"; else self=$(command -v "$self"); fi ;; esac
   while [ -L "$self" ]; do link=$(readlink "$self"); case "$link" in /*) self=$link ;; *) self="$(dirname "$self")/$link" ;; esac; done

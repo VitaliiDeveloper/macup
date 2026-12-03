@@ -116,7 +116,13 @@ case " ${FAKE_LAUNCHCTL_FAIL:-} " in *" $1 "*) exit 1 ;; esac   # the subcommand
 [ "$1" = print ] && [ -n "${FAKE_PROGRAM:-}" ] && printf '\tprogram = %s\n' "$FAKE_PROGRAM"
 exit 0
 FAKE
-chmod +x "$work/bin/sw_vers" "$work/bin/launchctl"
+# id -u says FAKE_UID when it is set: a run as root without root
+cat >"$work/bin/id" <<'FAKE'
+#!/bin/bash
+[ "$*" = -u ] && [ -n "${FAKE_UID:-}" ] && { echo "$FAKE_UID"; exit 0; }
+exec /usr/bin/id "$@"
+FAKE
+chmod +x "$work/bin/sw_vers" "$work/bin/launchctl" "$work/bin/id"
 fake_binary(){ # VERSION PATH: stands in for the release binary; says its version, writes down every other run
   printf '#!/bin/bash\n[ "$1" = version ] && { echo "macup %s"; exit 0; }\necho "$0 $*" >>"$HOME/ran.log"\n' "$1" >"$2"; chmod 755 "$2"
 }
@@ -224,6 +230,11 @@ release_asset 9.9.9 "$work/asset/macup"
 fresh "$work/bootstrap"; chmod 555 "$bin"; out=$(run /bin/bash "$bin/macup" version); rc=$?; chmod 755 "$bin"
 [ $rc = 1 ] && untouched && grep -q "Couldn't write $bin/macup" <<<"$out" && [ ! -s "$FAKE_REMOTE/curl.log" ] && pass "bootstrap: a folder it cannot write is said" || fail "bootstrap: read-only folder ($rc): $out"
 
+# as root the swap and the schedule would become root's
+fresh "$work/bootstrap"; out=$(run env FAKE_UID=0 /bin/bash "$bin/macup" version); rc=$?
+[ $rc = 1 ] && [ "$out" = 'macup does not need sudo: run it as yourself.' ] && untouched && [ ! -s "$FAKE_REMOTE/curl.log" ] \
+  && pass "bootstrap as root: refused, nothing downloaded or replaced" || fail "bootstrap as root ($rc): $out"
+
 # `bash macup` from another folder: bash found it in PATH, and that file is the one replaced
 fresh "$work/bootstrap"; out=$(cd "$home" && run env PATH="$bin:$PATH" /bin/bash macup version); rc=$?
 [ $rc = 0 ] && cmp -s "$bin/macup" "$work/asset/macup" && [ ! -e "$home/macup" ] && grep -qx 'macup 9.9.9' <<<"$out" \
@@ -271,6 +282,10 @@ out=$(install_remote); rc=$?
 [ $rc = 0 ] && cmp -s "$ihome/.local/bin/macup" "$work/asset/macup" && grep -q 'Installed: macup 9.9.9 → .*/.local/bin/macup$' <<<"$out" && [ ! -e "$ihome/.npm-global/bin/macup" ] && [ ! -e "$ihome/sys/usr/local/bin/macup" ] \
   && ! grep -qE 'Finishing the update|macup-install|is installed:' <<<"$out" \
   && [ "$(ls -A "$ihome/.local/bin")" = macup ] && pass "install.sh | bash: the release binary through the bootstrap, a 3.0 copy elsewhere removed" || { fail "install.sh remote ($rc): $out"; ls -A "$ihome/.local/bin"; }
+
+cp "$work/macup-2.9.2" "$ihome/.local/bin/macup"; : >"$FAKE_REMOTE/curl.log"; out=$(FAKE_UID=0 install_remote); rc=$?
+[ $rc = 1 ] && grep -qx '.*The installer does not need sudo: run it as yourself.' <<<"$out" && cmp -s "$ihome/.local/bin/macup" "$work/macup-2.9.2" && [ ! -s "$FAKE_REMOTE/curl.log" ] \
+  && [ "$(ls -A "$ihome/.local/bin")" = macup ] && pass "install.sh as root: refused before anything is downloaded or written" || { fail "install.sh as root ($rc): $out"; ls -A "$ihome/.local/bin"; }
 
 # from a checkout: the binary built last, over one that has already run
 newest=$PWD/.build/release/macup; [ "$PWD/.build/debug/macup" -nt "$newest" ] && newest=$PWD/.build/debug/macup

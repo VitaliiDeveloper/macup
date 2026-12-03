@@ -80,12 +80,15 @@ public enum Cleanup {
 
     static let watchers: Set<String> = ["UserEventAgent", "mds", "mds_stores", "mdworker", "mdworker_shared", "fseventsd", "revisiond", "backupd", "quicklookd"]
 
-    /// open_in: a process has a file open in one of the folders, or lsof cannot tell (a fresh look unless one is given).
+    /// open_in: a process has a file open in one of the folders or works in it, or lsof cannot tell (a fresh look unless one
+    /// is given). lsof gives paths with links resolved.
     static func openIn(_ shell: Shell, _ folders: String, snapshot: [String]? = nil) -> Bool {
         guard !folders.isEmpty else { return false }
         guard let files = snapshot ?? openFiles(shell) else { return true }
         return Bash.lines(folders).contains { folder in
-            !folder.isEmpty && files.contains { $0.utf8.firstRange(of: "n\(folder)/".utf8) != nil }
+            !folder.isEmpty && Set([folder, PythonPath.realpath(folder)]).contains { name in
+                files.contains { $0.utf8.firstRange(of: "n\(name)/".utf8) != nil || $0.utf8.elementsEqual("n\(name)".utf8) }
+            }
         }
     }
 

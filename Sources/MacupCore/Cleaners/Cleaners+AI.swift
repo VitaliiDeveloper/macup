@@ -53,7 +53,10 @@ extension Cleaners {
         // rewind needs the session's transcript; without it in ~/.claude/projects the edit backups have no use. No transcripts at all: nothing goes.
         let claude = home + "/.claude", history = claude + "/file-history", projects = claude + "/projects"
         guard realFolder(claude), realFolder(history), realFolder(projects) else { return }
-        let sessions = Bash.lines(find(run, [projects, "-mindepth", "2", "-maxdepth", "2", "-type", "f", "-name", "*.jsonl"])).map { line -> String in
+        // a project folder may be a link; one find could not read may hold any transcript, and then nothing goes
+        let transcripts = run.shell.capture(["find", "-L", projects, "-mindepth", "2", "-maxdepth", "2", "-name", "*.jsonl"], stdin: .inherit)
+        guard transcripts.status == 0 else { return }
+        let sessions = Bash.lines(Bash.substitution(transcripts.output)).map { line -> String in
             let name = base(line)
             return name.hasSuffix(".jsonl") ? String(String.UnicodeScalarView(name.unicodeScalars.dropLast(6))) : name
         }.joined(separator: "\n")

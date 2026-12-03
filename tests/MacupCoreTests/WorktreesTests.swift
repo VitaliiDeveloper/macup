@@ -97,6 +97,7 @@ final class WorktreesTests: AIChatsTestCase {
     func testGateTakesOnlyBuildFoldersInWorktrees() throws {
         let claude = repo + "/.claude"
         for project in ["/worktrees/w", "/other", "/worktrees/w/.claude/other"] { write(claude + project + "/Package.swift") }
+        write(claude + "/worktrees/w/sub/package.json")
         let paths = try makeRun().safePaths
         XCTAssertTrue(paths.allows(claude + "/worktrees/w/.build"))
         XCTAssertTrue(paths.allows(claude + "/worktrees/w/sub/node_modules"))

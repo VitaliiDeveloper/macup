@@ -34,12 +34,9 @@ extension Cleaners {
                 for other in real where other.utf8.starts(with: (project + "/").utf8) { pruned += ["-o", "-path", other] }
                 if !find(run, [project, "("] + pruned + [")", "-prune", "-o", "-type", "f", "-mtime", "-\(days)", "-print", "-quit"]).isEmpty { continue }
                 if !find(run, [folder, "-maxdepth", "2", "-mtime", "-\(days)", "-print", "-quit"]).isEmpty { continue }
-                if base(folder) == "node_modules" {
-                    modules += folder + "\n"
-                } else {
-                    guard run.shell.have("git"), !tracked(run, folder) else { continue }
-                    artifacts += folder + "\n"
-                }
+                // a committed node_modules (vendored packages) is not something npm install brings back
+                guard run.shell.have("git"), !tracked(run, folder) else { continue }
+                if base(folder) == "node_modules" { modules += folder + "\n" } else { artifacts += folder + "\n" }
             }
         }
         if !modules.isEmpty {

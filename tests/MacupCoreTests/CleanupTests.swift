@@ -6,7 +6,7 @@ final class CleanupTests: XCTestCase {
         let home = (NSTemporaryDirectory() as NSString).resolvingSymlinksInPath + "/macup-safe-\(UUID().uuidString)"
         let fm = FileManager.default
         for folder in ["Code/proj", "Code/pods", "Code/rs", "Code/gradle", "Code/swift"] { try fm.createDirectory(atPath: "\(home)/\(folder)", withIntermediateDirectories: true) }
-        for file in ["Code/pods/Podfile", "Code/rs/Cargo.toml", "Code/gradle/build.gradle.kts", "Code/swift/Package.swift"] { fm.createFile(atPath: "\(home)/\(file)", contents: nil) }
+        for file in ["Code/pods/Podfile", "Code/rs/Cargo.toml", "Code/gradle/build.gradle.kts", "Code/swift/Package.swift", "Code/proj/package.json", "Code/package.json"] { fm.createFile(atPath: "\(home)/\(file)", contents: nil) }
         defer { try? fm.removeItem(atPath: home) }
         let support = "\(home)/Library/Application Support"
         let allowed = [

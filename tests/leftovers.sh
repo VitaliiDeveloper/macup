@@ -225,8 +225,8 @@ rv_home(){ # dir
 }
 home="$work/rv"; rv_home "$home"; PK_ONLY=clean.orphan_agents,clean.orphan_data,check.startup pk "$home" '' ''
 nf=$(nm "$home.out" 'Flat · update program'); ns=$(nm "$home.out" 'Valvesoftware ·'); report=$(ls "$home"/Library/Logs/macup/*.md | tail -1)
-! grep -q 'mybackup —' "$report" && pass "review: a label without a vendor is never an orphan" || fail "review: mybackup flagged"
-! grep -q '~/Library/Mail`' "$report" && ! grep -q 'Application Support/AddressBook' "$report" && pass "review: data never takes folders of Apple's apps" || { fail "review: Apple folder offered"; grep -n 'Mail\\|AddressBook' "$report"; }
+grep -q 'Zedco · background program' "$report" && ! grep -q 'mybackup —' "$report" && pass "review: a label without a vendor is never an orphan" || fail "review: mybackup flagged"
+grep -q 'Flat · data of a deleted app' "$report" && ! grep -q '~/Library/Mail`' "$report" && ! grep -q 'Application Support/AddressBook' "$report" && pass "review: data never takes folders of Apple's apps" || { fail "review: Apple folder offered"; grep -n 'Mail\\|AddressBook' "$report"; }
 rv_home "$home"; PK_ONLY=clean.orphan_agents,clean.orphan_data,check.startup pk "$home" "$nf,$ns" y
 [ -f "$home/.Trash/com.flat.updater.plist" ] && [ -f "$home/Library/Application Support/Flat/Profile/data" ] && pass "review: a program right in the vendor folder takes only its plist" || { fail "review: vendor folder taken"; ls "$home/.Trash"; }
 [ -f "$home/.Trash/com.valvesoftware.steamold.plist" ] && [ -f "$home/Library/Application Support/Steam/SteamApps/steamclean" ] && pass "review: a missing program takes only its plist" || { fail "review: missing took a folder"; ls "$home/.Trash"; }
@@ -273,7 +273,7 @@ data_home "$home"; FAKE_LSOF_PAD=40000 FAKE_OPEN="$home/Library/Application Supp
 home="$work/hu"; data_home "$home"; app "$home/Apps/Writer.app" com.example.writer; echo s >"$home/Library/Application Support/Comet/com.example.writer.state"
 mkdir -p "$home/Library/Application Support/Comet/Locked"; chmod 000 "$home/Library/Application Support/Comet/Locked"
 lo "$home" check --only clean.orphan_data --no-color </dev/null >/dev/null 2>&1; chmod 755 "$home/Library/Application Support/Comet/Locked"; report=$(ls "$home"/Library/Logs/macup/*.md | tail -1)
-! grep -q 'Application Support/Comet`' "$report" && pass "review2: an unreadable subfolder does not hide an installed app's files" || fail "review2: held failed open on an unreadable subfolder"
+grep -qF '`~/Library/Perplexity`' "$report" && ! grep -q 'Application Support/Comet`' "$report" && pass "review2: an unreadable subfolder does not hide an installed app's files" || fail "review2: held failed open on an unreadable subfolder"
 home="$work/ws"; data_home "$home"; empty_plist "$home/Library/Preferences/ai.perplexity.my app.plist"; mkdir -p "$home/Library/Application Support/My"; echo x >"$home/Library/Application Support/My/x"
 lo "$home" check --only clean.orphan_data --no-color </dev/null >/dev/null 2>&1; report=$(ls "$home"/Library/Logs/macup/*.md | tail -1)
 ! grep -q 'Application Support/My`' "$report" && grep -q 'ai.perplexity.my app.plist' "$report" && pass "review2: an id with a space is one id" || fail "review2: id split on a space"

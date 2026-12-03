@@ -55,14 +55,14 @@ dcgone(){ (cd "$work/dc" && find . -type f | sort) | comm -23 "$work/dc.b" - | g
 export FAKE_APPS='dev.acme.app'
 dcrun(){ FAKE_OPEN="$work/dc/Library/Containers/dev.acme.open/Data/blob" env HOME="$work/dc" macup_run "$@" --no-color </dev/null >"$work/dc.out" 2>&1; }
 dcpick(){ # answer confirm — an interactive check
-  (sleep 2; printf '%s\n' "$1"; sleep 1; printf '%s\n' "$2"; until_done "$work/dc.out") | FAKE_OPEN="$work/dc/Library/Containers/dev.acme.open/Data/blob" script -q /dev/null env HOME="$work/dc" macup_run check --no-color --only clean.dev_containers >"$work/dc.out" 2>&1
+  (sleep 2; printf '%s\n' "$1"; sleep 1; printf '%s\n' "$2" 2>/dev/null; until_done "$work/dc.out") | FAKE_OPEN="$work/dc/Library/Containers/dev.acme.open/Data/blob" script -q /dev/null env HOME="$work/dc" macup_run check --no-color --only clean.dev_containers >"$work/dc.out" 2>&1
 }
 prefixes='dev_container_prefixes = dev.acme, com.apple'
 dch "$prefixes
 enable = clean.dev_containers"; dcrun clean --level aggressive --only clean.dev_containers
 [ -z "$(dcgone)" ] && pass "dev containers: never deleted without a pick, even when enabled" || { fail "dev containers: auto"; dcgone; }
-dch "$prefixes"; dcrun check --only clean.dev_containers
-! grep -q 'gone: ' "$work/dc.out" && pass "dev containers: unattended runs never read or offer containers" || { fail "dev containers: unattended"; cat "$work/dc.out"; }
+dch "$prefixes"; dcrun check --only clean.dev_containers; rc=$?
+[ $rc = 0 ] && grep -q 'Report: ' "$work/dc.out" && ! grep -q 'gone: ' "$work/dc.out" && pass "dev containers: unattended runs never read or offer containers" || { fail "dev containers: unattended"; cat "$work/dc.out"; }
 dch "$prefixes"; dcpick '' ''; out=$(tr -d '\r' <"$work/dc.out")
 echo "$out" | grep -q 'gone: dev.acme.shots (changed [0-9-]*).*only if you pick it' && echo "$out" | grep -q 'gone: dev.acme.demo' && echo "$out" | grep -q 'dev.acme.open: .*skipped' \
   && ! echo "$out" | grep -qE 'gone: (dev.acme.app|dev.acme.shell|dev.acmetool|com\.)' && [ -z "$(dcgone)" ] \
@@ -81,9 +81,9 @@ if [ "$(id -u)" != 0 ]; then
   grep -q 'dev.acme.shots: cannot be read' "$work/dc.out" && pass "dev containers: an unreadable container is said, not skipped silently" || { fail "dev containers: unreadable"; cat "$work/dc.out"; }
 fi
 dch "$prefixes"; mkdir -p "$work/dc/Library/Containers/dev.acme.o'q"; echo x >"$work/dc/Library/Containers/dev.acme.o'q/f"; dcpick '' ''
-! grep -q "o'q" "$work/dc.out" && pass "dev containers: a name that is not a bundle id is never offered" || { fail "dev containers: odd name"; cat "$work/dc.out"; }
+grep -q 'gone: dev.acme.shots' "$work/dc.out" && ! grep -q "o'q" "$work/dc.out" && pass "dev containers: a name that is not a bundle id is never offered" || { fail "dev containers: odd name"; cat "$work/dc.out"; }
 dch ''; dcpick '' ''
-! grep -q 'dev build' "$work/dc.out" && pass "dev containers: nothing without prefixes" || { fail "dev containers: no prefixes"; cat "$work/dc.out"; }
+grep -q 'Report: ' "$work/dc.out" && ! grep -q 'dev build' "$work/dc.out" && pass "dev containers: nothing without prefixes" || { fail "dev containers: no prefixes"; cat "$work/dc.out"; }
 dch "$prefixes"; FAKE_NO_SPOTLIGHT=1 dcpick '' ''
 grep -q 'Spotlight does not answer' "$work/dc.out" && ! grep -q 'gone: ' "$work/dc.out" && pass "dev containers: nothing offered when Spotlight is off" || { fail "dev containers: Spotlight off"; cat "$work/dc.out"; }
 unset FAKE_APPS

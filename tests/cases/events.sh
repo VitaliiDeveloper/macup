@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154  # work and the helpers come from tests/run.sh
-# Sourced by tests/run.sh: --json --events, the lines another program reads while macup runs (docs/engine-data.md).
+# Sourced by tests/run.sh: --json --events, the lines another program reads while macup runs (docs/events.md).
 # Every tool that would reach the network or the real Mac's state is a fake here: softwareupdate, curl, mas is absent.
 EB="$work/evbin"; mkdir -p "$EB"; fakes "$EB" df diskutil tmutil brew
 cat >"$EB/softwareupdate" <<'FAKE'

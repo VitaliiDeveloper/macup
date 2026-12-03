@@ -30,4 +30,21 @@ final class StaleFoldersTests: AIChatsTestCase {
         XCTAssertEqual(run.candidates.list.map(\.paths), [home + "/Projects/plain/node_modules\n"])
         XCTAssertFalse(run.safePaths.allows(home + "/Projects/vendored/node_modules"), "the last check before rm asks for package.json too")
     }
+
+    /// A --pick key from an earlier check names the items it showed: a version that became older since makes it gone.
+    func testKeysNameTheItemsShown() throws {
+        func key(_ register: (Run) -> Void) throws -> String {
+            let run = try makeRun(config: "enable = clean.stale_node_modules\n")
+            register(run)
+            return run.candidates.list.first?.key ?? ""
+        }
+        for version in ["v20.1.0", "v20.2.0", "v20.3.0"] { write(".nvm/versions/node/\(version)/bin/node", String(repeating: "x", count: 2048)) }
+        let versions = try key(Cleaners.oldVersions)
+        write(".nvm/versions/node/v20.4.0/bin/node")
+        XCTAssertNotEqual(try key(Cleaners.oldVersions), versions)
+        stale("one")
+        let modules = try key(Cleaners.staleBuildFolders)
+        stale("two")
+        XCTAssertNotEqual(try key(Cleaners.staleBuildFolders), modules)
+    }
 }

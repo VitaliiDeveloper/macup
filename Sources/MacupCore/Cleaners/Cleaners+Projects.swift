@@ -42,7 +42,7 @@ extension Cleaners {
         if !modules.isEmpty {
             run.register(task: "clean.stale_node_modules", level: 2,
                          label: format(run, "Stale node_modules (%s projects untouched for %s days; npm install brings them back)", String(Run.count(modules)), String(days)),
-                         kb: run.kbl(modules), kind: .rm, paths: modules, keySource: "stale_nm")
+                         kb: run.kbl(modules), kind: .rm, paths: modules, keySource: itemsKey("stale_nm", modules))
         }
         guard !artifacts.isEmpty else { return }
         let count = Run.count(artifacts)
@@ -50,7 +50,7 @@ extension Cleaners {
         if count > 4 { shown += " +\(count - 4)" }
         run.register(task: "clean.stale_artifacts", level: 2,
                      label: format(run, "Stale build folders (%s, projects untouched for %s days; the next build makes them again): %s", String(count), String(days), shown),
-                     kb: run.kbl(artifacts), kind: .rm, paths: artifacts, keySource: "stale_art")
+                     kb: run.kbl(artifacts), kind: .rm, paths: artifacts, keySource: itemsKey("stale_art", artifacts))
     }
 
     /// Anything but "not a git repository (or any of the parent directories)" keeps the folder: tracked files, a repository git
@@ -87,7 +87,7 @@ extension Cleaners {
                 return String(String.UnicodeScalarView(line.unicodeScalars[line.unicodeScalars.index(after: slash)...].drop { $0 == "v" }))
             }
             run.register(task: "clean.old_versions", level: 2, label: format(run, "Older %s versions (%s): %s", tool, manager, commaList(names)),
-                         kb: run.kbl(old.joined(separator: "\n")), kind: .rm, paths: old.joined(separator: "\n"), keySource: "ver|\(folder)")
+                         kb: run.kbl(old.joined(separator: "\n")), kind: .rm, paths: old.joined(separator: "\n"), keySource: itemsKey("ver|\(folder)", old.joined(separator: "\n")))
         }
         versions("Node.js", "nvm", home + "/.nvm/versions/node", 1)
         versions("Node.js", "fnm", home + "/.local/share/fnm/node-versions", 1)
@@ -212,6 +212,6 @@ extension Cleaners {
         let builds = Bash.lines(found).filter { !$0.isEmpty }.joined(separator: "\n")
         guard !builds.isEmpty else { return }
         run.register(task: "clean.playwright", level: 2, label: format(run, "Old Playwright, Puppeteer and Cypress builds (%s)", String(Run.count(builds))),
-                     kb: run.kbl(builds), kind: .rm, paths: builds, keySource: "browsers")
+                     kb: run.kbl(builds), kind: .rm, paths: builds, keySource: itemsKey("browsers", builds))
     }
 }

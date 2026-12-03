@@ -90,6 +90,11 @@ extension Cleaners {
         path.unicodeScalars.lastIndex(of: "/").map { String(path.unicodeScalars[path.unicodeScalars.index(after: $0)...]) } ?? path
     }
 
+    /// A key that names exactly these paths: a --pick key from an earlier check must not take what joined the item since.
+    static func itemsKey(_ name: String, _ paths: String) -> String {
+        ([name] + Bash.lines(paths).filter { !$0.isEmpty }.sorted()).joined(separator: "\n")
+    }
+
     /// clean_old: the entries in a folder older than `days`, as one rm candidate.
     static func cleanOld(_ run: Run, _ task: String, _ label: String, _ folder: String, _ days: Int, type: String = "d", level: Int = 1) {
         guard run.taskAllowed(task), realFolder(folder), run.safePaths.allows(folder) else { return }

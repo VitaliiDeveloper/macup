@@ -78,7 +78,7 @@ extension Cleaners {
             let gone = goneWorkspaces(storage, home: run.env.home).joined(separator: "\n")
             guard !gone.isEmpty else { continue }
             run.register(task: "clean.editor_workspaces", level: 3, label: format(run, "%s: data of workspaces whose folder is gone (%s)", name, String(Run.count(gone))),
-                         kb: run.kbl(gone), kind: .trash, paths: gone, proc: "/\(name).app/Contents/|user-data-dir=\(support)( --|/|$)", keySource: "ws|\(folder)",
+                         kb: run.kbl(gone), kind: .trash, paths: gone, proc: "/\(name).app/Contents/|user-data-dir=\(support)( --|/|$)", keySource: itemsKey("ws|\(folder)", gone),
                          manual: true, name: name)
         }
     }

@@ -11,6 +11,10 @@ enum SelfUpdate {
         let say = { (text: String) in context.out.write(text + "\n") }
         if env.repo.hasPrefix("__") { say(i18n.translate("This copy has no GitHub repo configured.")); return 1 }
         let target = SelfPath.executable()
+        if SelfPath.isInsideApp(target) || SelfPath.isInsideApp(SelfPath.current()) {
+            say(i18n.translate("This macup is part of an app, and the app updates it."))
+            return 0
+        }
         // Homebrew owns that file, and the next brew upgrade would put its own version back
         if SelfPath.isHomebrew() {
             say(i18n.translate("macup was installed with Homebrew. Update it with: brew upgrade macup"))
@@ -19,7 +23,7 @@ enum SelfUpdate {
         let main = env.raw + "/main/macup"
         let named = context.shell.capture(["curl", "-fsSL", "--max-time", "30", main])
         guard named.status == 0 else { say(i18n.format("Download failed: %s", main)); return 1 }
-        guard let version = Bash.lines(named.output).lazy.compactMap(Version.versionLine).first, !version.isEmpty else {
+        guard let version = Bash.lines(named.output).lazy.compactMap(Version.versionLine).first, Version.isRelease(version) else {
             say(i18n.translate("The downloaded file looks broken; nothing changed."))
             return 1
         }

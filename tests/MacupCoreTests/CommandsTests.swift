@@ -104,4 +104,19 @@ final class CommandsTests: XCTestCase {
         let trend = History.text(context).components(separatedBy: "\n").dropLast().last
         XCTAssertEqual(trend, "\(context.colors.bold)Free space trend:\(context.colors.reset) ▁█  (1.0 GB … 3.1 GB)")
     }
+
+    func testOnlyAPlainReleaseNumberIsAVersionToFetch() {
+        for good in ["3.5.0", "10.0", "1.2.3.4"] { XCTAssertTrue(Version.isRelease(good), good) }
+        for bad in ["", "3", "3.5.0-beta", "3.5.0/../x", "1.2.3.4.5", "3..5", ".3.5", "3.5.", " 3.5.0", "3.5.0\n", "３.5"] {
+            XCTAssertFalse(Version.isRelease(bad), bad)
+        }
+    }
+
+    func testAnEngineInsideAnAppBundleIsTheAppsToUpdate() {
+        XCTAssertTrue(SelfPath.isInsideApp("/Applications/Macup.app/Contents/MacOS/macup"))
+        XCTAssertTrue(SelfPath.isInsideApp("/Users/me/Applications/Macup.app/Contents/Resources/bin/macup"))
+        XCTAssertFalse(SelfPath.isInsideApp("/usr/local/bin/macup"))
+        XCTAssertFalse(SelfPath.isInsideApp("/Users/me/.app/Contents/macup"), "a folder named .app is no bundle")
+        XCTAssertFalse(SelfPath.isInsideApp("/Users/me/x.app/macup"))
+    }
 }

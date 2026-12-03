@@ -219,6 +219,10 @@
     "uk": "macup встановлено через Homebrew. Онови його так: brew upgrade macup",
     "ru": "macup установлен через Homebrew. Обновите его так: brew upgrade macup"
   },
+  "This macup is part of an app, and the app updates it.": {
+    "uk": "Цей macup є частиною застосунку, і оновлює його застосунок.",
+    "ru": "Этот macup — часть приложения, и обновляет его приложение."
+  },
   "Nothing removed.": {
     "uk": "Нічого не видалено.",
     "ru": "Ничего не удалено."

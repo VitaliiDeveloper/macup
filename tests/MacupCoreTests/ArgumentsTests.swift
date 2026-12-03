@@ -105,8 +105,14 @@ final class ArgumentsTests: XCTestCase {
         for home in ["/h", "/../h", "/h/.", "/.h"] { XCTAssertNoThrow(try Env(["HOME": home]), home) }
         XCTAssertThrowsError(try Env(["HOME": "relative"]))
         var environment = try Env(["HOME": "/h", "PATH": "/usr/bin"])
-        XCTAssertEqual(environment.path, "/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/h/.local/bin:/h/.npm-global/bin:/h/.cargo/bin:/usr/bin")
+        XCTAssertEqual(environment.path, "/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/h/.local/bin:/h/.npm-global/bin:/h/.cargo/bin:/usr/bin:/bin:/usr/sbin:/sbin")
         XCTAssertEqual(environment.userPath, "/usr/bin")
+        for given in [nil, "", ":", "/x::/y:"] as [String?] {
+            let vars = ["HOME": "/h"].merging(given.map { ["PATH": $0] } ?? [:]) { $1 }
+            let path = try Env(vars).path.split(separator: ":", omittingEmptySubsequences: false)
+            XCTAssertFalse(path.contains(""), "an empty entry is the current folder: \(given ?? "unset")")
+            XCTAssertTrue(["/usr/bin", "/bin", "/usr/sbin", "/sbin"].allSatisfy { path.contains(Substring($0)) }, given ?? "unset")
+        }
         XCTAssertEqual(environment.conf, "/h/.config/macup/config")
         XCTAssertEqual(environment.lcCtype, "en_US.UTF-8")
         XCTAssertEqual(environment.apps, "/Applications:/h/Applications")

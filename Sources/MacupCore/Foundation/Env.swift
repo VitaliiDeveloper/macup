@@ -58,7 +58,10 @@ public struct Env {
         if vars["MACUP_PATH"] == "keep" {
             path = userPath
         } else {
-            path = "/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:\(home)/.local/bin:\(home)/.npm-global/bin:\(home)/.cargo/bin:\(userPath)"
+            // an empty entry would be the current folder, and without the system's folders no tool of macOS is found
+            let given = userPath.split(separator: ":").map(String.init)
+            path = (["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin", "\(home)/.local/bin", "\(home)/.npm-global/bin", "\(home)/.cargo/bin"]
+                    + given + ["/usr/bin", "/bin", "/usr/sbin", "/sbin"].filter { !given.contains($0) }).joined(separator: ":")
         }
         repo = Env.nonEmpty(vars, "MACUP_REPO") ?? "VitaliiDeveloper/macup"
         langHook = Env.nonEmpty(vars, "MACUP_LANG")

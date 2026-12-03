@@ -74,7 +74,7 @@ public final class Shell {
             case .inherit: posix_spawn_file_actions_addinherit_np(&fa, target)
             case .null: posix_spawn_file_actions_addopen(&fa, target, "/dev/null", O_WRONLY, 0)
             case .fd(let descriptor): posix_spawn_file_actions_adddup2(&fa, descriptor, target)
-            case .file(let file): posix_spawn_file_actions_addopen(&fa, target, file, O_WRONLY | O_CREAT | O_APPEND, 0o644)
+            case .file(let file): posix_spawn_file_actions_addopen(&fa, target, file, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW, 0o644)
             case .stdout: if target == 2 { posix_spawn_file_actions_adddup2(&fa, 1, 2) }
             }
         }
@@ -231,7 +231,7 @@ public final class Shell {
         case .null: break
         case .fd(let descriptor): Shell.writeText(msg, to: descriptor)
         case .file(let file):
-            let descriptor = open(file, O_WRONLY | O_CREAT | O_APPEND, 0o644)
+            let descriptor = open(file, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW, 0o644)
             if descriptor >= 0 { Shell.writeText(msg, to: descriptor); close(descriptor) }
         }
     }

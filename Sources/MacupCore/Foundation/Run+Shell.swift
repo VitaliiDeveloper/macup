@@ -15,14 +15,14 @@ public struct RunLog {
     }
 
     func append(_ text: String) {
-        let fd = open(raw, O_WRONLY | O_CREAT | O_APPEND, 0o644)
+        let fd = open(raw, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW, 0o644)
         guard fd >= 0 else { return }
         Shell.writeText(text, to: fd)
         close(fd)
     }
 
     func append(_ data: Data) {
-        let fd = open(raw, O_WRONLY | O_CREAT | O_APPEND, 0o644)
+        let fd = open(raw, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW, 0o644)
         guard fd >= 0 else { return }
         _ = data.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
         close(fd)

@@ -240,6 +240,21 @@ final class OutputShellTests: XCTestCase {
         again.release()
     }
 
+    func testTheReportsTemporaryFilesAreNeverWrittenThroughASymlink() throws {
+        let target = dir + "/target", link = dir + "/raw"
+        FileManager.default.createFile(atPath: target, contents: Data("mine\n".utf8))
+        XCTAssertEqual(symlink(target, link), 0)
+        RunLog(raw: link, stepSeconds: 60).append("planted\n")
+        let shell = Shell(env: try env(["PATH": "/usr/bin:/bin"]))
+        _ = shell.tl(0, ["echo", "planted"], stdout: .file(link))
+        _ = shell.tl(0, ["no-such-tool-here"], stderr: .file(link))
+        XCTAssertEqual(try String(contentsOfFile: target, encoding: .utf8), "mine\n")
+        let own = dir + "/own"
+        RunLog(raw: own, stepSeconds: 60).append("one\n")
+        _ = shell.tl(0, ["echo", "two"], stdout: .file(own))
+        XCTAssertEqual(try String(contentsOfFile: own, encoding: .utf8), "one\ntwo\n", "a file of its own is still appended to")
+    }
+
     func testALockWhosePidIsNotWrittenYetIsHeld() throws {
         let state = dir + "/state"
         try FileManager.default.createDirectory(atPath: state + "/lock", withIntermediateDirectories: true)

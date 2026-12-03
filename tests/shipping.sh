@@ -255,8 +255,11 @@ if [ -f "$real" ]; then
 else echo "SKIP bootstrap with the real binary: none at $real"; fi
 
 # install.sh as `curl | bash` gets: the bootstrap from the tag, which finishes the install; an older copy goes
-ihome="$work/inst"; mkdir -p "$ihome/.npm-global/bin"; printf '\317\372\355\376\n# macup\nMACUP_VERSION="9.9.8"\n' >"$ihome/.npm-global/bin/macup"
-install_remote(){ env HOME="$ihome" TMPDIR="$ihome/" MACUP_PREFIX="$ihome/.local/bin" FAKE_MACOS=15.1 /bin/bash -s -- --yes --lang en <install.sh 2>&1; }
+# the system's bin folders are under MACUP_SYSROOT: a real /usr/local/bin/macup of this Mac is never removed
+grep -q 'MACUP_SYSROOT:-}/usr/local/bin/macup' install.sh || { echo "FAIL install.sh ignores MACUP_SYSROOT: not run, it would remove this Mac's own macup"; exit 1; }
+ihome="$work/inst"; mkdir -p "$ihome/.npm-global/bin" "$ihome/sys/usr/local/bin"; printf '\317\372\355\376\n# macup\nMACUP_VERSION="9.9.8"\n' >"$ihome/.npm-global/bin/macup"
+cp "$ihome/.npm-global/bin/macup" "$ihome/sys/usr/local/bin/macup"
+install_remote(){ env HOME="$ihome" TMPDIR="$ihome/" MACUP_PREFIX="$ihome/.local/bin" MACUP_SYSROOT="$ihome/sys" FAKE_MACOS=15.1 /bin/bash -s -- --yes --lang en <install.sh 2>&1; }
 release_asset 9.9.9 "$work/asset/macup"; rm -rf "$FAKE_REMOTE/releases/v9.9.9"
 mkdir -p "$ihome/.local/bin"; cp "$work/macup-2.9.2" "$ihome/.local/bin/macup"
 : >"$FAKE_REMOTE/curl.log"; out=$(install_remote); rc=$?
@@ -265,7 +268,7 @@ mkdir -p "$ihome/.local/bin"; cp "$work/macup-2.9.2" "$ihome/.local/bin/macup"
   && [ "$(ls -A "$ihome/.local/bin")" = macup ] && pass "install.sh before the release asset: says so, the copy installed before keeps working" || { fail "install.sh before the asset ($rc): $out"; ls -A "$ihome/.local/bin"; }
 release_asset 9.9.9 "$work/asset/macup"
 out=$(install_remote); rc=$?
-[ $rc = 0 ] && cmp -s "$ihome/.local/bin/macup" "$work/asset/macup" && grep -q 'Installed: macup 9.9.9 → .*/.local/bin/macup$' <<<"$out" && [ ! -e "$ihome/.npm-global/bin/macup" ] \
+[ $rc = 0 ] && cmp -s "$ihome/.local/bin/macup" "$work/asset/macup" && grep -q 'Installed: macup 9.9.9 → .*/.local/bin/macup$' <<<"$out" && [ ! -e "$ihome/.npm-global/bin/macup" ] && [ ! -e "$ihome/sys/usr/local/bin/macup" ] \
   && ! grep -qE 'Finishing the update|macup-install|is installed:' <<<"$out" \
   && [ "$(ls -A "$ihome/.local/bin")" = macup ] && pass "install.sh | bash: the release binary through the bootstrap, a 3.0 copy elsewhere removed" || { fail "install.sh remote ($rc): $out"; ls -A "$ihome/.local/bin"; }
 
@@ -274,7 +277,7 @@ newest=$PWD/.build/release/macup; [ "$PWD/.build/debug/macup" -nt "$newest" ] &&
 older=$PWD/.build/debug/macup; [ "$newest" = "$older" ] && older=$PWD/.build/release/macup
 if [ -f "$newest" ] && [ -f "$older" ] && ! cmp -s "$newest" "$older"; then
   lhome="$work/local"; mkdir -p "$lhome/.local/bin"; cp "$older" "$lhome/.local/bin/macup"; env HOME="$lhome" "$lhome/.local/bin/macup" version >/dev/null
-  env HOME="$lhome" MACUP_PREFIX="$lhome/.local/bin" /bin/bash ./install.sh --yes --lang en </dev/null >"$work/local.out" 2>&1; rc=$?
+  env HOME="$lhome" MACUP_PREFIX="$lhome/.local/bin" MACUP_SYSROOT="$lhome/sys" /bin/bash ./install.sh --yes --lang en </dev/null >"$work/local.out" 2>&1; rc=$?
   [ $rc = 0 ] && cmp -s "$lhome/.local/bin/macup" "$newest" && env HOME="$lhome" "$lhome/.local/bin/macup" version >/dev/null && [ "$(ls -A "$lhome/.local/bin")" = macup ] \
     && pass "install.sh from a checkout: the binary built last, over one that ran" || { fail "install.sh local ($rc)"; cat "$work/local.out"; }
 else echo "SKIP install.sh from a checkout: needs two different builds in .build/release and .build/debug"; fi

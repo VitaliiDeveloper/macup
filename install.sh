@@ -171,7 +171,8 @@ VER=$(MACUP_LANG="$lang" MACUP_FROM_INSTALLER=1 "$TMP" version </dev/null | sed 
 mv -f "$TMP" "$TARGET" || die "$(text write) $TARGET"
 say "$(text inst): macup $VER → $(tld "$TARGET")"
 
-for old in "$HOME/.npm-global/bin/macup" /usr/local/bin/macup /opt/homebrew/bin/macup; do
+# tests put the system's bin folders under MACUP_SYSROOT, so the suite never reaches this Mac's own copies
+for old in "$HOME/.npm-global/bin/macup" "${MACUP_SYSROOT:-}/usr/local/bin/macup" "${MACUP_SYSROOT:-}/opt/homebrew/bin/macup"; do
   case "$(readlink "$old" 2>/dev/null)" in */Cellar/macup/*) continue ;; esac   # Homebrew's own link: brew uninstall macup
   if [ "$old" != "$TARGET" ] && [ -f "$old" ] && grep -q '^# macup' "$old" 2>/dev/null && grep -q '^MACUP_VERSION=' "$old" 2>/dev/null; then
     rm -f "$old" && say "$(text old): $(tld "$old")"

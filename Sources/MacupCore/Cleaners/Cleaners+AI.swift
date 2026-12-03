@@ -13,7 +13,7 @@ extension Cleaners {
         let home = run.env.home, codex = home + "/.codex"
         func add(_ key: String, _ level: Int, _ label: String, _ found: String, _ kind: Candidate.Kind, _ busy: String = "") {
             guard !found.isEmpty else { return }
-            run.register(task: "clean.ai_tools", level: level, label: label, kb: run.kbl(found), kind: kind, paths: found, proc: busy, keySource: key)
+            run.register(task: "clean.ai_tools", level: level, label: label, kb: run.kbl(found), kind: kind, paths: found, proc: busy, keySource: itemsKey(key, found))
         }
         // each is a few KB, so they are worth it by number, not by size
         let clones = find(run, [codex + "/.tmp", "-mindepth", "1", "-maxdepth", "1", "-type", "d", "-name", "git-*", "-mtime", "+7"])

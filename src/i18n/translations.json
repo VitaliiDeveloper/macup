@@ -1459,6 +1459,10 @@
     "uk": "launchd не прийняв розклад; нічого не змінено.",
     "ru": "launchd не принял расписание; ничего не изменено."
   },
+  "The schedule runs %s, which is no longer there. Set it again: macup schedule weekly (or daily)": {
+    "uk": "Розклад запускає %s, якого вже немає. Налаштуй його знову: macup schedule weekly (або daily)",
+    "ru": "Расписание запускает %s, которого больше нет. Настройте его заново: macup schedule weekly (или daily)"
+  },
   "launchd did not take the updated schedule; it applies after the next login.": {
     "uk": "launchd не прийняв оновлений розклад; він запрацює після наступного входу в систему.",
     "ru": "launchd не принял обновлённое расписание; оно заработает после следующего входа в систему."

@@ -361,6 +361,14 @@ if [ -f "$real" ]; then
   rm -f "$shome/launchctl.log"; touch "$splist"; srun "$sbin/macup" version >/dev/null
   [ "$(cat "$shome/launchctl.log")" = "print gui/$(id -u)/com.vitaliideveloper.macup" ] && pass "first run (Swift): a changed schedule is looked at again" || fail "first run (Swift), changed schedule: $(cat "$shome/launchctl.log" 2>/dev/null)"
 
+  # a schedule of a binary that is gone: said once per change of the plist, on stderr, and left as it is
+  sfresh; schedule29 "$shome/gone"; sed -i '' 's|<string>/bin/bash</string>||' "$splist"; cp "$splist" "$work/splist"
+  out=$(env HOME="$shome" MACUP_PATH=keep "$sbin/macup" version </dev/null 2>"$work/gone.err"); rc=$?
+  again=$(env HOME="$shome" MACUP_PATH=keep "$sbin/macup" version </dev/null 2>&1 >/dev/null)
+  [ $rc = 0 ] && [ "$out" = "macup $current" ] && [ "$(cat "$work/gone.err")" = "The schedule runs ~/gone, which is no longer there. Set it again: macup schedule weekly (or daily)" ] \
+    && [ -z "$again" ] && cmp -s "$splist" "$work/splist" && [ ! -e "$shome/launchctl.log" ] \
+    && pass "first run (Swift): a schedule of a binary that is gone is said once, not changed" || { fail "first run (Swift), schedule of a gone binary ($rc): $out"; cat "$work/gone.err"; echo "again: $again"; }
+
   # schedule from a relative path names the absolute one; a launchctl that refuses leaves no plist
   sfresh; out=$(cd "$sbin" && srun ./macup schedule weekly --no-color); rc=$?
   [ $rc = 0 ] && grep -qF "<array><string>$(cd "$sbin" && pwd -P)/macup</string><string>check</string>" "$splist" && pass "schedule (Swift) run as ./macup: the absolute path" || { fail "schedule (Swift) relative ($rc): $out"; cat "$splist"; }

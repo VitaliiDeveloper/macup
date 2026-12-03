@@ -5,10 +5,18 @@ import Foundation
 extension Updates {
     static func appStore(_ run: Run) {
         let out = run.out, shell = run.shell
-        guard shell.have("mas") else { out.info("App Store apps aren't checked: brew install mas"); return }
+        guard shell.have("mas") else {
+            // without --events the run says what it always said; another program gets Apple's answer instead
+            if run.events != nil, shell.have("curl") { return lookUp(run) }
+            out.info("App Store apps aren't checked: brew install mas")
+            return
+        }
         out.step("App Store")
         // "497799835 Xcode (27.1 → 27.2)": the id for mas, the rest for people
-        let outdated = Bash.substitution(Bash.lines(timedOutput(run, 180, ["mas", "outdated"]).text).map(masLine).joined(separator: "\n"))
+        let answer = timedOutput(run, 180, ["mas", "outdated"])
+        let outdated = Bash.substitution(Bash.lines(answer.text).map(masLine).joined(separator: "\n"))
+        run.source("app_store", answer.status == 124 || (answer.status != 0 && outdated.isEmpty) ? "unavailable" : "ok")
+        if run.events != nil { for line in Bash.lines(outdated) { if let update = appStoreUpdate(run, masLine: line) { run.found(update) } } }
         let count = Run.count(outdated)
         let names = Bash.lines(outdated).map { line in
             line.unicodeScalars.firstIndex(of: " ").map { String(line.unicodeScalars[line.unicodeScalars.index(after: $0)...]) } ?? line
@@ -57,6 +65,90 @@ extension Updates {
         run.sudo.stop()
     }
 
+    /// One line `masLine` made, "497799835 Xcode (27.1 → 27.2)", as an update; the app's bundle when an apps folder has it.
+    static func appStoreUpdate(_ run: Run, masLine line: String) -> UpdateItem? {
+        guard let space = line.firstIndex(of: " ") else { return nil }
+        var name = String(line[line.index(after: space)...]), from = "", to = ""
+        if name.hasSuffix(")"), let open = name.range(of: " (", options: .backwards) {
+            let versions = name[open.upperBound..<name.index(before: name.endIndex)].components(separatedBy: " → ")
+            if versions.count == 2 {
+                (from, to) = (versions[0], versions[1])
+                name = String(name[..<open.lowerBound])
+            }
+        }
+        guard !name.isEmpty else { return nil }
+        return UpdateItem(source: "app_store", name: name, from: from, to: to, path: appBundle(run, name) ?? "")
+    }
+
+    static func appBundle(_ run: Run, _ name: String) -> String? {
+        run.env.apps.split(separator: ":").map { "\($0)/\(name).app" }.first(where: Run.isDirectory)
+    }
+
+    /// Without mas: Apple's public lookup by bundle id gives the newest version of each App Store app. It does not know every
+    /// app; one it does not answer for is never called up to date, it is named in `not_compared`.
+    static func lookUp(_ run: Run) {
+        let out = run.out
+        out.step("App Store")
+        var behind: [UpdateItem] = [], unknown: [String] = [], answered = 0
+        let apps = appStoreApps(run)
+        for app in apps {
+            let answer = timedOutput(run, 30, ["curl", "-fsS", "--max-time", "20", "https://itunes.apple.com/lookup?bundleId=" + app.id])
+            guard answer.status == 0 else {
+                // offline: no need to wait out the time limit once for every app
+                if answered == 0 { break }
+                unknown.append(app.name)
+                continue
+            }
+            answered += 1
+            guard let newest = lookupVersion(answer.text) else { unknown.append(app.name); continue }
+            if isNewer(newest, than: app.version) { behind.append(UpdateItem(source: "app_store", name: app.name, from: app.version, to: newest, path: app.path)) }
+        }
+        if !apps.isEmpty, answered == 0 {
+            run.source("app_store", "offline")
+            out.info("%s: could not check for updates", "App Store")
+            return
+        }
+        run.source("app_store", "ok")
+        run.notCompared += unknown
+        for update in behind { run.found(update) }
+        if !behind.isEmpty {
+            out.warn("App Store: updates: %s", String(behind.count))
+            run.lines(behind.map { "\($0.name) (\($0.from) → \($0.to))" }.joined(separator: "\n"))
+        } else if unknown.isEmpty {
+            out.ok("App Store: up to date")
+        }
+    }
+
+    /// The apps in the apps folders that came from the App Store: name, bundle, bundle id and version.
+    static func appStoreApps(_ run: Run) -> [(name: String, path: String, id: String, version: String)] {
+        var found: [(name: String, path: String, id: String, version: String)] = []
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_")
+        for folder in run.env.apps.split(separator: ":").map(String.init) where Run.isDirectory(folder) {
+            for entry in ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).sorted(by: Names.codePointOrder) where entry.hasSuffix(".app") {
+                let path = folder + "/" + entry
+                guard Run.isDirectory(path + "/Contents/_MASReceipt"), let data = FileManager.default.contents(atPath: path + "/Contents/Info.plist"),
+                      let info = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any],
+                      let id = info["CFBundleIdentifier"] as? String, !id.isEmpty, id.unicodeScalars.allSatisfy(allowed.contains) else { continue }
+                let version = (info["CFBundleShortVersionString"] as? String) ?? (info["CFBundleVersion"] as? String) ?? ""
+                guard !version.isEmpty else { continue }
+                found.append((String(entry.dropLast(4)), path, id, version))
+            }
+        }
+        return found
+    }
+
+    /// The version in an answer of Apple's lookup; nil when it knows no such app.
+    static func lookupVersion(_ text: String) -> String? {
+        guard let answer = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any],
+              let results = answer["results"] as? [[String: Any]], let version = results.first?["version"] as? String, !version.isEmpty else { return nil }
+        return version
+    }
+
+    /// The numbers of the versions compared one by one, as for the apps behind Homebrew's catalog.
+    static func isNewer(_ version: String, than other: String) -> Bool {
+        versionKey(other).lexicographicallyPrecedes(versionKey(version))
+    }
+
     /// `sed -E 's/^ +//; s/ +/ /g; s/ -> / → /'`
     static func masLine(_ line: String) -> String {
         var out = String.UnicodeScalarView()
@@ -78,10 +170,13 @@ extension Updates {
         let curl = ["curl", "-fsSL", "--compressed", "--max-time", "60"] + ifNewer + ["-o", fresh, "https://formulae.brew.sh/api/cask.json"]
         if run.shell.tl(0, curl, stderr: .null) == 0, Files.hasContent(fresh) { rename(fresh, catalog) }
         unlink(fresh)
-        guard Files.hasContent(catalog), let (checked, behind) = appsBehind(run, catalog) else {
+        guard Files.hasContent(catalog), let (checked, behind, updates) = appsBehind(run, catalog) else {
+            run.source("app", Files.hasContent(catalog) ? "unavailable" : "offline")
             out.warn("%s: could not check for updates", out.i18n.translate(label))
             return
         }
+        run.source("app", "ok")
+        for update in updates { run.found(update) }
         if !behind.isEmpty {
             // the names go into the warning itself: the summary shows warnings without their detail lines
             let names = behind.map { $0.replacing(#/ [^ ]+ → [^ ]+$/#, with: "") }
@@ -94,7 +189,7 @@ extension Updates {
 
     /// 2.9's inline Python: how many apps were compared with the catalog, and "App have → new" for those behind it.
     /// nil where Python would stop with an error.
-    static func appsBehind(_ run: Run, _ catalog: String) -> (checked: Int, behind: [String])? {
+    static func appsBehind(_ run: Run, _ catalog: String) -> (checked: Int, behind: [String], updates: [UpdateItem])? {
         let brewed = Set(run.shell.capture(["brew", "list", "--cask"]).output.split(whereSeparator: \.isWhitespace).map(String.init))
         var casks: [JSONValue] = []
         switch JSONValue.parse(file: catalog) {
@@ -133,7 +228,7 @@ extension Updates {
         for (app, found) in byApp where !found.contains(where: { brewed.contains($0.token) }) && Set(found.map { Array($0.version.unicodeScalars) }).count == 1 {
             latest[app] = found[0].version
         }
-        var checked = 0, behind: [String] = []
+        var checked = 0, behind: [String] = [], updates: [UpdateItem] = []
         for folder in ["/Applications", run.env.home + "/Applications"] where Run.isDirectory(folder) {
             guard let names = (try? FileManager.default.contentsOfDirectory(atPath: folder))?.sorted(by: Names.codePointOrder) else { return nil }
             for name in names {
@@ -146,11 +241,13 @@ extension Updates {
                 if have.isEmpty || new == "latest" { continue }
                 checked += 1
                 if versionKey(have).lexicographicallyPrecedes(versionKey(new)) {
-                    behind.append("\(String(String.UnicodeScalarView(name.unicodeScalars.dropLast(4)))) \(have) → \(new)")
+                    let app = String(String.UnicodeScalarView(name.unicodeScalars.dropLast(4)))
+                    behind.append("\(app) \(have) → \(new)")
+                    updates.append(UpdateItem(source: "app", name: app, from: have, to: new, path: path))
                 }
             }
         }
-        return (checked, behind)
+        return (checked, behind, updates)
     }
 
     /// `str(CFBundleShortVersionString or CFBundleVersion or "")`

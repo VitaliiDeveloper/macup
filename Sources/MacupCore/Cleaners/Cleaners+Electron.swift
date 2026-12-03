@@ -15,11 +15,12 @@ extension Cleaners {
             let bases = [support, support + "/Default"] + Names.glob(support + "/Partitions", "*") + Names.glob(support + "/Default/Partitions", "*")
             let caches = bases.filter(realFolder).flatMap { foldersIn($0, CacheTables.electronCaches) }.joined(separator: "\n")
             guard !caches.isEmpty else { continue }
+            run.measuring("clean.editors", name)
             let size = run.kbl(caches)
             if size < 5120 { continue }
             // Application Support/Codex belongs to ChatGPT.app, so the app name alone misses it
             run.register(task: "clean.editors", level: 1, label: format(run, "%s caches", name), kb: size, kind: .empty, paths: caches,
-                         proc: "/\(name).app/Contents/|user-data-dir=\(support)( --|/|$)")
+                         proc: "/\(name).app/Contents/|user-data-dir=\(support)( --|/|$)", name: name)
         }
     }
 
@@ -29,10 +30,11 @@ extension Cleaners {
         for browser in CacheTables.browsers {
             let caches = foldersIn(run.env.home + "/Library/Caches", browser.folders).joined(separator: "\n")
             guard !caches.isEmpty else { continue }
+            run.measuring("clean.browsers", browser.name)
             let size = run.kbl(caches)
             if size < 5120 { continue }
             run.register(task: "clean.browsers", level: 3, label: format(run, "%s cache", browser.name), kb: size, kind: .empty, paths: caches,
-                         proc: "/\(browser.app).app/Contents/")
+                         proc: "/\(browser.app).app/Contents/", name: browser.name)
         }
     }
 
@@ -45,12 +47,14 @@ extension Cleaners {
         let home = run.env.home
         for group in layoutGroups(support: home + "/Library/Application Support", caches: home + "/Library/Caches", covered: run.candidates.covered) {
             let caches = group.paths.joined(separator: "\n"), opened = group.opened.joined(separator: "\n")
+            let browser = group.kind == "browser"
+            run.measuring(browser ? "clean.browsers" : "clean.editors", group.name)
             let size = run.kbl(caches)
             if size < 5120 { continue }
-            let browser = group.kind == "browser"
             let label = format(run, browser ? "%s cache" : "%s caches", group.name)
             if !run.registerMore(label: label, level: group.level, kb: size, paths: caches, open: opened) {
-                run.register(task: browser ? "clean.browsers" : "clean.editors", level: group.level, label: label, kb: size, kind: .empty, paths: caches, open: opened)
+                run.register(task: browser ? "clean.browsers" : "clean.editors", level: group.level, label: label, kb: size, kind: .empty, paths: caches, open: opened,
+                             name: group.name)
             }
         }
     }

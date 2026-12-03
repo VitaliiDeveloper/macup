@@ -8,6 +8,7 @@ public enum Interrupt {
     private static var sources: [DispatchSourceSignal] = []
     private static var action: (() -> Never)?
     private static var pipeAction: (() -> Never)?
+    private static var holding = 0
 
     /// `pipeClosed`: what ends the run when its output has no reader any more (`macup check | head -1`).
     public static func install(_ handler: @escaping () -> Never, pipeClosed: (() -> Never)? = nil, shell: Shell) {
@@ -38,8 +39,19 @@ public enum Interrupt {
         check()
     }
 
+    /// Until `release`, a signal waits: the step that is going ends first (an item of a clean with --events).
+    static func hold() { holding += 1 }
+
+    static func release() {
+        holding -= 1
+        check()
+    }
+
+    /// The run has said everything: a signal from now on changes nothing.
+    static func disarm() { action = nil }
+
     static func check() {
-        guard Thread.isMainThread else { return }
+        guard Thread.isMainThread, holding == 0 else { return }
         if piped.isSet, let handler = pipeAction {
             pipeAction = nil
             action = nil

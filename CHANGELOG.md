@@ -5,6 +5,7 @@
 New:
 
 - **For other programs (a GUI):** the `--json` of a clean says what became of each item (`outcomes`: a `key` and `cleaned`, `partial`, `skipped`, `failed` or `gone`), what went to the Trash (`trashed_kb`) and how many programs were stopped (`stopped_programs`). Each `cleanable` item of a check says what a clean does with it (`action`: `delete`, `trash` or `stop`).
+- **`--events`, a live run for the macOS app:** with `--json`, `check` and `clean --pick` print one JSON object per line as they go: the parts of the run, each health check, each update, each item measured, found and cleaned, and last the result. The result then also has `health`, `updates` (with what each source could not tell) and `unseen`, and `outcomes` say what each item freed and why one stayed. SIGTERM ends a run after the step that is running, with a `stopped` line and exit status 130; a run that cannot begin prints one `refused` line, with the run that holds the lock. With `--events` and no `mas` installed, App Store versions come from Apple's public lookup. `MACUP_BY` says who started the run, and `history --json` has `by`, `trashed_kb` and `report`. Without `--events` the output stays as it was. The format: [docs/engine-data.md](docs/engine-data.md).
 
 ## 3.4.0 — 2026-12-03
 

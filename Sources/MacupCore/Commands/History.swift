@@ -42,7 +42,10 @@ enum History {
         let runs = records.map(fields).map { field in
             "{\"date\":\"\(field[0])\",\"mode\":\"\(field[1])\",\"free_kb\":\(number(field[2])),\"total_kb\":\(number(field[3]))," +
                 "\"memory_free_pct\":\(number(field[4])),\"swap_mb\":\(number(field[5])),\"battery_cycles\":\(number(field[6]))," +
-                "\"battery_max_pct\":\(number(field[7])),\"updated\":\(number(field[8])),\"freed_kb\":\(number(field[9])),\"warnings\":\(number(field[10]))}"
+                "\"battery_max_pct\":\(number(field[7])),\"updated\":\(number(field[8])),\"freed_kb\":\(number(field[9])),\"warnings\":\(number(field[10])),"
+                // the report is last: its path may hold a comma
+                + "\"trashed_kb\":\(number(field.count > 11 ? field[11] : "")),\"by\":\"\(JSON.str(field.count > 12 ? field[12] : ""))\","
+                + "\"report\":\"\(JSON.str(field.count > 13 ? field[13...].joined(separator: ",") : ""))\"}"
         }
         return "{\"schema\":1,\"runs\":[" + runs.joined(separator: ",") + "]}\n"
     }

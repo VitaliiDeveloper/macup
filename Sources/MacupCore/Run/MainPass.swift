@@ -13,18 +13,19 @@ public enum MainPass {
         if arguments.noColor { colors = .off }
         let i18n = I18n(lang: lang, translationsJSON: translations)
         let out = Output(i18n: i18n, colors: colors)
+        // with --events a run that never begins says why as its only line, in place of the text
+        func refuse(_ code: String, _ message: String, status: Int32, pid: String? = nil, holder: RunLock.About? = nil) -> Never {
+            if arguments.events { Events(fd: 1).end(Events.refused(code: code, message: message, pid: pid, holder: holder)) } else { out.write(message + "\n") }
+            exit(status)
+        }
         if env.underSudo {
             // under sudo the config, the reports and the history would become root's, and the next plain run could not write them
-            out.write(i18n.translate("macup does not need sudo: run it as yourself.") + "\n")
-            exit(1)
+            refuse("sudo", i18n.translate("macup does not need sudo: run it as yourself."), status: 1)
         }
         let settings = Settings(config: config, env: env, cliSkip: arguments.cliSkip, cliOnly: arguments.cliOnly, cliEnable: arguments.cliEnable, cliLevel: arguments.level)
         // a mistyped id used to match nothing without a word: `--only chek.disk` ran no task and said all was fine
         let unknown = Tasks.unknown("\(settings.only),\(arguments.cliSkip),\(arguments.cliEnable)")
-        if !unknown.isEmpty {
-            out.write(i18n.format("Unknown task: %s (see every id with: macup tasks)", args: [unknown]) + "\n")
-            exit(2)
-        }
+        if !unknown.isEmpty { refuse("unknown_task", i18n.format("Unknown task: %s (see every id with: macup tasks)", args: [unknown]), status: 2) }
         func nospace(_ text: String) -> String { String(text.unicodeScalars.filter { $0 != " " }) }
         let unknownInConfig = Tasks.unknown("\(nospace(config.value("skip", ""))),\(nospace(config.value("enable", "")))")
         let fm = FileManager.default
@@ -32,16 +33,18 @@ public enum MainPass {
         try? fm.createDirectory(atPath: env.stateDir, withIntermediateDirectories: true)
         // one run at a time: two would update the same tools and delete the same folders
         let lock: RunLock
-        switch RunLock.acquire(stateDir: env.stateDir) {
+        switch RunLock.acquire(stateDir: env.stateDir, about: RunLock.About(mode: Run.mode(arguments), by: env.by, started: Run.date("%Y-%m-%d %H:%M"))) {
         case .acquired(let held): lock = held
         case .busy(let other):
-            out.write(i18n.format("macup is already running (pid %s). If it is not, remove %s", args: [other, env.paths.tildify(env.stateDir + "/lock")]) + "\n")
-            exit(1)
+            refuse("busy", i18n.format("macup is already running (pid %s). If it is not, remove %s", args: [other, env.paths.tildify(env.stateDir + "/lock")]),
+                   status: 1, pid: other, holder: RunLock.About.read(env.stateDir + "/lock"))
         }
         Tidy.run(env: env, settings: settings, shell: shell)
         guard let report = Report.create(env: env) else {
             lock.release()
-            Shell.writeText("macup: cannot write a temporary file in \(env.tmpDir)\n", to: 2)
+            let message = "macup: cannot write a temporary file in \(env.tmpDir)"
+            if arguments.events { refuse("no_temp", message, status: 1) }
+            Shell.writeText(message + "\n", to: 2)
             exit(1)
         }
         let previous = Bash.regularFileContents(env.history).map { Bash.substitution(String(decoding: Tidy.lastLines($0, 1), as: UTF8.self)) } ?? ""
@@ -52,6 +55,12 @@ public enum MainPass {
         if arguments.json { out.colors = .off; out.json = true }
         // --quiet: only the summary is printed (--json: only the JSON); everything is still in the report
         if arguments.quiet { run.quietDescriptor = quiet() }
+        if arguments.events {
+            // its own descriptor: the summary gives the saved stdout back to fd 1 and closes it
+            run.events = Events(fd: dup(run.quietDescriptor ?? 1))
+            run.parts = run.plannedParts()
+            run.startEvent()
+        }
 
         let colorsNow = out.colors
         let note = arguments.dry ? " · " + i18n.translate("nothing is installed or deleted unless you pick it") : ""
@@ -60,14 +69,19 @@ public enum MainPass {
             out.warn("Unknown task in %s: %s (see every id with: macup tasks)", env.paths.tildify(env.conf), unknownInConfig)
         }
 
-        Checks.system(run)
-        Checks.security(run)
-        Updates.run(run)
+        run.inPart("mac") {
+            Checks.system(run)
+            Tools.crashHealth(run)
+        }
+        run.inPart("protection") { Checks.security(run) }
+        run.inPart("updates") { Updates.run(run) }
         Tools.run(run)
-        Cleanup.run(run)
-        Checks.sizes(run)
-        Leftovers.startup(run)
-        Checks.deep(run)
+        run.inPart("cleanup") {
+            Cleanup.run(run)
+            Checks.sizes(run)
+            Leftovers.startup(run)
+            Checks.deep(run)
+        }
         Pick.afterCheck(run)
         Summary.write(run)
     }
@@ -90,6 +104,9 @@ public enum MainPass {
         }
         let colors = run.out.colors
         Shell.writeText("\n\(colors.yellow)\(run.out.i18n.format("Interrupted. Report: %s", args: [run.env.paths.tildify(run.report.path)]))\(colors.reset)\n", to: 2)
+        if let events = run.events, !events.ended {
+            events.end("{\"event\":\"stopped\",\"free_kb\":\(Summary.freeKB(run)),\"outcomes\":\(Cleanup.outcomesJSON(run, full: true))}")
+        }
         run.end(130)
     }
 }

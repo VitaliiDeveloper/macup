@@ -22,3 +22,17 @@ enum Files {
         return lines
     }
 }
+
+extension Files {
+    /// The size of a file in bytes; 0 when there is none.
+    static func size(_ path: String) -> Int {
+        var info = stat()
+        return stat(path, &info) == 0 ? Int(info.st_size) : 0
+    }
+
+    /// What a file holds from that byte on.
+    static func tail(_ path: String, from offset: Int) -> String {
+        guard let data = FileManager.default.contents(atPath: path), offset < data.count else { return "" }
+        return String(decoding: data.dropFirst(offset), as: UTF8.self)
+    }
+}

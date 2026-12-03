@@ -23,6 +23,10 @@ enum Updates {
         if run.task("update.agy"), shell.have("agy"), homeBin(run, "agy") { agy(run, later: &later) }
         if !later.isEmpty { run.out.info("Not checked in this mode, updated by macup update: %s", later.joined(separator: ", ")) }
         if run.task("check.macos_updates") { macOS(run) }
+        // a source this run was to look up and did not (update.apps without curl) cannot say anything
+        for (source, task) in zip(Run.sourceOrder, ["check.macos_updates", "update.mas", "update.apps"]) where run.updateSources[source] == nil {
+            run.source(source, run.task(task) ? "unavailable" : "off")
+        }
     }
 
     static func brew(_ run: Run) {

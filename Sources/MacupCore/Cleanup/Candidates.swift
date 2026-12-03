@@ -19,6 +19,8 @@ public struct Candidate {
     public var busy = false
     /// Chat sessions: each one is checked at execute time and skipped whole while in use, instead of the whole candidate.
     public var perPathBusy = false
+    /// The app it belongs to, for another program's caption; empty for logs, thumbnails and the Trash.
+    public var name = ""
 
     /// Picked leftovers go to the Trash too.
     public var movesToTrash: Bool {
@@ -63,12 +65,12 @@ public final class Candidates {
 public extension Run {
     func register(task: String, level: Int, label: String, kb: Int64?, kind: Candidate.Kind, paths: String, proc: String = "",
                   measureDir: String = "", open: String = "", info: String = "", keySource: String = "", manual: Bool = false,
-                  perPathBusy: Bool = false) {
+                  perPathBusy: Bool = false, name: String = "") {
         guard taskAllowed(task) else { return }
         let source = keySource.isEmpty ? "\(kind.rawValue)|\(paths)" : keySource
         candidates.list.append(Candidate(task: task, level: level, auto: self.task(task) && !manual, label: label, kb: kb, kind: kind,
                                          paths: paths, proc: proc, measureDir: measureDir, open: open, info: info,
-                                         key: Candidates.key(task: task, source: source), perPathBusy: perPathBusy))
+                                         key: Candidates.key(task: task, source: source), perPathBusy: perPathBusy, name: name))
         if kind != .cmd { candidates.cover(paths) }
     }
 
@@ -85,6 +87,7 @@ public extension Run {
     func settle() {
         candidates.list = candidates.list.compactMap { candidate in
             guard candidate.kb == nil else { return candidate }
+            measuring(candidate.task, candidate.name)
             var sized = candidate
             let size = measure.get(candidate.kind == .cmd ? candidate.measureDir : candidate.paths)
             sized.kb = size

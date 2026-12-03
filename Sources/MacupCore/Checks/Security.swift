@@ -13,19 +13,22 @@ extension Checks {
         guard run.task("check.security") else { return }
         let out = run.out
         out.beginSection("Security")
-        for protection in protections {
+        for (id, protection) in zip(["filevault", "firewall", "sip", "gatekeeper"], protections) {
             switch isOn(output(run, protection.argv), protection.on) {
-            case true?: out.ok(protection.okText)
-            case false?: out.warn(protection.warnText)
-            case nil: break
+            case true?: run.look(id, .ok); out.ok(protection.okText)
+            case false?: run.look(id, .warn); out.warn(protection.warnText)
+            case nil: run.look(id, .unknown)   // the tool said nothing
             }
         }
         let preferences = "/Library/Preferences/com.apple.SoftwareUpdate"
         if output(run, ["defaults", "read", preferences, "AutomaticCheckEnabled"]) == "0" {
+            run.look("auto_updates", .warn)
             out.warn("Automatic update checks: off")
         } else if output(run, ["defaults", "read", preferences, "CriticalUpdateInstall"]) == "0" {
+            run.look("auto_updates", .warn)
             out.warn("Security responses & system files: not installed automatically")
         } else {
+            run.look("auto_updates", .ok)
             out.ok("Automatic security updates: on")
         }
         sharing(run)
@@ -57,14 +60,18 @@ extension Checks {
         let out = run.out
         let destination = run.shell.capture(["tmutil", "destinationinfo"], stdin: .inherit)
         guard destination.status == 0, destination.output.contains("Name") else {
+            run.look("time_machine", .warn)
             out.warn("Time Machine: no backup destination configured — not using backups? hide this: skip = check.time_machine in %s", run.env.paths.tildify(run.env.conf))
             return
         }
         guard let latest = latestBackup(run.shell.capture(["tmutil", "latestbackup"], stdin: .inherit).output) else {
+            run.look("time_machine", .unknown)
+            run.unseen("time_machine", part: "protection")
             out.info("Time Machine: configured (last backup date needs Full Disk Access for Terminal)")
             return
         }
         let age = backupAge(latest, now: time(nil))
+        run.look("time_machine", age > 7 ? .warn : .ok, [("days", .int(Int64(age)))])
         if age > 7 { out.warn("Time Machine: last backup %s (%s days ago)", latest, String(age)) } else { out.ok("Time Machine: last backup %s", latest) }
     }
 

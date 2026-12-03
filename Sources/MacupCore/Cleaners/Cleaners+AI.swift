@@ -71,11 +71,12 @@ extension Cleaners {
         for (folder, name) in CacheTables.electronApps {
             let support = run.env.home + "/Library/Application Support/" + folder, storage = support + "/User/workspaceStorage"
             guard realFolder(storage), !Run.isSymlink(support), !Run.isSymlink(support + "/User") else { continue }
+            run.measuring("clean.editor_workspaces", name)
             let gone = goneWorkspaces(storage, home: run.env.home).joined(separator: "\n")
             guard !gone.isEmpty else { continue }
             run.register(task: "clean.editor_workspaces", level: 3, label: format(run, "%s: data of workspaces whose folder is gone (%s)", name, String(Run.count(gone))),
                          kb: run.kbl(gone), kind: .trash, paths: gone, proc: "/\(name).app/Contents/|user-data-dir=\(support)( --|/|$)", keySource: "ws|\(folder)",
-                         manual: true)
+                         manual: true, name: name)
         }
     }
 

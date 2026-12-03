@@ -45,6 +45,7 @@ extension Checks {
         if cores >= 102_400 { out.warn("Core dumps in /cores: %s — leftovers of crashed programs; remove them with: sudo rm /cores/core.*", Size.hum(cores)) }
         let trash = home + "/.Trash"
         if Run.isDirectory(trash), !readable(trash) {
+            run.unseen("trash", part: "cleanup")
             if !run.task("clean.trash") { out.info("Trash: cannot be read — give your terminal Full Disk Access (System Settings → Privacy & Security)") }
         } else if !run.task("clean.trash") {
             let size = run.kb(trash)

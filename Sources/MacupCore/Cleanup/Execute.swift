@@ -7,26 +7,82 @@ extension Cleanup {
     /// partial: some chat sessions of the item were in use and stay. gone: a --pick key no item has any more.
     public enum Outcome: String { case cleaned, partial, skipped, failed, gone }
 
-    static func execute(_ run: Run, _ index: Int) {
-        let key = run.candidates.list[index].key
-        run.outcomes.append((key, clean(run, index)))
+    /// Why an item stayed. outside: macup never deletes there.
+    public enum Reason: String { case open, notAllowed = "not_allowed", outside, failed }
+
+    /// What became of one item a clean was to take.
+    public struct ItemOutcome {
+        public var key: String
+        public var outcome: Outcome
+        /// What it freed, or moved to the Trash.
+        public var kb: Int64 = 0
+        /// nil for a key no item has any more.
+        public var action: Candidate.Action?
+        public var reason: Reason?
+        /// With not_allowed and failed: the first lines the failed command wrote.
+        public var detail = ""
+
+        /// Plain --json has the key and the result; --events adds the rest.
+        func json(full: Bool) -> String {
+            var out = "{\"key\":\"\(JSON.str(key))\",\"result\":\"\(outcome.rawValue)\""
+            guard full else { return out + "}" }
+            out += ",\"kb\":\(kb)"
+            if let action { out += ",\"action\":\"\(action.rawValue)\"" }
+            if let reason { out += ",\"reason\":\"\(reason.rawValue)\"" }
+            if !detail.isEmpty { out += ",\"detail\":\"\(JSON.text(detail))\"" }
+            return out + "}"
+        }
     }
 
-    private static func clean(_ run: Run, _ index: Int) -> Outcome {
+    typealias Cleaned = (outcome: Outcome, kb: Int64, reason: Reason?)
+
+    /// With --events each item is said as it starts and ends, and a signal waits for its end: stopped then lists it.
+    static func execute(_ run: Run, _ index: Int) {
+        let candidate = run.candidates.list[index]
+        guard let events = run.events else {
+            let cleaned = clean(run, index)
+            run.outcomes.append(ItemOutcome(key: candidate.key, outcome: cleaned.outcome, kb: cleaned.kb, action: candidate.action, reason: cleaned.reason))
+            return
+        }
+        events.send("{\"event\":\"item\",\"key\":\"\(JSON.str(candidate.key))\",\"state\":\"started\"}")
+        Interrupt.hold()
+        let logged = Files.size(run.log.raw)
+        let cleaned = clean(run, index)
+        var item = ItemOutcome(key: candidate.key, outcome: cleaned.outcome, kb: cleaned.kb, action: candidate.action, reason: cleaned.reason)
+        if cleaned.outcome == .failed, cleaned.reason != .outside {
+            item.detail = detail(Files.tail(run.log.raw, from: logged))
+            item.reason = reason(detail: item.detail)
+        }
+        run.outcomes.append(item)
+        events.send("{\"event\":\"item\",\"state\":\"done\"," + item.json(full: true).dropFirst())
+        Interrupt.release()
+    }
+
+    /// The first three lines a failed step wrote to the report's command output, without the commands themselves.
+    static func detail(_ log: String) -> String {
+        Bash.lines(log).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty && !$0.hasPrefix("$ ") }.prefix(3).joined(separator: "\n")
+    }
+
+    /// macOS refused (a locked file, a folder that needs Full Disk Access), or something else went wrong.
+    static func reason(detail: String) -> Reason {
+        detail.contains("Operation not permitted") || detail.contains("Permission denied") ? .notAllowed : .failed
+    }
+
+    private static func clean(_ run: Run, _ index: Int) -> Cleaned {
         let candidate = run.candidates.list[index], out = run.out
         let size = Size.hum(candidate.kb ?? 0)
         run.measure.forget()
         if running(run, candidate.proc) || openIn(run.shell, candidate.open) {
             out.info("%s: %s — skipped while the app is open", candidate.label, size)
             run.skipped.append("\(candidate.label) (\(size))")
-            return .skipped
+            return (.skipped, 0, .open)
         }
         var paths = Bash.lines(candidate.paths)
         var kept = false
         if candidate.perPathBusy {
             let all = paths.count
             paths = idleSessions(run, candidate.label, paths)
-            if paths.isEmpty { return .skipped }
+            if paths.isEmpty { return (.skipped, 0, .open) }
             kept = paths.count < all
         }
         out.step("%s", candidate.label)
@@ -53,26 +109,26 @@ extension Cleanup {
             // never "cleaned" for something macup would not touch
             if refused, after >= before {
                 out.err("%s: nothing removed, the path is outside what macup may delete (see the report)", candidate.label)
-                return .failed
+                return (.failed, 0, .outside)
             }
             // a removal that macOS refused (a locked file): a failure, never "cleaned"
             if paths.contains(where: { !$0.isEmpty && access($0, F_OK) == 0 && !Run.isSymlink($0) && run.safePaths.allows($0) }) {
                 out.err("%s: could not remove all of it (see the report)", candidate.label)
-                return .failed
+                return (.failed, 0, nil)
             }
         case .cmd:
             if !candidate.measureDir.isEmpty { before = run.kbl(candidate.measureDir) }
             let stray = candidate.task == Strays.task
             let result = stray ? Strays.stop(run, candidate.paths, label: candidate.label) : runKey(run, candidate.paths)
-            if result.status == 2 { return .skipped }   // skipped; runKey said why
+            if result.status == 2 { return (.skipped, 0, .open) }   // in use or still needed; runKey said why
             guard result.status == 0 else {
                 out.err("%s: failed (see the report)", candidate.label)
-                return .failed
+                return (.failed, 0, nil)
             }
             if stray {
                 run.stopped += 1
                 out.ok("%s: stopped", candidate.label)
-                return .cleaned
+                return (.cleaned, 0, nil)
             }
             if !candidate.measureDir.isEmpty { after = run.kbl(candidate.measureDir) }
             if let freed = result.freed { before = freed; after = 0 }
@@ -85,11 +141,11 @@ extension Cleanup {
         if candidate.movesToTrash {
             run.trashed += freed
             out.ok("%s: moved %s to the Trash", candidate.label, Size.hum(freed))
-            return kept ? .partial : .cleaned
+            return (kept ? .partial : .cleaned, freed, nil)
         }
         run.freed += freed
         if freed >= 1024 { out.ok("%s: freed %s", candidate.label, Size.hum(freed)) } else { out.ok("%s: cleaned", candidate.label) }
-        return kept ? .partial : .cleaned
+        return (kept ? .partial : .cleaned, freed, nil)
     }
 
     /// The paths of sessions not in use: a session modified in the last day, with a file open, whose `claude` runs, or that

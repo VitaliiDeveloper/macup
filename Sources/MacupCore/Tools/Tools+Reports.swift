@@ -66,6 +66,18 @@ extension Tools {
 
     private static let endDate = try! NSRegularExpression(pattern: "^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\\s+(3[01]|[12]\\d|0[1-9]|[1-9]| [1-9])\\s+(2[0-3]|[0-1]\\d|\\d):([0-5]\\d|\\d):(6[0-1]|[0-5]\\d|\\d)\\s+(\\d\\d\\d\\d)\\s+(utc|gmt)\\z", options: .caseInsensitive)
 
+    /// For --events, in the part about the Mac: the apps that crashed 3 or more times in the last 7 days. The terminal line
+    /// stays where it always was, with the tools.
+    static func crashHealth(_ run: Run) {
+        guard run.events != nil, run.task("check.crashes") else { return }
+        let names = Bash.lines(crashCounts(home: run.env.home, now: Date().timeIntervalSince1970)).compactMap { line -> String? in
+            let fields = line.unicodeScalars.split(whereSeparator: { $0 == " " || $0 == "\t" }).map { String(String.UnicodeScalarView($0)) }
+            return fields.count > 2 && fields[0] == "A" ? fields.dropFirst(2).joined(separator: " ") : nil
+        }
+        // the terminal says it as information, not as a warning
+        run.look("crashes", .ok, [("names", .names(names))])
+    }
+
     // an app that keeps crashing: the reports are in ~/Library/Logs/DiagnosticReports, and in Retired/ once macOS has sent them
     static func crashes(_ run: Run) {
         var apps: [String] = [], system = ""

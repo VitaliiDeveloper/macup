@@ -108,10 +108,10 @@ extension Leftovers {
         glob(folder, "*").filter { exists($0) && !Run.isSymlink($0) && same(lc(basename($0)), name) && !held(run, state, names, $0) }
     }
 
-    /// A folder that cannot all be read counts as held.
+    /// A folder that cannot all be read counts as held, and so does any while the apps were not all seen.
     static func held(_ run: Run, _ state: State, _ names: Taken, _ folder: String) -> Bool {
         let listing = find(run, [folder, "-maxdepth", "3"])
-        guard listing.status == 0 else { return true }
+        guard listing.status == 0, !state.appsUnknown else { return true }
         let ids = state.apps.map(\.id)
         guard !ids.isEmpty else { return false }
         return listing.lines.dropFirst().contains { line in

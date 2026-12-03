@@ -31,6 +31,8 @@ extension Leftovers {
     /// What one run found, read again by the startup section and by the moves after a pick.
     public final class State {
         var apps: [App] = []
+        /// find could not read an app folder: any vendor may still have an app there.
+        var appsUnknown = false
         var teamsRead = false
         var scanned = false
         /// LO_RESCANNED: the apps are looked at again once, before the first picked agent is judged again.

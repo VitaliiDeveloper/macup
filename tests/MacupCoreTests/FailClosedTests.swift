@@ -38,4 +38,19 @@ final class FailClosedTests: AIChatsTestCase {
         defer { chmod(projects + "/-locked", 0o755) }
         XCTAssertEqual(try backups(), "", "a folder find could not read may hold any transcript")
     }
+
+    /// With the apps not all seen, no vendor counts as gone and no folder as free: data of a deleted app is never offered.
+    func testAppsFindCouldNotReadKeepEveryVendor() throws {
+        folder("Apps/Locked")
+        let run = try makeRun()
+        let state = Leftovers.state(run)
+        Leftovers.scanApps(run, state)
+        XCTAssertFalse(Leftovers.vendorInstalled(state, "com.gone"))
+        chmod(home + "/Apps/Locked", 0)
+        defer { chmod(home + "/Apps/Locked", 0o755) }
+        Leftovers.scanApps(run, state)
+        XCTAssertTrue(Leftovers.vendorInstalled(state, "com.gone"))
+        folder("Library/Application Support/Gone")
+        XCTAssertTrue(Leftovers.held(run, state, Leftovers.Taken(apps: [], apple: []), home + "/Library/Application Support/Gone"))
+    }
 }

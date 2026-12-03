@@ -6,8 +6,11 @@ import Foundation
 /// that does not match is a miss, not a removal.
 extension Leftovers {
     static func scanApps(_ run: Run, _ state: State) {
+        state.appsUnknown = false
         state.apps = run.env.apps.split(separator: ":", omittingEmptySubsequences: false).map(String.init).filter(Run.isDirectory).flatMap { root in
-            find(run, [root, "-maxdepth", "3", "-type", "d", "-name", "*.app", "-prune"]).lines.compactMap { path -> App? in
+            let found = find(run, [root, "-maxdepth", "3", "-type", "d", "-name", "*.app", "-prune"])
+            if found.status != 0 { state.appsUnknown = true }
+            return found.lines.compactMap { path -> App? in
                 guard let id = raw(plist("\(path)/Contents/Info.plist"), "CFBundleIdentifier"), !id.isEmpty else { return nil }
                 return App(id: lc(id), path: path)
             }
@@ -35,7 +38,7 @@ extension Leftovers {
     }
 
     static func vendorInstalled(_ state: State, _ vendor: String) -> Bool {
-        !vendor.isEmpty && state.apps.contains { same($0.id, vendor) || Bash.starts($0.id, vendor + ".") }
+        !vendor.isEmpty && (state.appsUnknown || state.apps.contains { same($0.id, vendor) || Bash.starts($0.id, vendor + ".") })
     }
 
     static func teamInstalled(_ run: Run, _ state: State, _ team: String) -> Bool {

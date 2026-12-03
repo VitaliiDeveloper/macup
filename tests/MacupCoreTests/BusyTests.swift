@@ -24,4 +24,28 @@ final class BusyTests: XCTestCase {
         try FileManager.default.removeItem(atPath: home + "/bin/lsof")
         XCTAssertTrue(Cleanup.openIn(shell, "/x/Cache"), "no lsof: it cannot tell")
     }
+
+    /// pgrep -f reads the pattern as an extended regular expression, as grep -E does.
+    func testXcodeBusyTakesEveryXcodeApp() {
+        func busy(_ line: String) -> Bool {
+            let grep = Process()
+            grep.executableURL = URL(fileURLWithPath: "/usr/bin/grep")
+            grep.arguments = ["-qE", "--", Cleanup.busyPattern("xcode")]
+            let input = Pipe()
+            grep.standardInput = input
+            try? grep.run()
+            input.fileHandleForWriting.write(Data((line + "\n").utf8))
+            try? input.fileHandleForWriting.close()
+            grep.waitUntilExit()
+            return grep.terminationStatus == 0
+        }
+        for line in ["/Applications/Xcode.app/Contents/MacOS/Xcode", "/Applications/Xcode-beta.app/Contents/MacOS/Xcode",
+                     "/Applications/Xcode-16.2.0.app/Contents/MacOS/Xcode", "/Applications/Xcode_16.app/Contents/MacOS/Xcode -psn",
+                     "/usr/bin/xcodebuild -scheme App"] {
+            XCTAssertTrue(busy(line), line)
+        }
+        for line in ["/Applications/Xcode.app/Contents/Developer/usr/bin/actool", "/Applications/Xcode-beta.app/x/Contents/MacOS/Xcode", "/bin/zsh"] {
+            XCTAssertFalse(busy(line), line)
+        }
+    }
 }

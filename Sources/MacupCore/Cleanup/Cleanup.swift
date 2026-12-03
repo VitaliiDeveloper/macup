@@ -45,7 +45,7 @@ public enum Cleanup {
         run.register(task: task, level: level, label: run.out.i18n.translate(label), kb: size, kind: .empty, paths: path, proc: busyPattern(busy))
     }
 
-    static let xcodeBusy = "/Xcode.app/Contents/MacOS/Xcode|(^|/)xcodebuild( |$)"
+    static let xcodeBusy = "/Xcode[^/]*\\.app/Contents/MacOS/Xcode|(^|/)xcodebuild( |$)"
 
     static func busyPattern(_ name: String) -> String {
         switch name {

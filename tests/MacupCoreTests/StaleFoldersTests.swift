@@ -47,4 +47,16 @@ final class StaleFoldersTests: AIChatsTestCase {
         stale("two")
         XCTAssertNotEqual(try key(Cleaners.staleBuildFolders), modules)
     }
+
+    /// A program running from an older version (an MCP server under nvm's node 20.1.0) keeps it.
+    func testAnOldVersionSomethingRunsFromStays() throws {
+        for version in ["v20.1.0", "v20.2.0"] { write(".nvm/versions/node/\(version)/bin/node", String(repeating: "x", count: 2048)) }
+        write("open-files", PythonPath.realpath(home) + "/.nvm/versions/node/v20.1.0/bin/node\n")
+        let run = try makeRun(["clean"])
+        Cleaners.oldVersions(run)
+        XCTAssertEqual(run.candidates.list.count, 1)
+        Cleanup.execute(run, 0)
+        XCTAssertEqual(run.outcomes.first?.outcome, .skipped)
+        XCTAssertTrue(exists(home + "/.nvm/versions/node/v20.1.0/bin/node"))
+    }
 }

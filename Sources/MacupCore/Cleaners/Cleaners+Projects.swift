@@ -86,8 +86,10 @@ extension Cleaners {
                 guard let slash = line.unicodeScalars.lastIndex(of: "/") else { return line }
                 return String(String.UnicodeScalarView(line.unicodeScalars[line.unicodeScalars.index(after: slash)...].drop { $0 == "v" }))
             }
+            // a program started from one (an MCP server under an older node) has its binary open there
             run.register(task: "clean.old_versions", level: 2, label: format(run, "Older %s versions (%s): %s", tool, manager, commaList(names)),
-                         kb: run.kbl(old.joined(separator: "\n")), kind: .rm, paths: old.joined(separator: "\n"), keySource: itemsKey("ver|\(folder)", old.joined(separator: "\n")))
+                         kb: run.kbl(old.joined(separator: "\n")), kind: .rm, paths: old.joined(separator: "\n"), open: old.joined(separator: "\n"),
+                         keySource: itemsKey("ver|\(folder)", old.joined(separator: "\n")))
         }
         versions("Node.js", "nvm", home + "/.nvm/versions/node", 1)
         versions("Node.js", "fnm", home + "/.local/share/fnm/node-versions", 1)

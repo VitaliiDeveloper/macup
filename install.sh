@@ -240,9 +240,10 @@ if [ -z "$PROJECTS" ] && [ "$INTERACTIVE" = 1 ]; then
     done
   fi
 fi
-if [ -n "$PROJECTS" ]; then
-  esc=$(printf '%s' "$PROJECTS" | sed 's/[|&]/\\&/g')
-  sed -i '' -E "s|^[[:space:]]*project_dirs[[:space:]]*=.*|project_dirs = $esc|" "$CONF" 2>/dev/null
+# written through a symlinked config, and added when the line is missing or commented out
+if [ -n "$PROJECTS" ] && [ -f "$CONF" ]; then
+  conf=$(PROJECTS="$PROJECTS" awk '/^[[:space:]]*project_dirs[[:space:]]*=/ { print "project_dirs = " ENVIRON["PROJECTS"]; done = 1; next }
+    { print } END { if (!done) print "project_dirs = " ENVIRON["PROJECTS"] }' "$CONF") && printf '%s\n' "$conf" >"$CONF"
 fi
 
 if [ "$INTERACTIVE" = 1 ] && ! command -v mas >/dev/null 2>&1 && command -v brew >/dev/null 2>&1; then

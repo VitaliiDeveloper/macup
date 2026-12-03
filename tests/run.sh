@@ -5,7 +5,7 @@
 # Every run goes through tests/macup_run, which starts the binary under test.
 cd "$(dirname "$0")/.." || exit 1
 work=$(mktemp -d "${TMPDIR:-/tmp}/macup-tests.XXXXXX"); trap 'rm -rf "$work"' EXIT
-unset ZDOTDIR   # the installer would edit this Mac's own .zshrc there
+unset ZDOTDIR XDG_CONFIG_HOME   # the installer would edit this Mac's own .zshrc and config there
 failed=0; pass(){ echo "PASS $*"; }; fail(){ echo "FAIL $*"; failed=1; }
 export MACUP_BIN=${MACUP_BIN:-$PWD/.build/debug/macup}; build_path=$MACUP_BIN
 [ -f "$build_path" ] || { echo "no binary at $build_path: run ./build.sh"; exit 1; }

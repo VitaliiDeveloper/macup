@@ -1,11 +1,12 @@
 #!/bin/bash
+# shellcheck disable=SC2088  # a literal ~ is what users type into the installer
 # Shipping: tools/bump-formula.sh, install.sh, the 2.9 bootstrap and the Swift self-update against a fake GitHub release.
 # Nothing reaches the network: a fake curl serves $FAKE_REMOTE/raw/<ref>/<file> for raw.githubusercontent.com and
 # $FAKE_REMOTE/releases/<tag>/<file> for release assets, and writes every URL it was asked for to $FAKE_REMOTE/curl.log.
 # tests/run.sh calls it; it also runs on its own.
 cd "$(dirname "$0")/.." || exit 1
 work=$(mktemp -d "${TMPDIR:-/tmp}/macup-shipping.XXXXXX"); trap 'rm -rf "$work"' EXIT
-unset ZDOTDIR   # the installer would edit this Mac's own .zshrc there
+unset ZDOTDIR XDG_CONFIG_HOME   # the installer would edit this Mac's own .zshrc and config there
 failed=0; pass(){ echo "PASS $*"; }; fail(){ echo "FAIL $*"; failed=1; }
 sum256(){ shasum -a 256 "$1" | awk '{print $1}'; }
 
@@ -271,7 +272,7 @@ else echo "SKIP bootstrap with the real binary: none at $real"; fi
 grep -q 'MACUP_SYSROOT:-}/usr/local/bin/macup' install.sh || { echo "FAIL install.sh ignores MACUP_SYSROOT: not run, it would remove this Mac's own macup"; exit 1; }
 ihome="$work/inst"; mkdir -p "$ihome/.npm-global/bin" "$ihome/sys/usr/local/bin"; printf '\317\372\355\376\n# macup\nMACUP_VERSION="9.9.8"\n' >"$ihome/.npm-global/bin/macup"
 cp "$ihome/.npm-global/bin/macup" "$ihome/sys/usr/local/bin/macup"
-install_remote(){ env HOME="$ihome" TMPDIR="$ihome/" MACUP_PREFIX="$ihome/.local/bin" MACUP_SYSROOT="$ihome/sys" FAKE_MACOS=15.1 /bin/bash -s -- --yes --lang en <install.sh 2>&1; }
+install_remote(){ env HOME="$ihome" TMPDIR="$ihome/" MACUP_PREFIX="$ihome/.local/bin" MACUP_SYSROOT="$ihome/sys" FAKE_MACOS=15.1 /bin/bash -s -- --yes --lang en "$@" <install.sh 2>&1; }
 release_asset 9.9.9 "$work/asset/macup"; rm -rf "$FAKE_REMOTE/releases/v9.9.9"
 mkdir -p "$ihome/.local/bin"; cp "$work/macup-2.9.2" "$ihome/.local/bin/macup"
 : >"$FAKE_REMOTE/curl.log"; out=$(install_remote); rc=$?
@@ -306,6 +307,17 @@ rm -rf "$ihome/zdot"; out=$(SHELL=/bin/bash install_remote); rc=$?
 [ $rc = 0 ] && grep -qx 'export PATH=".*/.local/bin:$PATH"' "$ihome/.bash_profile" && grep -q '(or: source ~/.bash_profile)$' <<<"$out" \
   && out=$(SHELL=/bin/bash install_remote) && [ "$(grep -c '# macup' "$ihome/.bash_profile")" = 1 ] \
   && pass "install.sh: PATH in .bash_profile for a bash login shell, once" || { fail "install.sh, bash ($rc): $out"; cat "$ihome/.bash_profile"; }
+
+# --projects writes through a symlinked config, and adds the line when it is missing or commented out
+mkdir -p "$ihome/dotfiles" "$ihome/.config/macup"; ln -sf "$ihome/dotfiles/macup.conf" "$ihome/.config/macup/config"
+printf 'language = en\n# project_dirs = ~/x\nskip = check.docker\n' >"$ihome/dotfiles/macup.conf"
+out=$(install_remote --projects '~/A, ~/B|C&D\1'); rc=$?
+[ $rc = 0 ] && [ -L "$ihome/.config/macup/config" ] && [ "$(cat "$ihome/dotfiles/macup.conf")" = "$(printf 'language = en\n# project_dirs = ~/x\nskip = check.docker\nproject_dirs = ~/A, ~/B|C&D\\1')" ] \
+  && pass "install.sh --projects: through a symlinked config, added when only commented out" || { fail "install.sh --projects, symlink ($rc): $out"; ls -l "$ihome/.config/macup"; cat "$ihome/dotfiles/macup.conf"; }
+out=$(install_remote --projects '~/Code'); rc=$?
+[ $rc = 0 ] && [ -L "$ihome/.config/macup/config" ] && [ "$(cat "$ihome/dotfiles/macup.conf")" = "$(printf 'language = en\n# project_dirs = ~/x\nskip = check.docker\nproject_dirs = ~/Code')" ] \
+  && pass "install.sh --projects: the line there is replaced" || { fail "install.sh --projects, replaced ($rc): $out"; cat "$ihome/dotfiles/macup.conf"; }
+rm -rf "$ihome/.config" "$ihome/dotfiles"
 
 cp "$work/macup-2.9.2" "$ihome/.local/bin/macup"; : >"$FAKE_REMOTE/curl.log"; out=$(FAKE_UID=0 install_remote); rc=$?
 [ $rc = 1 ] && grep -qx '.*The installer does not need sudo: run it as yourself.' <<<"$out" && cmp -s "$ihome/.local/bin/macup" "$work/macup-2.9.2" && [ ! -s "$FAKE_REMOTE/curl.log" ] \

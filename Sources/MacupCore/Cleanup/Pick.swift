@@ -88,6 +88,7 @@ enum Pick {
             pick.replaceSubrange(start..<start + wanted.count, with: [UInt8(ascii: ",")])
         }
         let gone = Bash.lines(String(decoding: pick.map { $0 == UInt8(ascii: ",") ? 0x0A : $0 }, as: UTF8.self)).filter { !$0.isEmpty }
+        run.outcomes += gone.map { ($0, .gone) }
         if !gone.isEmpty { run.out.err("Not cleaned, no longer there: %s — run macup check again", Cleaners.commaList(gone)) }
     }
 }

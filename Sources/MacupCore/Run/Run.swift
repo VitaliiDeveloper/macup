@@ -26,6 +26,10 @@ public final class Run {
     public var didClean = false
     /// Programs left running that a pick stopped: nothing freed on disk.
     public var stopped = 0
+    /// What was moved to the Trash: freed only when it is emptied.
+    public var trashed: Int64 = 0
+    /// What became of each item this run was to clean, for --json.
+    public var outcomes: [(key: String, outcome: Cleanup.Outcome)] = []
     public var potAuto: Int64 = 0
     public var potMore: Int64 = 0
     public var potTrash: Int64 = 0

@@ -103,7 +103,7 @@ echo "$out" | grep -q '! Free space: -3[0-5]\.[0-9] GB since 2026-11-01 10:00 â€
 # --- --json carries everything the terminal shows, with a key for each thing that can be cleaned; --pick cleans exactly those
 home="$work/js"; tests/fixture.sh "$home"; (cd "$home" && find . -type f | sort) >"$home.b"
 env HOME="$home" macup_run check --json --skip "$quick_skip" </dev/null >"$work/js.json" 2>/dev/null
-jq "$work/js.json" 'cleanable=data["cleanable"]; assert data["schema"]==1 and len(cleanable)>20 and all(key in cleanable[0] for key in ("key","task","level","kb","opt_in","in_clean","text")); assert len({entry["key"] for entry in cleanable})==len(cleanable); trash=[entry for entry in cleanable if entry["task"]=="clean.trash"][0]; assert trash["opt_in"] and not trash["in_clean"] and trash["level"]=="aggressive"; spm=[entry for entry in cleanable if entry["task"]=="clean.spm"][0]; assert spm["in_clean"] and spm["kb"]>5000' \
+jq "$work/js.json" 'cleanable=data["cleanable"]; assert data["schema"]==1 and len(cleanable)>20 and all(key in cleanable[0] for key in ("key","task","level","kb","opt_in","in_clean","text")); assert len({entry["key"] for entry in cleanable})==len(cleanable); trash=[entry for entry in cleanable if entry["task"]=="clean.trash"][0]; assert trash["opt_in"] and not trash["in_clean"] and trash["level"]=="aggressive"; spm=[entry for entry in cleanable if entry["task"]=="clean.spm"][0]; assert spm["in_clean"] and spm["kb"]>5000; assert spm["action"]=="delete" and all(entry["action"] in ("delete","trash","stop") for entry in cleanable)' \
   && pass "--json: cleanable items with unique keys, level and size" || { fail "--json cleanable"; head -c 600 "$work/js.json"; }
 mkdir -p "$home/Library/LaunchAgents"; : >"$home/Library/LaunchAgents/com.example.agent.plist"   # its name is a line under "Third-party background services"
 env HOME="$home" macup_run check --json --only check.sizes,check.system,check.startup </dev/null >"$work/js2.json" 2>/dev/null
@@ -115,7 +115,7 @@ env HOME="$home" macup_run check --json --skip "$quick_skip" </dev/null 2>/dev/n
   && pass "--json: the keys are the same on the next run" || fail "--json keys change between runs"
 env HOME="$home" macup_run clean --pick "$k1,$k2" --json --skip "$quick_skip" </dev/null >"$work/js4.json" 2>/dev/null; rc=$?
 got=$( (cd "$home" && find . -type f | sort) | comm -23 "$home.b" - | grep -v 'macup/')
-[ $rc = 0 ] && [ "$got" = "$(printf '%s\n' ./.Trash/thing/blob ./Library/Caches/org.swift.swiftpm/repos/blob)" ] && jq "$work/js4.json" 'assert data["mode"]=="clean" and data["freed_kb"]>10000 and data["cleanable"]==[]' \
+[ $rc = 0 ] && [ "$got" = "$(printf '%s\n' ./.Trash/thing/blob ./Library/Caches/org.swift.swiftpm/repos/blob)" ] && jq "$work/js4.json" 'assert data["mode"]=="clean" and data["freed_kb"]>10000 and data["cleanable"]==[]; assert sorted(entry["result"] for entry in data["outcomes"])==["cleaned","cleaned"] and data["trashed_kb"]==0 and data["stopped_programs"]==0' \
   && pass "--pick cleans exactly the chosen items, an opt-in one too, and nothing else" || { fail "--pick (rc=$rc)"; echo "$got"; }
 env HOME="$home" macup_run clean --pick "$k3,clean.nope:1" --no-color --skip "$quick_skip" </dev/null >"$work/js.out" 2>&1; rc=$?
 [ $rc = 3 ] && grep -q 'no longer there: clean.nope:1 ' "$work/js.out" && [ ! -e "$home/Library/Developer/Xcode/DerivedData/App-abc" ] && pass "--pick: a key that is gone is said, exit status 3" || { fail "--pick with a stale key (rc=$rc)"; cat "$work/js.out"; }

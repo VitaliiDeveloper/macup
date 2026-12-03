@@ -140,12 +140,16 @@ public enum Cleanup {
         return task == Strays.task ? i18n.format("Programs left running after what started them quit — found %s", args: [found { $0 == Strays.task }]) : nil
     }
 
+    static func outcomesJSON(_ run: Run) -> String {
+        "[" + run.outcomes.map { "{\"key\":\"\(JSON.str($0.key))\",\"result\":\"\($0.outcome.rawValue)\"}" }.joined(separator: ",") + "]"
+    }
+
     static func json(_ run: Run) -> String {
         guard run.arguments.dry else { return "[]" }
         return "[" + run.candidates.list.map { candidate in
             let inClean = candidate.auto && candidate.level <= run.settings.level
             return "{\"key\":\"\(candidate.key)\",\"task\":\"\(candidate.task)\",\"level\":\"\(levelName(candidate.level))\",\"kb\":\(candidate.kb ?? 0),"
-                + "\"opt_in\":\(!candidate.auto),\"in_clean\":\(inClean),\"hidden\":\(!candidate.visible),\"busy\":\(candidate.busy),"
+                + "\"opt_in\":\(!candidate.auto),\"in_clean\":\(inClean),\"hidden\":\(!candidate.visible),\"busy\":\(candidate.busy),\"action\":\"\(candidate.action.rawValue)\","
                 + "\"text\":\"\(JSON.str(candidate.label))\"}"
         }.joined(separator: ",") + "]"
     }

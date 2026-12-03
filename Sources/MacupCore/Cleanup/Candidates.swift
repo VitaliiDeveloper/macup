@@ -25,6 +25,11 @@ public struct Candidate {
         kind == .trash || (kind == .cmd && ["orph:", "odata:", "devc:", "wt:"].contains(where: paths.hasPrefix))
     }
 
+    public enum Action: String { case delete, trash, stop }
+
+    /// What a clean does with the item, for --json.
+    public var action: Action { task == Strays.task ? .stop : movesToTrash ? .trash : .delete }
+
     public var visible: Bool {
         if ["clean.ai_tools", "clean.editor_workspaces", "clean.ai_chats_gone", "clean.ai_chats_old"].contains(task) { return true }
         return (kb ?? 0) >= 1024 || (kind == .cmd && !auto) || task == "clean.profiles" || task == "clean.dev_containers"

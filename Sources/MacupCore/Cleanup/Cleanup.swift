@@ -59,8 +59,9 @@ public enum Cleanup {
         }
     }
 
+    /// Only pgrep's "no match" (1) is not running: a pgrep that failed could not tell.
     static func running(_ run: Run, _ pattern: String) -> Bool {
-        !pattern.isEmpty && run.shell.tl(0, ["pgrep", "-f", pattern], stdout: .null, stderr: .null) == 0
+        !pattern.isEmpty && run.shell.tl(0, ["pgrep", "-f", pattern], stdout: .null, stderr: .null) != 1
     }
 
     /// lsof_snap: the n lines (open files) of lsof for this user's processes, after a first line "lsof"; nil when lsof could

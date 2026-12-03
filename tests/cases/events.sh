@@ -5,7 +5,8 @@
 EB="$work/evbin"; mkdir -p "$EB"; fakes "$EB" df diskutil tmutil brew
 cat >"$EB/softwareupdate" <<'FAKE'
 #!/bin/bash
-echo $$ >"$HOME/su.started"; sleep "${FAKE_SU_SLEEP:-0}" & echo $! >"$HOME/su.sleep"; wait
+echo $$ >"$HOME/su.started"
+(trap '' TERM; exec sleep "${FAKE_SU_SLEEP:-0}") & echo $! >"$HOME/su.sleep"; wait   # a child that ignores SIGTERM
 printf 'Software Update Tool\n\nFinding available software\nSoftware Update found the following new or updated software:\n'
 printf '* Label: macOS Sequoia 15.1-24B83\n\tTitle: macOS Sequoia 15.1, Version: 15.1, Size: 6283533KiB, Recommended: YES, Action: restart, \n'
 FAKE
@@ -183,8 +184,8 @@ for tries in $(seq 1 100); do [ -s "$home/su.sleep" ] && break; sleep 0.1; done
 began=$SECONDS; kill -TERM "$pid" 2>/dev/null; wait "$pid"; rc=$?; took=$((SECONDS - began))
 ev_lines "$work/evstop2.jsonl" "assert lines[0]['event'] == 'start' and lines[-1]['event'] == 'stopped' and lines[-1]['outcomes'] == [], lines[-1]" && [ $rc = 130 ] \
   && [ "$took" -lt 15 ] && ! /bin/kill -0 "$(cat "$home/su.started")" 2>/dev/null && ! /bin/kill -0 "$(cat "$home/su.sleep")" 2>/dev/null \
-  && pass "--events and SIGTERM in a check: the running tool is stopped at once, stopped, 130" \
-  || { fail "--events SIGTERM in a check (rc=$rc, took ${took}s)"; cat "$work/evstop2.jsonl"; /bin/kill "$(cat "$home/su.sleep")" 2>/dev/null; }
+  && pass "--events and SIGTERM in a check: the running tool is stopped at once, a child that ignores SIGTERM too, stopped, 130" \
+  || { fail "--events SIGTERM in a check (rc=$rc, took ${took}s)"; cat "$work/evstop2.jsonl"; /bin/kill -9 "$(cat "$home/su.sleep")" 2>/dev/null; }
 
 # --- a run that never began says why in one line
 LK="$home/Library/Application Support/macup/lock"; sleep 30 & holder_pid=$!

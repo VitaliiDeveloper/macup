@@ -14,6 +14,8 @@ public enum Interrupt {
     private static var tools: [pid_t: UInt64] = [:]
     private static var stopsTools = false
     private static var shell: Shell?
+    /// The stops a signal started: the run ends only after them, else a tool's child that ignores SIGTERM never gets its SIGKILL.
+    private static let stopping = DispatchGroup()
 
     /// `pipeClosed`: what ends the run when its output has no reader any more (`macup check | head -1`).
     public static func install(_ handler: @escaping () -> Never, pipeClosed: (() -> Never)? = nil, shell: Shell) {
@@ -88,7 +90,11 @@ public enum Interrupt {
         let running = stopsTools ? tools : [:]
         toolsLock.unlock()
         guard !running.isEmpty, let shell else { return }
-        Thread { shell.stop(running.keys.flatMap { shell.descendants(of: $0) }, known: running) }.start()
+        stopping.enter()
+        Thread {
+            shell.stop(running.keys.flatMap { shell.descendants(of: $0) }, known: running)
+            stopping.leave()
+        }.start()
     }
 
     static func check() {
@@ -97,11 +103,13 @@ public enum Interrupt {
             pipeAction = nil
             action = nil
             stopToolsOnSignal(false)
+            stopping.wait()
             handler()
         }
         guard noted.isSet, let handler = action else { return }
         action = nil
         stopToolsOnSignal(false)   // what the handler runs (df for stopped) must run to its end
+        stopping.wait()
         handler()
     }
 }

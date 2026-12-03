@@ -29,7 +29,17 @@ public final class Run {
     /// What was moved to the Trash: freed only when it is emptied.
     public var trashed: Int64 = 0
     /// What became of each item this run was to clean, for --json.
-    public var outcomes: [(key: String, outcome: Cleanup.Outcome)] = []
+    public var outcomes: [Cleanup.ItemOutcome] = []
+    /// --events: the lines another program reads while the run goes; nil without it.
+    public var events: Events?
+    public var parts: [String] = []
+    public var health: [Health] = []
+    public var updateItems: [UpdateItem] = []
+    public var updateSources: [String: String] = [:]
+    /// App Store apps whose newest version could not be found out.
+    public var notCompared: [String] = []
+    public var unseen: [(part: String, what: String)] = []
+    var lastMeasuring = ""
     public var potAuto: Int64 = 0
     public var potMore: Int64 = 0
     public var potTrash: Int64 = 0
@@ -58,9 +68,12 @@ public final class Run {
         log = RunLog(raw: report.raw, stepSeconds: settings.stepSeconds)
         measure = Measure(shell: shell, body: report.body)
         sudo = SudoKeep(shell: shell)
-        var mode = arguments.dry ? "check" : !arguments.doUpdate ? "clean" : !arguments.doClean ? "update" : "all"
-        if arguments.deep { mode += "+deep" }
-        self.mode = mode
+        mode = Run.mode(arguments)
+    }
+
+    static func mode(_ arguments: Arguments) -> String {
+        let mode = arguments.dry ? "check" : !arguments.doUpdate ? "clean" : !arguments.doClean ? "update" : "all"
+        return arguments.deep ? mode + "+deep" : mode
     }
 
 

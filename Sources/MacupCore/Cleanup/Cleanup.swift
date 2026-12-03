@@ -9,7 +9,11 @@ public enum Cleanup {
         Leftovers.registerCandidates(run)
         Strays.register(run)
         run.settle()
-        if run.arguments.dry { markBusy(run) }
+        if run.arguments.dry {
+            markBusy(run)
+            // only now are sizes and busy final: each item once, as the result lists it
+            for candidate in run.candidates.list { run.events?.send("{\"event\":\"found\"," + json(run, candidate).dropFirst()) }
+        }
         for candidate in run.candidates.list where candidate.visible && !candidate.busy && !candidate.task.hasPrefix("clean.orphan_") {
             let size = candidate.kb ?? 0
             let inClean = candidate.auto && candidate.level <= run.settings.level
@@ -140,18 +144,22 @@ public enum Cleanup {
         return task == Strays.task ? i18n.format("Programs left running after what started them quit — found %s", args: [found { $0 == Strays.task }]) : nil
     }
 
-    static func outcomesJSON(_ run: Run) -> String {
-        "[" + run.outcomes.map { "{\"key\":\"\(JSON.str($0.key))\",\"result\":\"\($0.outcome.rawValue)\"}" }.joined(separator: ",") + "]"
+    static func outcomesJSON(_ run: Run, full: Bool = false) -> String {
+        "[" + run.outcomes.map { $0.json(full: full) }.joined(separator: ",") + "]"
     }
 
     static func json(_ run: Run) -> String {
         guard run.arguments.dry else { return "[]" }
-        return "[" + run.candidates.list.map { candidate in
-            let inClean = candidate.auto && candidate.level <= run.settings.level
-            return "{\"key\":\"\(candidate.key)\",\"task\":\"\(candidate.task)\",\"level\":\"\(levelName(candidate.level))\",\"kb\":\(candidate.kb ?? 0),"
-                + "\"opt_in\":\(!candidate.auto),\"in_clean\":\(inClean),\"hidden\":\(!candidate.visible),\"busy\":\(candidate.busy),\"action\":\"\(candidate.action.rawValue)\","
-                + "\"text\":\"\(JSON.str(candidate.label))\"}"
-        }.joined(separator: ",") + "]"
+        return "[" + run.candidates.list.map { json(run, $0) }.joined(separator: ",") + "]"
+    }
+
+    /// One item of `cleanable`; --events adds the app it belongs to.
+    static func json(_ run: Run, _ candidate: Candidate) -> String {
+        let inClean = candidate.auto && candidate.level <= run.settings.level
+        let name = run.events == nil ? "" : "\"name\":\"\(JSON.text(candidate.name))\","
+        return "{\"key\":\"\(candidate.key)\",\"task\":\"\(candidate.task)\",\"level\":\"\(levelName(candidate.level))\",\"kb\":\(candidate.kb ?? 0),"
+            + "\"opt_in\":\(!candidate.auto),\"in_clean\":\(inClean),\"hidden\":\(!candidate.visible),\"busy\":\(candidate.busy),\"action\":\"\(candidate.action.rawValue)\","
+            + name + "\"text\":\"\(JSON.str(candidate.label))\"}"
     }
 }
 

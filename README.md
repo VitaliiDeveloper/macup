@@ -196,6 +196,7 @@ Plain `macup` opens a menu:
 | `--quiet` | Print only the summary; the rest is in the report |
 | `--json` | Print the whole result as one JSON object. Also `macup tasks --json`, `macup history --json` and `macup reports --json` |
 | `--pick key,…` | Clean exactly these items of `macup check --json`, without asking |
+| `--events` | With `--json`: one JSON object per line while the run goes, the last one the result ([docs/engine-data.md](docs/engine-data.md)) |
 | `--notify` | Show a macOS notification when something needs attention (the schedule uses it) |
 | `--yes` | `uninstall` without the question |
 
@@ -228,8 +229,9 @@ A program that shows macup's results its own way (a menu bar app, a GUI) needs n
 | `macup clean --pick key,… --json` | Cleans exactly the items with these keys, opt-in and aggressive ones too, runs no update and no check, and prints the same object. A key stays the same from run to run. A key that is no longer there is reported and the exit status is 3. `outcomes` says what became of each item: its `key` and `result` (`cleaned`, `partial`: some of its chat sessions were in use and stayed, `skipped`, `failed`, `gone`: no item has this key any more). `trashed_kb` went to the Trash and is not in `freed_kb`; `stopped_programs` counts the programs stopped |
 | `macup all --json`, `update`, `clean` | The same object after the run; `cleanable` is empty |
 | `macup tasks --json` | Every task: `id`, `group`, `default`, `on`, `text`; and the path of the config |
-| `macup history --json` | The runs of `history.csv` as objects |
+| `macup history --json` | The runs of `history.csv` as objects, with `trashed_kb`, `by` (`app`, `schedule`, `terminal`) and `report` |
 | `macup reports --json` | `folder`, `count`, `kb`, and `reports`: each with `file`, `date`, `mode` and `kb` |
+| `macup check --json --events`, `macup clean --pick key,… --json --events` | One object per line as the run goes: `start`, `part`, `health`, `update`, `measuring`, `found`, `item`, and last `result` (the object above with `health`, `updates`, `unseen` and more detailed `outcomes`), `stopped` after SIGTERM (exit status 130) or `refused` when the run never began. The format: [docs/engine-data.md](docs/engine-data.md) |
 
 `--pick` asks nothing: the program that calls it shows the choice to the person first. Texts come in the language of `--lang` or the config. Every object has `"schema": 1`; new fields may be added, and the number changes only when an existing field does.
 

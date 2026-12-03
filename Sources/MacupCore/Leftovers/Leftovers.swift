@@ -17,6 +17,7 @@ public enum Leftovers {
         let orphan = state.orphans[index]
         if orphan.system, !(state.interactive && systemOK(run, orphan)) { return }
         guard orphan.reason != .broken else { return }
+        run.measuring("clean.orphan_agents", orphan.name)
         let folder = orphan.reason == .gone ? ownFolder(run, orphan.program) : ""   // a missing program proves nothing about its folder
         state.orphans[index].folder = folder
         state.allow += "\(orphan.plist)\n\(helper(run, orphan))\n"
@@ -29,7 +30,8 @@ public enum Leftovers {
         var info = about(run, state.orphans[index]) + ["@" + paths.tildify(orphan.plist)]
         if !folder.isEmpty { info.append("@" + paths.tildify(folder)) }
         run.register(task: "clean.orphan_agents", level: 3, label: "\(orphan.name) · \(kind(run, orphan))\(orphan.system ? " 🔑" : "")", kb: size,
-                     kind: .cmd, paths: "orph:\(index)", info: info.joined(separator: "\n"), keySource: "orph|\(orphan.plist)", manual: true)
+                     kind: .cmd, paths: "orph:\(index)", info: info.joined(separator: "\n"), keySource: "orph|\(orphan.plist)", manual: true,
+                     name: orphan.name)
         let last = run.candidates.list.count - 1
         run.candidates.list[last].sudo = orphan.system
         run.candidates.list[last].leftoverPaths = orphan.plist + (folder.isEmpty ? "" : "\n" + folder)
@@ -129,6 +131,9 @@ public enum Leftovers {
         out.info("Third-party background services: %s (full list in the report)", String(services.filter { !$0.isEmpty }.count))
         for service in services where !service.isEmpty { out.mdonly(service) }
         var found = ""
+        var named = Set<String>()
+        let names = state.orphans.filter { $0.reason != .broken }.map(\.name).filter { named.insert($0).inserted }
+        run.look("startup_orphans", names.isEmpty ? .ok : .warn, [("names", .names(names))])
         for orphan in state.orphans {
             let why: String
             switch orphan.reason {

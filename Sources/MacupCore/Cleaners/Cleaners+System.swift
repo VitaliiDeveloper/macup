@@ -89,6 +89,7 @@ extension Cleaners {
         guard run.taskAllowed("clean.trash") else { return }
         let trash = run.env.home + "/.Trash"
         if Run.isDirectory(trash), !Checks.readable(trash) {
+            run.unseen("trash", part: "cleanup")
             if run.task("clean.trash") { run.out.warn("Trash: cannot be read — give your terminal Full Disk Access (System Settings → Privacy & Security)") }
         } else {
             run.register(task: "clean.trash", level: 3, label: translate(run, "Trash"), kb: run.kb(trash), kind: .empty, paths: trash)

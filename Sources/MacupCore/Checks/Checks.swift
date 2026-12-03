@@ -23,6 +23,7 @@ enum Checks {
         let days = (now - (boot ?? now)) / 86400
         let version = output(run, ["sw_vers", "-productVersion"]), build = output(run, ["sw_vers", "-buildVersion"])
         let model = output(run, ["sysctl", "-n", "hw.model"])
+        run.look("uptime", days >= 14 ? .warn : .ok, [("days", .int(days))])
         if days >= 14 {
             run.out.warn("macOS %s (%s) · %s · up %s — restart recommended (%s days without restart)", version, build, model, uptime, String(days))
         } else {
@@ -34,6 +35,7 @@ enum Checks {
         let out = run.out
         let percentage = run.freeBefore * 100 / max(run.diskTotal, 1), percent = String(percentage)
         let free = Size.hum(run.freeBefore), total = Size.hum(run.diskTotal)
+        run.look("disk", percentage < 10 ? .fail : percentage < 20 ? .warn : .ok, [("free_kb", .int(run.freeBefore)), ("total_kb", .int(run.diskTotal))])
         switch percentage {
         case ..<10: out.fail("Disk: %s free of %s (%s%%) — critically low", free, total, percent)
         case ..<20: out.warn("Disk: %s free of %s (%s%%) — getting low", free, total, percent)
@@ -46,6 +48,7 @@ enum Checks {
         let smart = Bash.substitution(fields(run.shell.capture(["diskutil", "info", "disk0"], stdin: .inherit).output, containing: "SMART Status", separator: ": *")
             .map { $0 + "\n" }.joined())
         if !smart.isEmpty {
+            run.look("disk_health", smart == "Verified" || smart == "Not Supported" ? .ok : .fail, [("smart", .text(smart))])
             if smart == "Verified" || smart == "Not Supported" { out.ok("Disk health (SMART): %s", smart) } else { out.fail("Disk health (SMART): %s — back up now", smart) }
         }
         let snapshots = Bash.lines(run.shell.capture(["tmutil", "listlocalsnapshots", "/"], stdin: .inherit).output).filter { $0.contains("com.apple") }.count
@@ -60,7 +63,9 @@ enum Checks {
             .map { awkNumber(Awk.number($0.replacingOccurrences(of: "%", with: ""))) }.joined(separator: "\n")
         run.swap = Int64(swapUsed(run.shell.capture(["sysctl", "-n", "vm.swapusage"], stdin: .inherit).output)) ?? 0
         let free = run.memFree.isEmpty ? "?" : run.memFree, swap = Size.hum(run.swap * 1024)
-        if (integer(run.memFree.isEmpty ? "100" : run.memFree) ?? 100) < 15 || run.swap > 6144 {
+        let tight = (integer(run.memFree.isEmpty ? "100" : run.memFree) ?? 100) < 15 || run.swap > 6144
+        run.look("memory", tight ? .warn : .ok, [("free_pct", .number(run.memFree))])
+        if tight {
             run.out.warn("Memory: %s GB, %s%% free, swap %s — memory is tight; quit heavy apps or restart", String(gigabytes), free, swap)
         } else {
             run.out.ok("Memory: %s GB, %s%% free, swap %s", String(gigabytes), free, swap)
@@ -123,6 +128,8 @@ enum Checks {
         run.batteryCycles = cycles
         run.batteryMax = capacity
         func shown(_ text: String) -> String { text.isEmpty ? "?" : text }
+        let worn = (!condition.isEmpty && condition != "Normal") || (integer(capacity).map { $0 < 80 } ?? false)
+        run.look("battery", worn ? .warn : .ok, [("max_pct", .number(capacity)), ("cycles", .number(cycles))])
         if !condition.isEmpty, condition != "Normal" {
             run.out.warn("Battery: %s charged, %s cycles, %s%% capacity, %s", charge, shown(cycles), shown(capacity), condition)
         } else if !capacity.isEmpty, let percent = integer(capacity), percent < 80 {

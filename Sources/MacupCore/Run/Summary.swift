@@ -4,15 +4,16 @@ import Foundation
 enum Summary {
     static func write(_ run: Run) -> Never {
         let out = run.out, i18n = out.i18n
-        let data = Bash.lines(run.shell.capture(["df", "-k", "/System/Volumes/Data"], stdin: .inherit).output)
-        let freeAfter = Int64(data.count > 1 ? Awk.field(data[1], 4) : "") ?? 0
+        let freeAfter = freeKB(run)
         let percent = freeAfter * 100 / max(run.diskTotal, 1)
         if run.task("check.trends"), !run.previous.isEmpty { trends(run, freeAfter: freeAfter) }
         let newer = run.task("check.self_update") ? Version.newerRelease(run) : ""
         let warnings = out.warnings
         let seconds = run.seconds, took = Run.duration(seconds)
         let history = [Run.date("%Y-%m-%d %H:%M"), run.mode, String(freeAfter), String(run.diskTotal), run.memFree, String(run.swap),
-                       run.batteryCycles, run.batteryMax, String(run.updated.count), String(run.freed), String(warnings.count)].joined(separator: ",")
+                       run.batteryCycles, run.batteryMax, String(run.updated.count), String(run.freed), String(warnings.count),
+                       // the report last: its path may hold a comma
+                       String(run.trashed), run.env.by, run.report.path].joined(separator: ",")
         if let handle = FileHandle(forWritingAtPath: run.env.history) ?? create(run.env.history) {
             handle.seekToEndOfFile()
             handle.write(Data((history + "\n").utf8))
@@ -49,13 +50,22 @@ enum Summary {
         run.reportDone = true
 
         if let saved = run.quietDescriptor { dup2(saved, 1); close(saved) }
-        if run.arguments.json {
+        if let events = run.events {
+            events.end("{\"event\":\"result\"," + json(run, freeAfter: freeAfter, newer: newer, seconds: seconds).dropFirst())
+            Interrupt.disarm()   // it has its last line: a signal now would add a second one
+        } else if run.arguments.json {
             out.write(json(run, freeAfter: freeAfter, newer: newer, seconds: seconds) + "\n")
         } else {
             terminal(run, freeAfter: freeAfter, percent: percent, newer: newer, took: took)
         }
         notify(run)
         run.end(out.errors > 0 ? 3 : 0)   // 3: an update or cleanup step failed; warnings from the checks are not failures
+    }
+
+    /// What `df` says is free on the data volume now, in KB.
+    static func freeKB(_ run: Run) -> Int64 {
+        let data = Bash.lines(run.shell.capture(["df", "-k", "/System/Volumes/Data"], stdin: .inherit).output)
+        return Int64(data.count > 1 ? Awk.field(data[1], 4) : "") ?? 0
     }
 
     private static func create(_ path: String) -> FileHandle? {
@@ -134,7 +144,7 @@ enum Summary {
     }
 
     static func json(_ run: Run, freeAfter: Int64, newer: String, seconds: Int) -> String {
-        let out = run.out
+        let out = run.out, full = run.events != nil
         let items = out.items.map { item in
             "{\"section\":\"\(JSON.str(item.section))\",\"kind\":\"\(item.kind)\",\"text\":\"\(JSON.str(item.text))\",\"details\":\(JSON.lines(item.details.joined(separator: "\n")))}"
         }.joined(separator: ",")
@@ -145,7 +155,7 @@ enum Summary {
             + "\"updated\":\(JSON.array(run.updated)),\"skipped_open\":\(JSON.array(run.skipped)),\"needs_attention\":\(JSON.array(out.warnings)),"
             // "log" stays for older readers: the command output is at the end of the report now
             + "\"failed_steps\":\(out.errors),\"newer_macup\":\"\(newer)\",\"report\":\"\(report)\",\"log\":\"\(report)\",\"items\":[\(items)],"
-            + "\"outcomes\":\(Cleanup.outcomesJSON(run)),\"cleanable\":\(Cleanup.json(run))}"
+            + "\"outcomes\":\(Cleanup.outcomesJSON(run, full: full)),\"cleanable\":\(Cleanup.json(run))\(full ? run.eventFieldsJSON : "")}"
     }
 
     static func terminal(_ run: Run, freeAfter: Int64, percent: Int64, newer: String, took: String) {

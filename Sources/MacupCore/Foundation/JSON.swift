@@ -24,3 +24,23 @@ public enum JSON {
         "[" + items.map { "\"" + str($0) + "\"" }.joined(separator: ",") + "]"
     }
 }
+
+extension JSON {
+    /// A string as JSON escapes it, line breaks and tabs kept as \n and \t: for text whose lines matter (a failed command's
+    /// first lines). `str` stays as 2.9 wrote it.
+    public static func text(_ text: String) -> String {
+        var out = ""
+        for scalar in text.unicodeScalars {
+            switch scalar.value {
+            case 0x5C: out += "\\\\"
+            case 0x22: out += "\\\""
+            case 0x0A: out += "\\n"
+            case 0x0D: out += "\\r"
+            case 0x09: out += "\\t"
+            case 0x00...0x1F: out += String(format: "\\u%04x", scalar.value)
+            default: out.unicodeScalars.append(scalar)
+            }
+        }
+        return out
+    }
+}

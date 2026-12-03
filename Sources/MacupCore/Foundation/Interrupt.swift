@@ -8,10 +8,19 @@ public enum Interrupt {
     private static var sources: [DispatchSourceSignal] = []
     private static var action: (() -> Never)?
     private static var pipeAction: (() -> Never)?
+    private static var holding = 0
+    private static let toolsLock = NSLock()
+    /// The tools the run started and has not reaped yet, with their start times.
+    private static var tools: [pid_t: UInt64] = [:]
+    private static var stopsTools = false
+    private static var shell: Shell?
+    /// The stops a signal started: the run ends only after them, else a tool's child that ignores SIGTERM never gets its SIGKILL.
+    private static let stopping = DispatchGroup()
 
     /// `pipeClosed`: what ends the run when its output has no reader any more (`macup check | head -1`).
     public static func install(_ handler: @escaping () -> Never, pipeClosed: (() -> Never)? = nil, shell: Shell) {
         action = handler
+        self.shell = shell
         // like bash, a signal ignored when macup started (nohup, a background job) stays ignored, for its tools too
         let handled = (signals + (pipeClosed == nil ? [] : [SIGPIPE])).filter { number in
             var current = sigaction()
@@ -26,7 +35,10 @@ public enum Interrupt {
                 continue
             }
             let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
-            source.setEventHandler { noted.set() }
+            source.setEventHandler {
+                noted.set()
+                stopTools()
+            }
             source.resume()
             sources.append(source)
         }
@@ -38,15 +50,66 @@ public enum Interrupt {
         check()
     }
 
+    /// Until `release`, a signal waits: the step that is going ends first (an item of a clean with --events).
+    static func hold() { holding += 1 }
+
+    static func release() {
+        holding -= 1
+        check()
+    }
+
+    /// The run has said everything: a signal from now on changes nothing.
+    static func disarm() { action = nil }
+
+    /// A check changes nothing, so a signal need not wait for the tool that is running: it is stopped at once, with what it
+    /// started. Off again from the first item a clean takes.
+    static func stopToolsOnSignal(_ on: Bool) {
+        toolsLock.lock()
+        stopsTools = on
+        toolsLock.unlock()
+    }
+
+    /// Shell.spawn: a tool of the run (the main thread's; `ps` for stopTools runs on another one).
+    static func started(_ pid: pid_t) {
+        guard Thread.isMainThread, let start = Shell.startTime(pid) else { return }
+        toolsLock.lock()
+        tools[pid] = start
+        let late = stopsTools && noted.isSet
+        toolsLock.unlock()
+        if late { stopTools() }
+    }
+
+    static func reaped(_ pid: pid_t) {
+        toolsLock.lock()
+        tools[pid] = nil
+        toolsLock.unlock()
+    }
+
+    private static func stopTools() {
+        toolsLock.lock()
+        let running = stopsTools ? tools : [:]
+        toolsLock.unlock()
+        guard !running.isEmpty, let shell else { return }
+        stopping.enter()
+        Thread {
+            shell.stop(running.keys.flatMap { shell.descendants(of: $0) }, known: running)
+            stopping.leave()
+        }.start()
+    }
+
     static func check() {
-        guard Thread.isMainThread else { return }
+        guard Thread.isMainThread, holding == 0 else { return }
         if piped.isSet, let handler = pipeAction {
             pipeAction = nil
             action = nil
+            stopToolsOnSignal(false)
+            stopping.wait()
             handler()
         }
         guard noted.isSet, let handler = action else { return }
         action = nil
+        stopToolsOnSignal(false)   // what the handler runs (df for stopped) must run to its end
+        stopping.wait()
         handler()
     }
 }

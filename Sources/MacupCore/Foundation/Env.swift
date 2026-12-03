@@ -3,7 +3,7 @@
 public struct Env {
     /// How install.sh and uninstall, 2.9 copies included, tell a macup from another file: a line "# macup" and a line that
     /// starts with MACUP_VERSION=, as in every bash copy. One literal, so the binary keeps it as is; tools/release.sh checks.
-    public static let marker = "\n# macup\nMACUP_VERSION=\"3.4.0\"\n"
+    public static let marker = "\n# macup\nMACUP_VERSION=\"3.5.0\"\n"
     public static let version = String(marker.split(separator: "\"")[1])
     public static let schedLabel = "com.vitaliideveloper.macup"
 
@@ -22,6 +22,8 @@ public struct Env {
     public let apps: String
     public let sysLib: String
     public let tmpDir: String
+    /// Who started the run, for the history: MACUP_BY (app, schedule), macup's own weekly check, or a person in a terminal.
+    public let by: String
 
     public let confDir: String
     public let conf: String
@@ -65,6 +67,9 @@ public struct Env {
         apps = Env.nonEmpty(vars, "MACUP_APPS") ?? "/Applications:\(home)/Applications"
         sysLib = Env.nonEmpty(vars, "MACUP_SYSLIB") ?? "/Library"
         tmpDir = Env.nonEmpty(vars, "TMPDIR") ?? "/tmp"
+        // only known words: it goes into history.csv and into JSON written by hand
+        let given = vars["MACUP_BY"] ?? ""
+        by = ["app", "schedule", "terminal"].contains(given) ? given : vars["XPC_SERVICE_NAME"] == Env.schedLabel ? "schedule" : "terminal"
         confDir = (Env.nonEmpty(vars, "XDG_CONFIG_HOME") ?? "\(home)/.config") + "/macup"
         conf = confDir + "/config"
         stateDir = "\(home)/Library/Application Support/macup"

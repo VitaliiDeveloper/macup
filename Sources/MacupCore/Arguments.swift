@@ -18,6 +18,8 @@ public struct Arguments: Equatable {
     public var yes = false
     public var quiet = false
     public var json = false
+    /// --events: --json, and one JSON object per line while the run goes (docs/engine-data.md).
+    public var events = false
     public var notify = false
     public var noColor = false
     /// As given: ",a,b" for --skip a,b (spaces are taken out when the config is loaded).
@@ -73,6 +75,7 @@ public struct Arguments: Equatable {
             case "-y", "--yes": result.yes = true
             case "-q", "--quiet": result.quiet = true
             case "--json": result.json = true; result.quiet = true
+            case "--events": result.events = true; result.json = true; result.quiet = true
             case "--notify": result.notify = true
             case "schedule": result.command = .schedule; if let argument = operand() { result.schedArg = argument; index += 1 }
             case "lang", "language": result.command = .lang; if let argument = operand() { result.langArg = argument; index += 1 }

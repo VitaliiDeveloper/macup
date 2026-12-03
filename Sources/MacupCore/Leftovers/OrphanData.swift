@@ -20,6 +20,7 @@ extension Leftovers {
         let vendors = sortedUnique(state.orphans.filter { $0.reason != .broken && !$0.vendor.isEmpty }.map { ($0.vendor, $0.name) }, key: \.0)
         let i18n = run.out.i18n
         for (vendor, name) in vendors where !vendorInstalled(state, vendor) {
+            run.measuring("clean.orphan_data", name)
             var seen = Set<[UInt8]>()
             let found = dataPaths(run, state, names, vendor).filter { seen.insert(Array($0.utf8)).inserted }
             guard !found.isEmpty else { continue }
@@ -38,7 +39,7 @@ extension Leftovers {
             note.append(i18n.translate("Safe: yes, it goes to the Trash."))
             note += found.map { "@" + run.env.paths.tildify($0) }
             run.register(task: "clean.orphan_data", level: 3, label: "⚠ \(name) · \(i18n.translate("data of a deleted app"))", kb: run.kbl(outer(paths)),
-                         kind: .cmd, paths: "odata:\(index)", info: note.joined(separator: "\n"), keySource: "odata|\(paths)", manual: true)
+                         kind: .cmd, paths: "odata:\(index)", info: note.joined(separator: "\n"), keySource: "odata|\(paths)", manual: true, name: name)
             run.candidates.list[run.candidates.list.count - 1].leftoverPaths = paths
         }
     }

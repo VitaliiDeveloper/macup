@@ -94,7 +94,9 @@ public final class Shell {
         defer { (cArgs + cEnv).forEach { free($0) } }
         var pid: pid_t = 0
         let rc = posix_spawn(&pid, path, &fa, &attr, cArgs, cEnv)
-        return rc == 0 ? pid : nil
+        guard rc == 0 else { return nil }
+        Interrupt.started(pid)
+        return pid
     }
 
     /// Waits for a tool; its exit status as bash gives it (128 + signal when a signal ended it).
@@ -107,6 +109,7 @@ public final class Shell {
     static func waitForSignal(_ pid: pid_t) -> (status: Int32, signal: Int32?) {
         var st: Int32 = 0
         while waitpid(pid, &st, 0) < 0 { if errno != EINTR { return (127, nil) } }
+        Interrupt.reaped(pid)
         Interrupt.check()
         if st & 0x7F == 0 { return ((st >> 8) & 0xFF, nil) }
         return (128 + (st & 0x7F), st & 0x7F)

@@ -14,8 +14,36 @@ public struct RunLock {
         case busy(pid: String)
     }
 
+    /// What run holds the lock, in the file `run` next to `pid`, so a program that is refused can say what it waits for.
+    /// macup 3.4 and older write no such file.
+    public struct About: Equatable {
+        public var mode: String
+        /// app, schedule or terminal.
+        public var by: String
+        /// "2026-12-03 14:02", local time.
+        public var started: String
+
+        public init(mode: String, by: String, started: String) {
+            self.mode = mode
+            self.by = by
+            self.started = started
+        }
+
+        public static func read(_ dir: String) -> About? {
+            guard let data = FileManager.default.contents(atPath: dir + "/run") else { return nil }
+            var fields: [String: String] = [:]
+            for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
+                guard let equals = line.firstIndex(of: "=") else { continue }
+                fields[String(line[..<equals])] = String(line[line.index(after: equals)...])
+            }
+            return About(mode: fields["mode"] ?? "", by: fields["by"] ?? "", started: fields["started"] ?? "")
+        }
+
+        var text: String { "mode=\(mode)\nby=\(by)\nstarted=\(started)\n" }
+    }
+
     /// Takes the lock in `stateDir`/lock; a lock whose pid no longer runs was left by a run that was killed and is taken over.
-    public static func acquire(stateDir: String, pid: pid_t = getpid()) -> Result {
+    public static func acquire(stateDir: String, pid: pid_t = getpid(), about: About? = nil) -> Result {
         let dir = stateDir + "/lock"
         if mkdir(dir, 0o777) != 0 {
             let other = Bash.substitution(String(decoding: FileManager.default.contents(atPath: dir + "/pid") ?? Data(), as: UTF8.self))
@@ -24,6 +52,7 @@ public struct RunLock {
             mkdir(dir, 0o777)
         }
         let held = (try? "\(pid)\n".write(toFile: dir + "/pid", atomically: false, encoding: .utf8)) != nil
+        if held, let about { try? about.text.write(toFile: dir + "/run", atomically: false, encoding: .utf8) }
         return .acquired(RunLock(dir: dir, held: held))
     }
 

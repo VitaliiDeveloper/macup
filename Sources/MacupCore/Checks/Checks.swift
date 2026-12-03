@@ -8,9 +8,10 @@ enum Checks {
         if run.task("check.system") { macOS(run) }
         let data = Bash.lines(run.shell.capture(["df", "-k", "/System/Volumes/Data"], stdin: .inherit).output)
         let line = data.count > 1 ? data[1] : ""
-        run.diskTotal = Int64(Awk.field(line, 2)) ?? 1
-        run.freeBefore = Int64(Awk.field(line, 4)) ?? 0
-        if run.task("check.disk") { disk(run) }
+        let total = Int64(Awk.field(line, 2)), free = Int64(Awk.field(line, 4))
+        run.diskTotal = total ?? 1
+        run.freeBefore = free ?? 0
+        if run.task("check.disk") { disk(run, known: total != nil && free != nil) }
         if run.task("check.memory") { memory(run) }
         if run.task("check.cpu") { cpu(run) }
         if run.task("check.battery") { battery(run) }
@@ -31,15 +32,21 @@ enum Checks {
         }
     }
 
-    static func disk(_ run: Run) {
+    /// `known`: df answered; without it there is no size to judge, and 0 of 1 KB is not "critically low".
+    static func disk(_ run: Run, known: Bool = true) {
         let out = run.out
-        let percentage = run.freeBefore * 100 / max(run.diskTotal, 1), percent = String(percentage)
-        let free = Size.hum(run.freeBefore), total = Size.hum(run.diskTotal)
-        run.look("disk", percentage < 10 ? .fail : percentage < 20 ? .warn : .ok, [("free_kb", .int(run.freeBefore)), ("total_kb", .int(run.diskTotal))])
-        switch percentage {
-        case ..<10: out.fail("Disk: %s free of %s (%s%%) — critically low", free, total, percent)
-        case ..<20: out.warn("Disk: %s free of %s (%s%%) — getting low", free, total, percent)
-        default: out.ok("Disk: %s free of %s (%s%%)", free, total, percent)
+        if known {
+            let percentage = run.freeBefore * 100 / max(run.diskTotal, 1), percent = String(percentage)
+            let free = Size.hum(run.freeBefore), total = Size.hum(run.diskTotal)
+            run.look("disk", percentage < 10 ? .fail : percentage < 20 ? .warn : .ok, [("free_kb", .int(run.freeBefore)), ("total_kb", .int(run.diskTotal))])
+            switch percentage {
+            case ..<10: out.fail("Disk: %s free of %s (%s%%) — critically low", free, total, percent)
+            case ..<20: out.warn("Disk: %s free of %s (%s%%) — getting low", free, total, percent)
+            default: out.ok("Disk: %s free of %s (%s%%)", free, total, percent)
+            }
+        } else {
+            run.look("disk", .unknown)
+            out.info("Disk: free space could not be read")
         }
         let swapLines = Bash.lines(run.shell.capture(["df", "-k", "/System/Volumes/VM"], stdin: .inherit).output)
         if swapLines.count > 1, let swapFiles = Int64(Awk.field(swapLines[1], 3)), swapFiles >= 1_048_576 {

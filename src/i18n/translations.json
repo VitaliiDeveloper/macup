@@ -219,6 +219,10 @@
     "uk": "macup встановлено через Homebrew. Онови його так: brew upgrade macup",
     "ru": "macup установлен через Homebrew. Обновите его так: brew upgrade macup"
   },
+  "Disk: free space could not be read": {
+    "uk": "Диск: не вдалося дізнатися вільне місце",
+    "ru": "Диск: не удалось узнать свободное место"
+  },
   "This macup is part of an app, and the app updates it.": {
     "uk": "Цей macup є частиною застосунку, і оновлює його застосунок.",
     "ru": "Этот macup — часть приложения, и обновляет его приложение."

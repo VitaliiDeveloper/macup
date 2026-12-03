@@ -87,4 +87,12 @@ final class RunStateTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(before, 9)
         XCTAssertTrue([before, Checks.backupAge(latest, now: time(nil))].contains { printed.contains("last backup \(latest) (\($0) days ago)") }, printed)
     }
+
+    func testADiskThatDfCannotReadIsUnknown() throws {
+        let run = try makeRun(["check", "--only", "check.disk"], fakes: ["df": "exit 1", "diskutil": "exit 1", "tmutil": "exit 1"])
+        Checks.system(run)
+        let disk = try XCTUnwrap(run.health.first { $0.id == "disk" })
+        XCTAssertEqual(disk.state, .unknown)
+        XCTAssertTrue(disk.values.isEmpty, "no made-up numbers")
+    }
 }

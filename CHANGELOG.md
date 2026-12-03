@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+New:
+
+- **For other programs (a GUI):** the `--json` of a clean says what became of each item (`outcomes`: a `key` and `cleaned`, `partial`, `skipped`, `failed` or `gone`), what went to the Trash (`trashed_kb`) and how many programs were stopped (`stopped_programs`). Each `cleanable` item of a check says what a clean does with it (`action`: `delete`, `trash` or `stop`).
+
 ## 3.4.0 — 2026-12-03
 
 New:

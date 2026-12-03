@@ -4,19 +4,30 @@ import Foundation
 /// exec_cand: one candidate cleaned, after asking again whether its app is open. Every path is checked again right before
 /// it goes: a symlink is never followed or removed, and nothing safe_path refuses is touched.
 extension Cleanup {
+    /// partial: some chat sessions of the item were in use and stay. gone: a --pick key no item has any more.
+    public enum Outcome: String { case cleaned, partial, skipped, failed, gone }
+
     static func execute(_ run: Run, _ index: Int) {
+        let key = run.candidates.list[index].key
+        run.outcomes.append((key, clean(run, index)))
+    }
+
+    private static func clean(_ run: Run, _ index: Int) -> Outcome {
         let candidate = run.candidates.list[index], out = run.out
         let size = Size.hum(candidate.kb ?? 0)
         run.measure.forget()
         if running(run, candidate.proc) || openIn(run.shell, candidate.open) {
             out.info("%s: %s — skipped while the app is open", candidate.label, size)
             run.skipped.append("\(candidate.label) (\(size))")
-            return
+            return .skipped
         }
         var paths = Bash.lines(candidate.paths)
+        var kept = false
         if candidate.perPathBusy {
+            let all = paths.count
             paths = idleSessions(run, candidate.label, paths)
-            if paths.isEmpty { return }
+            if paths.isEmpty { return .skipped }
+            kept = paths.count < all
         }
         out.step("%s", candidate.label)
         var before: Int64 = 0, after: Int64 = 0
@@ -42,26 +53,26 @@ extension Cleanup {
             // never "cleaned" for something macup would not touch
             if refused, after >= before {
                 out.err("%s: nothing removed, the path is outside what macup may delete (see the report)", candidate.label)
-                return
+                return .failed
             }
             // a removal that macOS refused (a locked file): a failure, never "cleaned"
             if paths.contains(where: { !$0.isEmpty && access($0, F_OK) == 0 && !Run.isSymlink($0) && run.safePaths.allows($0) }) {
                 out.err("%s: could not remove all of it (see the report)", candidate.label)
-                return
+                return .failed
             }
         case .cmd:
             if !candidate.measureDir.isEmpty { before = run.kbl(candidate.measureDir) }
             let stray = candidate.task == Strays.task
             let result = stray ? Strays.stop(run, candidate.paths, label: candidate.label) : runKey(run, candidate.paths)
-            if result.status == 2 { return }   // skipped; runKey said why
+            if result.status == 2 { return .skipped }   // skipped; runKey said why
             guard result.status == 0 else {
                 out.err("%s: failed (see the report)", candidate.label)
-                return
+                return .failed
             }
             if stray {
                 run.stopped += 1
                 out.ok("%s: stopped", candidate.label)
-                return
+                return .cleaned
             }
             if !candidate.measureDir.isEmpty { after = run.kbl(candidate.measureDir) }
             if let freed = result.freed { before = freed; after = 0 }
@@ -72,11 +83,13 @@ extension Cleanup {
         run.didClean = true
         // the Trash still holds it: nothing is freed until it is emptied
         if candidate.movesToTrash {
+            run.trashed += freed
             out.ok("%s: moved %s to the Trash", candidate.label, Size.hum(freed))
-            return
+            return kept ? .partial : .cleaned
         }
         run.freed += freed
         if freed >= 1024 { out.ok("%s: freed %s", candidate.label, Size.hum(freed)) } else { out.ok("%s: cleaned", candidate.label) }
+        return kept ? .partial : .cleaned
     }
 
     /// The paths of sessions not in use: a session modified in the last day, with a file open, whose `claude` runs, or that

@@ -119,4 +119,32 @@ final class AIChatsExecTests: AIChatsTestCase {
         for path in other { XCTAssertTrue(exists(path), path) }
         XCTAssertFalse(run.didClean)
     }
+
+    /// What --json says became of the item: the app keeps the rows that were not cleaned whole.
+    func testOutcomes() throws {
+        func outcomes(_ run: Run) -> [Cleanup.Outcome] { run.outcomes.map(\.outcome) }
+        let resumed = fullSession(), idle = fullSession()
+        write(resumed[0], "resumed")
+        let part = try execute(resumed + idle)
+        XCTAssertEqual(outcomes(part), [.partial])
+        XCTAssertEqual(part.freed, 0)
+        XCTAssertEqual(part.candidates.list.last?.action, .trash)
+        XCTAssertTrue(Cleanup.outcomesJSON(part).contains("\"result\":\"partial\""), Cleanup.outcomesJSON(part))
+        XCTAssertEqual(outcomes(try execute(resumed)), [.skipped])
+        XCTAssertEqual(outcomes(try execute(fullSession())), [.cleaned])
+        let refused = try makeRun(["clean"])
+        write("Documents/doc")
+        refused.register(task: "clean.ai_tools", level: 1, label: "doc", kb: 1, kind: .rm, paths: home + "/Documents/doc")
+        Cleanup.execute(refused, 0)
+        XCTAssertEqual(outcomes(refused), [.failed])
+        XCTAssertTrue(exists(home + "/Documents/doc"))
+    }
+
+    /// The keys no item has any more are told too.
+    func testOutcomeOfAGoneKey() throws {
+        let run = try makeRun(["clean", "--pick", "clean.nope:1"])
+        Pick.keys(run)
+        XCTAssertEqual(run.outcomes.map(\.key), ["clean.nope:1"])
+        XCTAssertEqual(run.outcomes.map(\.outcome), [.gone])
+    }
 }

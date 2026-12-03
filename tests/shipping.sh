@@ -312,9 +312,14 @@ if [ -f "$real" ]; then
   release_asset 9.9.9 "$work/asset/macup"
   sfresh; chmod 555 "$sbin"; out=$(srun "$sbin/macup" self-update --no-color); rc=$?; chmod 755 "$sbin"
   [ $rc = 1 ] && [ "$out" = "Couldn't write $(cd "$sbin" && pwd -P)/macup" ] && kept && [ "$(urls)" = main/macup ] && pass "self-update (Swift): a folder it cannot write is said" || fail "self-update (Swift): read-only folder ($rc): $out"
-  sfresh; env HOME="$shome" MACUP_PATH=keep FAKE_SLOW=3 "$sbin/macup" self-update --no-color </dev/null >"$work/term.out" 2>&1 & pid=$!
-  sleep 1; kill -TERM $pid; wait $pid; rc=$?
-  [ $rc = 1 ] && kept && pass "self-update (Swift) stopped during the download: nothing changed, nothing left next to the binary" || { fail "self-update (Swift) stopped ($rc)"; ls -A "$sbin"; }
+  sfresh; env HOME="$shome" MACUP_PATH=keep FAKE_SLOW=60 "$sbin/macup" self-update --no-color </dev/null >"$work/term.out" 2>&1 & pid=$!
+  sleep 1; started=$SECONDS; kill -TERM $pid; wait $pid; rc=$?
+  [ $rc = 1 ] && [ $((SECONDS - started)) -lt 15 ] && kept && pass "self-update (Swift) stopped during the download: the download stops, nothing changed, nothing left next to the binary" || { fail "self-update (Swift) stopped ($rc, $((SECONDS - started)) s)"; ls -A "$sbin"; }
+  sfresh; mkdir -p "$shome/Macup.app/Contents/MacOS"; cp "$real" "$shome/Macup.app/Contents/MacOS/macup"
+  out=$(srun "$shome/Macup.app/Contents/MacOS/macup" self-update --no-color); rc=$?
+  [ $rc = 0 ] && [ "$out" = "This macup is part of an app, and the app updates it." ] && cmp -s "$shome/Macup.app/Contents/MacOS/macup" "$real" && [ ! -s "$FAKE_REMOTE/curl.log" ] \
+    && pass "self-update (Swift) inside an app bundle: left to the app, no download" || fail "self-update (Swift) in an app bundle ($rc): $out"
+  rm -rf "$shome/Macup.app"
   scellar="$shome/brew/Cellar/macup/9.9.9/bin"; mkdir -p "$scellar" "$shome/brew/bin"; cp "$real" "$scellar/macup"; ln -sf ../Cellar/macup/9.9.9/bin/macup "$shome/brew/bin/macup"
   out=$(update "$shome/brew/bin/macup"); rc=$?
   [ $rc = 0 ] && [ "$out" = 'macup was installed with Homebrew. Update it with: brew upgrade macup' ] && cmp -s "$scellar/macup" "$real" && [ ! -s "$FAKE_REMOTE/curl.log" ] \

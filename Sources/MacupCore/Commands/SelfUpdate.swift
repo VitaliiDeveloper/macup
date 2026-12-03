@@ -31,6 +31,8 @@ enum SelfUpdate {
         // a download cut short would stay hidden next to the binary
         var work = ""
         Interrupt.install({ if !work.isEmpty { try? FileManager.default.removeItem(atPath: work) }; exit(1) }, shell: context.shell)
+        // a stop must not wait out a download of up to 10 minutes
+        Interrupt.stopToolsOnSignal(true)
         // next to the file it replaces, so the swap is a rename
         var template = Array("\(SelfPath.dirname(target))/.macup-update.XXXXXX".utf8CString)
         guard mkdtemp(&template) != nil else { say(i18n.format("Couldn't write %s", target)); return 1 }
@@ -42,6 +44,7 @@ enum SelfUpdate {
         case .broken?: say(i18n.translate("The downloaded file looks broken; nothing changed.")); return 1
         case nil: break
         }
+        Interrupt.stopToolsOnSignal(false)
         guard rename(work + "/macup", target) == 0 else { say(i18n.format("Couldn't write %s", target)); return 1 }
         say(i18n.format("macup updated: %s → %s", Env.version, version))
         return 0

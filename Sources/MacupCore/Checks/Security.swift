@@ -58,13 +58,18 @@ extension Checks {
 
     static func timeMachine(_ run: Run) {
         let out = run.out
-        let destination = run.shell.capture(["tmutil", "destinationinfo"], stdin: .inherit)
+        func unanswered() {
+            run.look("time_machine", .unknown)
+            out.info("Time Machine: tmutil did not answer")
+        }
+        guard let destination = run.shell.capture(["tmutil", "destinationinfo"], stdin: .inherit, seconds: run.probeSeconds) else { return unanswered() }
         guard destination.status == 0, destination.output.contains("Name") else {
             run.look("time_machine", .warn)
             out.warn("Time Machine: no backup destination configured — not using backups? hide this: skip = check.time_machine in %s", run.env.paths.tildify(run.env.conf))
             return
         }
-        guard let latest = latestBackup(run.shell.capture(["tmutil", "latestbackup"], stdin: .inherit).output) else {
+        guard let backups = run.shell.capture(["tmutil", "latestbackup"], stdin: .inherit, seconds: run.probeSeconds) else { return unanswered() }
+        guard let latest = latestBackup(backups.output) else {
             run.look("time_machine", .unknown)
             run.unseen("time_machine", part: "protection")
             out.info("Time Machine: configured (last backup date needs Full Disk Access for Terminal)")

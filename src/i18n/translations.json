@@ -219,6 +219,10 @@
     "uk": "macup встановлено через Homebrew. Онови його так: brew upgrade macup",
     "ru": "macup установлен через Homebrew. Обновите его так: brew upgrade macup"
   },
+  "Time Machine: tmutil did not answer": {
+    "uk": "Time Machine: tmutil не відповів",
+    "ru": "Time Machine: tmutil не ответил"
+  },
   "Disk: free space could not be read": {
     "uk": "Диск: не вдалося дізнатися вільне місце",
     "ru": "Диск: не удалось узнать свободное место"

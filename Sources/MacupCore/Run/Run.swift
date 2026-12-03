@@ -108,7 +108,10 @@ public final class Run {
         Bash.lines(text).filter { !$0.isEmpty }.count
     }
 
-    public func kb(_ path: String) -> Int64 { Size.kb(path, shell: shell) }
+    public func kb(_ path: String) -> Int64 { Size.kb(path, shell: shell, seconds: log.stepSeconds) }
+
+    /// How long a tool that only answers a question (a version, a status) may take: a hung one would keep the lock.
+    var probeSeconds: Int { min(60, log.stepSeconds) }
 
     public func kbl(_ paths: String) -> Int64 {
         Bash.lines(paths).filter { !$0.isEmpty && !Run.isSymlink($0) }.reduce(0) { $0 + kb($1) }

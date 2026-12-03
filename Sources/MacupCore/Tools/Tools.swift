@@ -168,7 +168,10 @@ enum Tools {
         func tool(_ name: String, _ version: String) {
             if !version.isEmpty { tools += (tools.isEmpty ? "" : " · ") + "\(name) \(version)" }
         }
-        func output(_ argv: [String], stderr: Shell.Out = .null) -> String { capture(shell, 0, argv, stderr: stderr).text }
+        func output(_ argv: [String], stderr: Shell.Out = .null) -> String {
+            let answer = capture(shell, run.probeSeconds, argv, stderr: stderr)
+            return answer.status == 124 ? "" : answer.text
+        }
         if shell.have("swift") { tool("Swift", swiftVersion(output(["swift", "--version"], stderr: .stdout))) }
         if shell.have("pod") { tool("CocoaPods", Bash.substitution(output(["pod", "--version"]))) }
         if shell.have("flutter") {

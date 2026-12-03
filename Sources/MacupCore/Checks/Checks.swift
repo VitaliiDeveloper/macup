@@ -52,13 +52,13 @@ enum Checks {
         if swapLines.count > 1, let swapFiles = Int64(Awk.field(swapLines[1], 3)), swapFiles >= 1_048_576 {
             out.info("Swap files: %s of the used space (macOS removes them on restart)", Size.hum(swapFiles))
         }
-        let smart = Bash.substitution(fields(run.shell.capture(["diskutil", "info", "disk0"], stdin: .inherit).output, containing: "SMART Status", separator: ": *")
+        let smart = Bash.substitution(fields(run.shell.capture(["diskutil", "info", "disk0"], stdin: .inherit, seconds: run.probeSeconds)?.output ?? "", containing: "SMART Status", separator: ": *")
             .map { $0 + "\n" }.joined())
         if !smart.isEmpty {
             run.look("disk_health", smart == "Verified" || smart == "Not Supported" ? .ok : .fail, [("smart", .text(smart))])
             if smart == "Verified" || smart == "Not Supported" { out.ok("Disk health (SMART): %s", smart) } else { out.fail("Disk health (SMART): %s — back up now", smart) }
         }
-        let snapshots = Bash.lines(run.shell.capture(["tmutil", "listlocalsnapshots", "/"], stdin: .inherit).output).filter { $0.contains("com.apple") }.count
+        let snapshots = Bash.lines(run.shell.capture(["tmutil", "listlocalsnapshots", "/"], stdin: .inherit, seconds: run.probeSeconds)?.output ?? "").filter { $0.contains("com.apple") }.count
         if snapshots > 0 { out.info("Local Time Machine snapshots: %s (macOS frees them automatically when space runs low)", String(snapshots)) }
     }
 
@@ -129,7 +129,11 @@ enum Checks {
         let state = run.shell.capture(["pmset", "-g", "batt"], stdin: .inherit)
         guard state.status == 0, state.output.contains("InternalBattery") else { return }
         let charge = firstPercent(state.output)
-        let power = run.shell.capture(["system_profiler", "SPPowerDataType"], stdin: .inherit).output
+        guard let power = run.shell.capture(["system_profiler", "SPPowerDataType"], stdin: .inherit, seconds: run.probeSeconds)?.output else {
+            run.look("battery", .unknown)
+            run.out.info("Battery: %s charged, %s cycles, %s%% capacity, %s", charge, "?", "?", "?")
+            return
+        }
         func first(_ key: String) -> String { fields(power, containing: key).first ?? "" }
         let cycles = first("Cycle Count"), condition = first("Condition"), capacity = first("Maximum Capacity").replacingOccurrences(of: "%", with: "")
         run.batteryCycles = cycles
@@ -162,7 +166,7 @@ enum Checks {
 extension Checks {
     /// `$(tool 2>/dev/null)`.
     static func output(_ run: Run, _ argv: [String]) -> String {
-        Bash.substitution(run.shell.capture(argv, stdin: .inherit).output)
+        Bash.substitution(run.shell.capture(argv, stdin: .inherit, seconds: run.probeSeconds)?.output ?? "")
     }
 
     /// `$(tool 2>/dev/null || echo fallback)`.

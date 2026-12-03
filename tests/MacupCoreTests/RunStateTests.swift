@@ -11,12 +11,12 @@ final class RunStateTests: XCTestCase {
 
     override func tearDown() { try? FileManager.default.removeItem(atPath: home) }
 
-    func makeRun(_ argv: [String], fakes: [String: String] = [:], output: Int32? = nil) throws -> Run {
+    func makeRun(_ argv: [String], fakes: [String: String] = [:], output: Int32? = nil, vars: [String: String] = [:]) throws -> Run {
         for (name, script) in fakes {
             try "#!/bin/bash\n\(script)\n".write(toFile: "\(home)/bin/\(name)", atomically: true, encoding: .utf8)
             chmod("\(home)/bin/\(name)", 0o755)
         }
-        let env = try Env(["HOME": home, "PATH": "\(home)/bin:/usr/bin:/bin", "MACUP_PATH": "keep"])
+        let env = try Env(["HOME": home, "PATH": "\(home)/bin:/usr/bin:/bin", "MACUP_PATH": "keep"].merging(vars) { $1 })
         let arguments = try Arguments.parse(argv)
         let settings = Settings(config: Config(env: env), env: env, cliSkip: arguments.cliSkip, cliOnly: arguments.cliOnly, cliEnable: arguments.cliEnable, cliLevel: arguments.level)
         let shell = Shell(env: env)
@@ -94,5 +94,28 @@ final class RunStateTests: XCTestCase {
         let disk = try XCTUnwrap(run.health.first { $0.id == "disk" })
         XCTAssertEqual(disk.state, .unknown)
         XCTAssertTrue(disk.values.isEmpty, "no made-up numbers")
+    }
+
+    func testAToolThatHangsIsStoppedAndItsAnswerIsUnknown() throws {
+        let hang = "sleep 30"
+        let text = home + "/out.txt", fd = open(text, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
+        defer { close(fd) }
+        let run = try makeRun(["check"], fakes: ["tmutil": hang, "brew": hang, "du": hang, "system_profiler": hang, "diskutil": hang,
+                                                 "pmset": "echo ' -InternalBattery-0 (id=1)\t80%; charging'"],
+                              output: fd, vars: ["MACUP_STEP_SECS": "1"])
+        try blob(home + "/folder", kilobytes: 10)
+        let started = Date()
+        Checks.timeMachine(run)
+        Updates.brew(run)
+        XCTAssertEqual(run.kb(home + "/folder"), 0)
+        Checks.battery(run)
+        Checks.disk(run)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 25, "each tool is stopped after its limit")
+        XCTAssertEqual(run.health.first { $0.id == "time_machine" }?.state, .unknown, "no answer is not \"no destination\"")
+        XCTAssertEqual(run.health.first { $0.id == "battery" }?.state, .unknown)
+        XCTAssertNil(run.health.first { $0.id == "disk_health" })
+        let said = try String(contentsOfFile: text, encoding: .utf8)
+        XCTAssertFalse(said.contains("up to date"), said)
+        XCTAssertTrue(said.contains("Homebrew: could not check for updates"), said)
     }
 }

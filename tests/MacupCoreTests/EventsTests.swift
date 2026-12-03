@@ -236,4 +236,17 @@ final class EventsTests: XCTestCase {
             XCTAssertFalse((line["message"] as? String ?? "").isEmpty)
         }
     }
+
+    func testAPartTheRunDoesNotHaveAddsNothingToTheResult() throws {
+        let run = try makeRun(["check", "--json", "--events", "--only", "check.sizes"])
+        run.parts = run.plannedParts()
+        XCTAssertFalse(run.parts.contains("updates") || run.parts.contains("cleanup"), "\(run.parts)")
+        Updates.run(run)
+        XCTAssertTrue(run.updateSources.isEmpty, "sources are empty in a check without any updates: \(run.updateSources)")
+        try FileManager.default.createDirectory(atPath: home + "/.Trash", withIntermediateDirectories: true)
+        chmod(home + "/.Trash", 0)
+        defer { chmod(home + "/.Trash", 0o755) }
+        Checks.sizes(run)
+        XCTAssertTrue(run.unseen.isEmpty, "no part done line would carry it: \(run.unseen)")
+    }
 }

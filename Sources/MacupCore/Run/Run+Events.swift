@@ -43,12 +43,15 @@ extension Run {
         events?.send("{\"event\":\"update\"," + update.json.dropFirst())
     }
 
-    /// macos, app_store or app: ok, offline, unavailable, or off when this run leaves it out.
-    func source(_ source: String, _ state: String) { updateSources[source] = state }
+    /// macos, app_store or app: ok, offline, unavailable, or off when this run leaves it out. Only in a run with an updates
+    /// part: the result says what its part lines said.
+    func source(_ source: String, _ state: String) {
+        if parts.contains("updates") { updateSources[source] = state }
+    }
 
-    /// What macOS hid for want of Full Disk Access.
+    /// What macOS hid for want of Full Disk Access, in a part this run has.
     func unseen(_ what: String, part: String) {
-        if !unseen.contains(where: { $0.what == what }) { unseen.append((part, what)) }
+        if parts.contains(part), !unseen.contains(where: { $0.what == what }) { unseen.append((part, what)) }
     }
 
     /// A check is measuring what a task can clean.

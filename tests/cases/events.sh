@@ -46,9 +46,14 @@ ev_home(){ # a fixture home with two App Store apps: one Apple's lookup knows, o
     printf '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>%s</string><key>CFBundleShortVersionString</key><string>1.0</string></dict></plist>' \
       "${app#*:}" >"$home/Applications/${app%:*}.app/Contents/Info.plist"
   done
+  # a launch agent of an app that is gone: the only startup leftover, since /Library is the empty $work/evlib
+  mkdir -p "$home/Library/LaunchAgents"
+  printf '<?xml version="1.0"?><plist version="1.0"><dict><key>Label</key><string>com.example.gone</string><key>ProgramArguments</key><array><string>/Applications/Gone.app/Contents/MacOS/Gone</string></array></dict></plist>' \
+    >"$home/Library/LaunchAgents/com.example.gone.plist"
 }
 home="$work/ev"; ev_home "$home"
-ev_env=(HOME="$home" MACUP_PATH=keep MACUP_APPS="$home/Applications" PATH="$EB:$work/bin:/usr/bin:/bin:/usr/sbin:/sbin" MACUP_BY=app)
+mkdir -p "$work/evlib"
+ev_env=(HOME="$home" MACUP_PATH=keep MACUP_APPS="$home/Applications" PATH="$EB:$work/bin:/usr/bin:/bin:/usr/sbin:/sbin" MACUP_BY=app MACUP_SYSLIB="$work/evlib")
 fake_first "$EB" softwareupdate "${ev_env[@]}" || return 1
 fake_first "$EB" curl "${ev_env[@]}" || return 1
 ev_only=check.system,check.disk,check.memory,check.battery,check.security,check.startup,check.macos_updates,check.crashes,update.mas,update.apps,clean.logs,clean.quicklook,clean.reports,clean.editors,clean.browsers,clean.app_caches,clean.trash,clean.orphan_agents,clean.orphan_data
@@ -86,7 +91,7 @@ byid = {h["id"]: h for h in health}
 assert byid["disk"]["free_kb"] == 200000000 and byid["disk"]["total_kb"] == 500000000 and byid["disk"]["state"] == "ok"
 assert byid["memory"]["free_pct"] == 48 and byid["battery"]["max_pct"] == 91 and byid["battery"]["cycles"] == 212 and byid["disk_health"]["smart"] == "Verified"
 assert byid["crashes"]["names"] == [] and isinstance(byid["uptime"]["days"], int)
-assert byid["startup_orphans"]["state"] == "warn" and byid["startup_orphans"]["names"] == ["Zoom Communications", "TeamViewer Germany GmbH"], byid["startup_orphans"]
+assert byid["startup_orphans"]["state"] == "warn" and byid["startup_orphans"]["names"] == ["Example"], byid["startup_orphans"]
 assert all(h["state"] in ("ok", "warn", "fail", "unknown") for h in health)
 assert {s["source"]: s["state"] for s in sources} == {"macos": "ok", "app_store": "ok", "app": "offline"}, sources
 assert [s["source"] for s in sources] == ["macos", "app_store", "app"]

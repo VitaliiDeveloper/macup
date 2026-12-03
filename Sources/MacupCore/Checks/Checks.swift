@@ -18,12 +18,12 @@ enum Checks {
     }
 
     static func macOS(_ run: Run) {
-        let uptime = Uptime.text(output(run, ["uptime"]))
+        let uptime = Uptime.text(probe(run, ["uptime"]))
         let boot = records(run.shell.capture(["sysctl", "-n", "kern.boottime"], stdin: .inherit).output).first.map { Awk.int(Awk.number(field($0, 2, separator: "sec = "))) }
         let now = Int64(time(nil))
         let days = (now - (boot ?? now)) / 86400
-        let version = output(run, ["sw_vers", "-productVersion"]), build = output(run, ["sw_vers", "-buildVersion"])
-        let model = output(run, ["sysctl", "-n", "hw.model"])
+        let version = probe(run, ["sw_vers", "-productVersion"]), build = probe(run, ["sw_vers", "-buildVersion"])
+        let model = probe(run, ["sysctl", "-n", "hw.model"])
         run.look("uptime", days >= 14 ? .warn : .ok, [("days", .int(days))])
         if days >= 14 {
             run.out.warn("macOS %s (%s) · %s · up %s — restart recommended (%s days without restart)", version, build, model, uptime, String(days))
@@ -166,6 +166,11 @@ enum Checks {
 extension Checks {
     /// `$(tool 2>/dev/null)`.
     static func output(_ run: Run, _ argv: [String]) -> String {
+        Bash.substitution(run.shell.capture(argv, stdin: .inherit).output)
+    }
+
+    /// `output` of a tool that only answers a question: stopped after `probeSeconds`, nothing when it was.
+    static func probe(_ run: Run, _ argv: [String]) -> String {
         Bash.substitution(run.shell.capture(argv, stdin: .inherit, seconds: run.probeSeconds)?.output ?? "")
     }
 

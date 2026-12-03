@@ -283,6 +283,20 @@ out=$(install_remote); rc=$?
   && ! grep -qE 'Finishing the update|macup-install|is installed:' <<<"$out" \
   && [ "$(ls -A "$ihome/.local/bin")" = macup ] && pass "install.sh | bash: the release binary through the bootstrap, a 3.0 copy elsewhere removed" || { fail "install.sh remote ($rc): $out"; ls -A "$ihome/.local/bin"; }
 
+# a schedule that ran a copy it removes runs the installed one, loaded again; a schedule of another file is left alone
+iplist="$ihome/Library/LaunchAgents/com.vitaliideveloper.macup.plist"; mkdir -p "${iplist%/*}"
+ischedule(){ printf '<plist version="1.0">\n<dict>\n  <key>ProgramArguments</key>\n  <array>%s<string>%s</string><string>check</string></array>\n</dict>\n</plist>\n' "$1" "$2" >"$iplist"; }
+printf '#!/bin/bash\n# macup\nMACUP_VERSION="2.9.1"\n' >"$ihome/sys/usr/local/bin/macup"; ischedule '<string>/bin/bash</string>' "$ihome/sys/usr/local/bin/macup"; rm -f "$ihome/launchctl.log"
+out=$(install_remote); rc=$?
+[ $rc = 0 ] && [ ! -e "$ihome/sys/usr/local/bin/macup" ] && grep -qF "<array><string>$(cd "$ihome/.local/bin" && pwd)/macup</string><string>check</string></array>" "$iplist" \
+  && [ "$(tail -2 "$ihome/launchctl.log")" = "bootout gui/$(id -u)/com.vitaliideveloper.macup"$'\n'"bootstrap gui/$(id -u) $iplist" ] \
+  && pass "install.sh: the schedule of a copy it removes runs the installed macup, loaded again" || { fail "install.sh, schedule of a removed copy ($rc): $out"; cat "$iplist" "$ihome/launchctl.log"; }
+printf '#!/bin/bash\n# macup\nMACUP_VERSION="2.9.1"\n' >"$ihome/sys/usr/local/bin/macup"; ischedule '' "$ihome/elsewhere/macup"; cp "$iplist" "$work/iplist"; rm -f "$ihome/launchctl.log"
+out=$(install_remote); rc=$?
+[ $rc = 0 ] && [ ! -e "$ihome/sys/usr/local/bin/macup" ] && cmp -s "$iplist" "$work/iplist" && [ ! -e "$ihome/launchctl.log" ] \
+  && pass "install.sh: a schedule of another file is left alone" || { fail "install.sh, schedule of another file ($rc): $out"; cat "$iplist" "$ihome/launchctl.log"; }
+rm -f "$iplist"
+
 cp "$work/macup-2.9.2" "$ihome/.local/bin/macup"; : >"$FAKE_REMOTE/curl.log"; out=$(FAKE_UID=0 install_remote); rc=$?
 [ $rc = 1 ] && grep -qx '.*The installer does not need sudo: run it as yourself.' <<<"$out" && cmp -s "$ihome/.local/bin/macup" "$work/macup-2.9.2" && [ ! -s "$FAKE_REMOTE/curl.log" ] \
   && [ "$(ls -A "$ihome/.local/bin")" = macup ] && pass "install.sh as root: refused before anything is downloaded or written" || { fail "install.sh as root ($rc): $out"; ls -A "$ihome/.local/bin"; }

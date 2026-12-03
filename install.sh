@@ -137,6 +137,12 @@ text(){ # message id
   uk:root)    echo "Встановлювач не потребує sudo: запусти його від свого імені." ;;
   ru:root)    echo "Установщику не нужен sudo: запустите его от своего имени." ;;
   *:root)     echo "The installer does not need sudo: run it as yourself." ;;
+  uk:sched)   echo "Розклад тепер запускає" ;;
+  ru:sched)   echo "Расписание теперь запускает" ;;
+  *:sched)    echo "The schedule now runs" ;;
+  uk:launchd) echo "launchd не прийняв оновлений розклад; він запрацює після наступного входу в систему." ;;
+  ru:launchd) echo "launchd не принял обновлённое расписание; оно заработает после следующего входа в систему." ;;
+  *:launchd)  echo "launchd did not take the updated schedule; it applies after the next login." ;;
   esac
 }
 tld(){ echo "$1" | sed "s|^$HOME|~|"; }
@@ -176,11 +182,23 @@ VER=$(MACUP_LANG="$lang" MACUP_FROM_INSTALLER=1 "$TMP" version </dev/null | sed 
 mv -f "$TMP" "$TARGET" || die "$(text write) $TARGET"
 say "$(text inst): macup $VER → $(tld "$TARGET")"
 
+PLIST="$HOME/Library/LaunchAgents/com.vitaliideveloper.macup.plist"
+repoint(){ # removed copy: a schedule that ran it runs the installed one (without 2.9's /bin/bash) and is loaded again
+  local domain from to
+  grep -qF "<string>$1</string>" "$PLIST" 2>/dev/null || return 0
+  domain="gui/$(id -u)"; from=$(printf '%s' "$1" | sed 's/[][\.*^$|]/\\&/g'); to=$(printf '%s' "$TARGET" | sed 's/[\&|]/\\&/g')
+  sed -e 's|<array><string>/bin/bash</string>|<array>|' -e "s|<string>$from</string>|<string>$to</string>|" "$PLIST" >"$PLIST.new" \
+    && mv -f "$PLIST.new" "$PLIST" || { rm -f "$PLIST.new"; say "$(text write) $(tld "$PLIST")"; return 0; }
+  say "$(text sched): $(tld "$TARGET")"
+  launchctl bootout "$domain/com.vitaliideveloper.macup" 2>/dev/null || launchctl unload "$PLIST" 2>/dev/null
+  launchctl bootstrap "$domain" "$PLIST" 2>/dev/null || { sleep 1; launchctl bootstrap "$domain" "$PLIST" 2>/dev/null; } \
+    || launchctl load -w "$PLIST" 2>/dev/null || say "$(text launchd)"
+}
 # tests put the system's bin folders under MACUP_SYSROOT, so the suite never reaches this Mac's own copies
 for old in "$HOME/.npm-global/bin/macup" "${MACUP_SYSROOT:-}/usr/local/bin/macup" "${MACUP_SYSROOT:-}/opt/homebrew/bin/macup"; do
   case "$(readlink "$old" 2>/dev/null)" in */Cellar/macup/*) continue ;; esac   # Homebrew's own link: brew uninstall macup
   if [ "$old" != "$TARGET" ] && [ -f "$old" ] && grep -q '^# macup' "$old" 2>/dev/null && grep -q '^MACUP_VERSION=' "$old" 2>/dev/null; then
-    rm -f "$old" && say "$(text old): $(tld "$old")"
+    rm -f "$old" && say "$(text old): $(tld "$old")" && repoint "$old"
   fi
 done
 

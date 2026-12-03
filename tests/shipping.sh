@@ -5,6 +5,7 @@
 # tests/run.sh calls it; it also runs on its own.
 cd "$(dirname "$0")/.." || exit 1
 work=$(mktemp -d "${TMPDIR:-/tmp}/macup-shipping.XXXXXX"); trap 'rm -rf "$work"' EXIT
+unset ZDOTDIR   # the installer would edit this Mac's own .zshrc there
 failed=0; pass(){ echo "PASS $*"; }; fail(){ echo "FAIL $*"; failed=1; }
 sum256(){ shasum -a 256 "$1" | awk '{print $1}'; }
 
@@ -296,6 +297,15 @@ out=$(install_remote); rc=$?
 [ $rc = 0 ] && [ ! -e "$ihome/sys/usr/local/bin/macup" ] && cmp -s "$iplist" "$work/iplist" && [ ! -e "$ihome/launchctl.log" ] \
   && pass "install.sh: a schedule of another file is left alone" || { fail "install.sh, schedule of another file ($rc): $out"; cat "$iplist" "$ihome/launchctl.log"; }
 rm -f "$iplist"
+
+# PATH goes to the rc file of the login shell, ZDOTDIR's .zshrc for zsh, and the hint names it
+rm -f "$ihome/.zshrc" "$ihome/.bash_profile"; mkdir -p "$ihome/zdot"; out=$(ZDOTDIR="$ihome/zdot" SHELL=/bin/zsh install_remote); rc=$?
+[ $rc = 0 ] && grep -qx 'export PATH=".*/.local/bin:$PATH"' "$ihome/zdot/.zshrc" && [ ! -e "$ihome/.zshrc" ] && [ ! -e "$ihome/.bash_profile" ] \
+  && grep -q '(or: source ~/zdot/.zshrc)$' <<<"$out" && pass "install.sh: PATH in ZDOTDIR's .zshrc" || { fail "install.sh, ZDOTDIR ($rc): $out"; ls -A "$ihome"; }
+rm -rf "$ihome/zdot"; out=$(SHELL=/bin/bash install_remote); rc=$?
+[ $rc = 0 ] && grep -qx 'export PATH=".*/.local/bin:$PATH"' "$ihome/.bash_profile" && grep -q '(or: source ~/.bash_profile)$' <<<"$out" \
+  && out=$(SHELL=/bin/bash install_remote) && [ "$(grep -c '# macup' "$ihome/.bash_profile")" = 1 ] \
+  && pass "install.sh: PATH in .bash_profile for a bash login shell, once" || { fail "install.sh, bash ($rc): $out"; cat "$ihome/.bash_profile"; }
 
 cp "$work/macup-2.9.2" "$ihome/.local/bin/macup"; : >"$FAKE_REMOTE/curl.log"; out=$(FAKE_UID=0 install_remote); rc=$?
 [ $rc = 1 ] && grep -qx '.*The installer does not need sudo: run it as yourself.' <<<"$out" && cmp -s "$ihome/.local/bin/macup" "$work/macup-2.9.2" && [ ! -s "$FAKE_REMOTE/curl.log" ] \

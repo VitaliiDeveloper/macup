@@ -122,9 +122,9 @@ text(){ # message id
   uk:finish)  echo "Готово. Далі:" ;;
   ru:finish)  echo "Готово. Дальше:" ;;
   *:finish)   echo "Done. Next:" ;;
-  uk:reload)  echo "відкрий нове вікно Terminal (або: source ~/.zshrc)" ;;
-  ru:reload)  echo "откройте новое окно Terminal (или: source ~/.zshrc)" ;;
-  *:reload)   echo "open a new Terminal window (or: source ~/.zshrc)" ;;
+  uk:reload)  echo "відкрий нове вікно Terminal (або: source $(tld "$RC"))" ;;
+  ru:reload)  echo "откройте новое окно Terminal (или: source $(tld "$RC"))" ;;
+  *:reload)   echo "open a new Terminal window (or: source $(tld "$RC"))" ;;
   uk:menu)    echo "меню" ;;
   ru:menu)    echo "меню" ;;
   *:menu)     echo "menu" ;;
@@ -203,11 +203,13 @@ for old in "$HOME/.npm-global/bin/macup" "${MACUP_SYSROOT:-}/usr/local/bin/macup
 done
 
 NEED_RELOAD=""
+# zsh reads its .zshrc from ZDOTDIR; Terminal starts bash as a login shell, which reads .bash_profile
+ZRC="${ZDOTDIR:-$HOME}/.zshrc"; RC=$ZRC; case "${SHELL:-}" in */bash) RC="$HOME/.bash_profile" ;; esac
 case ":$PATH:" in *":$BIN_DIR:"*) ;; *)
   case "$BIN_DIR" in "$HOME"/*) PDIR="\$HOME${BIN_DIR#"$HOME"}" ;; *) PDIR="$BIN_DIR" ;; esac
   LINE="export PATH=\"$PDIR:\$PATH\""
-  for rc in "$HOME/.zshrc" "$HOME/.bash_profile"; do
-    if [ "$rc" = "$HOME/.zshrc" ] || [ -f "$rc" ]; then
+  for rc in "$ZRC" "$HOME/.bash_profile"; do
+    if [ "$rc" = "$ZRC" ] || [ "$rc" = "$RC" ] || [ -f "$rc" ]; then
       grep -qF "$LINE" "$rc" 2>/dev/null || { printf '\n# macup\n%s\n' "$LINE" >>"$rc"; say "$(text path): $(tld "$rc")"; }
     fi
   done

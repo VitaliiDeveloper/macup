@@ -220,4 +220,20 @@ final class EventsTests: XCTestCase {
         XCTAssertEqual(parsed["date"] as? String, Reports.date("/x/macup_a\"b\\c.md"))
         XCTAssertTrue(parsed["mode"] is NSNull)
     }
+
+    func testARejectedCommandLineIsARefusedLineWithEvents() throws {
+        let env = try Env(["HOME": home, "PATH": "/usr/bin:/bin", "MACUP_PATH": "keep"])
+        for (failure, status) in [(Arguments.Failure.badLevel, Int32(2)), (.badLang, 2), (.unknownCommand("chek", lang: .en), 1)] {
+            var fds: [Int32] = [0, 0]
+            pipe(&fds)
+            XCTAssertEqual(OneOff.rejected(failure, env: env, translations: "{}", events: true, fd: fds[1]), status)
+            close(fds[1])
+            let text = String(decoding: FileHandle(fileDescriptor: fds[0], closeOnDealloc: true).readDataToEndOfFile(), as: UTF8.self)
+            XCTAssertEqual(text.filter { $0 == "\n" }.count, 1, text)
+            let line = try object(text)
+            XCTAssertEqual(line["event"] as? String, "refused")
+            XCTAssertEqual(line["code"] as? String, "bad_argument")
+            XCTAssertFalse((line["message"] as? String ?? "").isEmpty)
+        }
+    }
 }

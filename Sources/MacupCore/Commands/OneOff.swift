@@ -74,21 +74,27 @@ public enum OneOff {
 
     /// What 2.9's arguments.sh says and exits with for a command line it rejects. core.sh has read the language by then: a config
     /// sed cannot read says so first.
-    public static func rejected(_ failure: Arguments.Failure, env: Env, translations: String) -> Int32 {
+    public static func rejected(_ failure: Arguments.Failure, env: Env, translations: String, events: Bool = false, fd: Int32 = 1) -> Int32 {
         let shell = Shell(env: env), initial = Lang.initial(env: env, config: Config(env: env), shell: shell)
+        let text: String, status: Int32
         switch failure {
         case .badLevel:
-            Shell.writeText("--level: safe | standard | aggressive\n", to: 1)
-            return 2
+            (text, status) = ("--level: safe | standard | aggressive\n", 2)
         case .badLang:
-            Shell.writeText("--lang: en | uk | ru\n", to: 1)
-            return 2
+            (text, status) = ("--lang: en | uk | ru\n", 2)
         case .unknownCommand(let word, let lang):
             let i18n = I18n(lang: lang ?? initial, translationsJSON: translations)
-            Shell.writeText(i18n.format("Unknown command: %s", args: [word]) + "\n"
-                            + i18n.translate("Type  macup  for the menu or  macup help  for all commands.") + "\n", to: 1)
-            return 1
+            text = i18n.format("Unknown command: %s", args: [word]) + "\n"
+                + i18n.translate("Type  macup  for the menu or  macup help  for all commands.") + "\n"
+            status = 1
         }
+        // a program that asked for --events reads one JSON line, never plain text
+        if events {
+            Events(fd: fd).end(Events.refused(code: "bad_argument", message: Bash.substitution(text), pid: nil, holder: nil))
+        } else {
+            Shell.writeText(text, to: fd)
+        }
+        return status
     }
 
     /// 127 and bash's message when the tool is not there.

@@ -173,6 +173,17 @@ final class EventsTests: XCTestCase {
         XCTAssertFalse(Updates.isNewer("1.9", than: "1.10"))
     }
 
+    func testAppStoreOfTheMacsRegion() {
+        XCTAssertEqual(Updates.storeCountry("UA"), "ua")
+        XCTAssertEqual(Updates.storeCountry("de"), "de")
+        XCTAssertEqual(Updates.storeCountry(nil), "us", "region unknown")
+        XCTAssertEqual(Updates.storeCountry(""), "us")
+        XCTAssertEqual(Updates.storeCountry("001"), "us", "the world is no store")
+        XCTAssertEqual(Updates.storeCountry("USA"), "us")
+        XCTAssertEqual(Updates.lookupURL(bundleID: "com.example.known", country: "ua"),
+                       "https://itunes.apple.com/lookup?bundleId=com.example.known&country=ua")
+    }
+
     func testHistoryKeepsWhoRanItWhatWentToTheTrashAndTheReport() throws {
         let env = try Env(["HOME": home])
         try FileManager.default.createDirectory(atPath: (env.history as NSString).deletingLastPathComponent, withIntermediateDirectories: true)

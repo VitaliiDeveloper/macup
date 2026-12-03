@@ -51,6 +51,7 @@ public enum MainPass {
         let run = Run(env: env, arguments: arguments, settings: settings, shell: shell, out: out, report: report, lock: lock, started: started, previous: previous)
         // a reader that went away ends the run as 2.9's EXIT trap did: no report, nothing of the run left behind, 141
         Interrupt.install({ interrupted(run) }, pipeClosed: { run.end(141) }, shell: shell)
+        if arguments.dry { Interrupt.stopToolsOnSignal(true) }
         out.body = FileHandle(forWritingAtPath: report.body)
         if arguments.json { out.colors = .off; out.json = true }
         // --quiet: only the summary is printed (--json: only the JSON); everything is still in the report

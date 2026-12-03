@@ -90,9 +90,9 @@ extension Updates {
         let out = run.out
         out.step("App Store")
         var behind: [UpdateItem] = [], unknown: [String] = [], answered = 0
-        let apps = appStoreApps(run)
+        let apps = appStoreApps(run), country = storeCountry(Locale.current.region?.identifier)
         for app in apps {
-            let answer = timedOutput(run, 30, ["curl", "-fsS", "--max-time", "20", "https://itunes.apple.com/lookup?bundleId=" + app.id])
+            let answer = timedOutput(run, 30, ["curl", "-fsS", "--max-time", "20", lookupURL(bundleID: app.id, country: country)])
             guard answer.status == 0 else {
                 // offline: no need to wait out the time limit once for every app
                 if answered == 0 { break }
@@ -135,6 +135,17 @@ extension Updates {
             }
         }
         return found
+    }
+
+    /// The App Store of the Mac's region; the US one when the region is unknown or no country (001 is the world).
+    static func storeCountry(_ region: String?) -> String {
+        guard let region, region.unicodeScalars.count == 2,
+              region.unicodeScalars.allSatisfy({ ("A"..."Z").contains($0) || ("a"..."z").contains($0) }) else { return "us" }
+        return region.lowercased()
+    }
+
+    static func lookupURL(bundleID: String, country: String) -> String {
+        "https://itunes.apple.com/lookup?bundleId=\(bundleID)&country=\(country)"
     }
 
     /// The version in an answer of Apple's lookup; nil when it knows no such app.

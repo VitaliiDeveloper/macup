@@ -38,6 +38,7 @@ extension Cleanup {
 
     /// With --events each item is said as it starts and ends, and a signal waits for its end: stopped then lists it.
     static func execute(_ run: Run, _ index: Int) {
+        Interrupt.stopToolsOnSignal(false)   // a pick after a check: what a clean does is never cut short
         let candidate = run.candidates.list[index]
         guard let events = run.events else {
             let cleaned = clean(run, index)

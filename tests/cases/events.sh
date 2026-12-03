@@ -5,7 +5,7 @@
 EB="$work/evbin"; mkdir -p "$EB"; fakes "$EB" df diskutil tmutil brew
 cat >"$EB/softwareupdate" <<'FAKE'
 #!/bin/bash
-: >"$HOME/su.started"; sleep "${FAKE_SU_SLEEP:-0}"
+echo $$ >"$HOME/su.started"; sleep "${FAKE_SU_SLEEP:-0}" & echo $! >"$HOME/su.sleep"; wait
 printf 'Software Update Tool\n\nFinding available software\nSoftware Update found the following new or updated software:\n'
 printf '* Label: macOS Sequoia 15.1-24B83\n\tTitle: macOS Sequoia 15.1, Version: 15.1, Size: 6283533KiB, Recommended: YES, Action: restart, \n'
 FAKE
@@ -103,7 +103,7 @@ assert found and all(set(f) >= {"key", "task", "level", "kb", "opt_in", "in_clea
 assert any(f["task"] == "clean.editors" and f["name"] for f in found) and all(f["name"] == "" for f in found if f["task"] in ("clean.logs", "clean.trash", "clean.quicklook"))
 assert result["needs_attention"] and all(isinstance(text, str) for text in result["needs_attention"]) and "log" in result
 ' && [ $rc = 0 ] && pass "--events: a check is told line by line, and the lines add up to the result" || { fail "--events check (rc=$rc)"; head -c 3000 "$work/ev.jsonl"; cat "$work/ev.err"; }
-grep -q 'itunes.apple.com/lookup?bundleId=com.example.known' "$home/calls.log" && pass "--events without mas: App Store versions from Apple's lookup" || fail "no lookup: $(cat "$home/calls.log")"
+grep -qE 'itunes\.apple\.com/lookup\?bundleId=com\.example\.known&country=[a-z]{2}$' "$home/calls.log" && pass "--events without mas: App Store versions from Apple's lookup, in the Mac's store" || fail "no lookup: $(cat "$home/calls.log")"
 
 # --- offline: the first unanswered lookup ends it, instead of waiting out the time limit for every app
 rm -f "$home/calls.log"; env "${ev_env[@]}" FAKE_OFFLINE=1 macup_run check --json --events --only update.mas </dev/null >"$work/ev-offline.jsonl" 2>/dev/null
@@ -175,13 +175,16 @@ assert sum(l['event'] in ('result', 'stopped', 'refused') for l in lines) == 1
   && pass "--events and SIGTERM: the going item ends, stopped lists it, nothing after it is taken, 130" || { fail "--events SIGTERM in a clean (rc=$rc)"; cat "$work/evstop.jsonl"; }
 echo "$holder" | grep -qx 'mode=clean' && echo "$holder" | grep -qx 'by=app' && echo "$holder" | grep -qE '^started=[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}$' \
   && pass "the lock says what holds it: mode, who and since when" || fail "lock/run: $holder"
-rm -f "$home/su.started"
-env "${ev_env[@]}" FAKE_SU_SLEEP=3 macup_run check --json --events --only check.macos_updates </dev/null >"$work/evstop2.jsonl" 2>/dev/null & pid=$!
+# a check changes nothing, so the tool that is running is stopped at once instead of being waited for
+rm -f "$home/su.started" "$home/su.sleep"
+env "${ev_env[@]}" FAKE_SU_SLEEP=60 macup_run check --json --events --only check.macos_updates </dev/null >"$work/evstop2.jsonl" 2>/dev/null & pid=$!
 # shellcheck disable=SC2034  # waits, counts nothing
-for tries in $(seq 1 100); do [ -e "$home/su.started" ] && break; sleep 0.1; done
-kill -TERM "$pid" 2>/dev/null; wait "$pid"; rc=$?
+for tries in $(seq 1 100); do [ -s "$home/su.sleep" ] && break; sleep 0.1; done
+began=$SECONDS; kill -TERM "$pid" 2>/dev/null; wait "$pid"; rc=$?; took=$((SECONDS - began))
 ev_lines "$work/evstop2.jsonl" "assert lines[0]['event'] == 'start' and lines[-1]['event'] == 'stopped' and lines[-1]['outcomes'] == [], lines[-1]" && [ $rc = 130 ] \
-  && pass "--events and SIGTERM in a check: stopped, 130" || { fail "--events SIGTERM in a check (rc=$rc)"; cat "$work/evstop2.jsonl"; }
+  && [ "$took" -lt 15 ] && ! /bin/kill -0 "$(cat "$home/su.started")" 2>/dev/null && ! /bin/kill -0 "$(cat "$home/su.sleep")" 2>/dev/null \
+  && pass "--events and SIGTERM in a check: the running tool is stopped at once, stopped, 130" \
+  || { fail "--events SIGTERM in a check (rc=$rc, took ${took}s)"; cat "$work/evstop2.jsonl"; /bin/kill "$(cat "$home/su.sleep")" 2>/dev/null; }
 
 # --- a run that never began says why in one line
 LK="$home/Library/Application Support/macup/lock"; sleep 30 & holder_pid=$!

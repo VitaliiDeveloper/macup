@@ -77,7 +77,9 @@ rm -rf "$home"; mkdir -p "$home"; : >"$home/.config"   # a file where the config
 env HOME="$home" MACUP_LANG=en macup_run lang ru </dev/null >"$work/lang.out" 2>&1; rc=$?
 [ $rc = 1 ] && grep -qx "Couldn't write ~/.config/macup/config" "$work/lang.out" && pass "macup lang says when it cannot write the config" || { fail "macup lang on an unwritable config (rc=$rc)"; cat "$work/lang.out"; }
 
-# --- installer, from this checkout: it installs the binary built here
+# --- installer, from this checkout: it installs the binary built here; never where it would remove this Mac's own macup
+if ! grep -q 'MACUP_SYSROOT:-}/usr/local/bin/macup' install.sh; then fail "install.sh ignores MACUP_SYSROOT: the installer cases are not run"
+else
 install_home="$work/i"; mkdir -p "$install_home/.npm-global/bin"; printf '#!/bin/bash\n# macup — old\nMACUP_VERSION="1.1"\n' >"$install_home/.npm-global/bin/macup"; printf '#!/bin/bash\n# macup notes\n' >"$install_home/.npm-global/bin/other"
 # no test may hang the suite: after the limit it says what was running and stops the command
 lim(){ local secs=$1 pid watcher rc; shift; "$@" & pid=$!
@@ -85,13 +87,14 @@ lim(){ local secs=$1 pid watcher rc; shift; "$@" & pid=$!
   wait $pid; rc=$?; kill $watcher 2>/dev/null; wait $watcher 2>/dev/null; return $rc; }
 # install.sh takes the binary built last of .build/release and .build/debug
 built=.build/release/macup; [ .build/debug/macup -nt "$built" ] && built=.build/debug/macup
-lim 120 env HOME="$install_home" MACUP_PREFIX="$work/bin" /bin/bash ./install.sh --yes --lang uk --projects "~/Code, ~/Work" </dev/null >"$work/in" 2>&1; rc=$?
+lim 120 env HOME="$install_home" MACUP_PREFIX="$work/bin" MACUP_SYSROOT="$install_home/sys" /bin/bash ./install.sh --yes --lang uk --projects "~/Code, ~/Work" </dev/null >"$work/in" 2>&1; rc=$?
 [ $rc = 0 ] && [ ! -e "$install_home/.npm-global/bin/macup" ] && [ -e "$install_home/.npm-global/bin/other" ] && cmp -s "$work/bin/macup" "$built" && grep -q '^project_dirs = ~/Code, ~/Work' "$install_home/.config/macup/config" \
   && pass "install replaces an old copy, keeps unrelated files" || { fail "install (rc=$rc)"; cat "$work/in"; }
-lim 120 env HOME="$install_home" MACUP_PREFIX="$work/bin" /bin/bash ./install.sh --yes </dev/null >/dev/null 2>&1
+lim 120 env HOME="$install_home" MACUP_PREFIX="$work/bin" MACUP_SYSROOT="$install_home/sys" /bin/bash ./install.sh --yes </dev/null >/dev/null 2>&1
 grep -q '^project_dirs = ~/Code, ~/Work' "$install_home/.config/macup/config" && grep -q '^language = uk' "$install_home/.config/macup/config" && [ "$(grep -c '# macup' "$install_home/.zshrc")" = 1 ] \
   && pass "reinstall keeps settings" || fail "reinstall"
 /bin/bash ./install.sh --bogus >/dev/null 2>&1; [ $? = 2 ] && pass "installer rejects unknown options" || fail "installer options"
+fi
 
 # --- a mistyped task id is said, not silently matched to nothing; no HOME, no run
 home="$work/ids"; mkdir -p "$home/.config/macup"; printf 'language = en\nskip = check.tyme_machine\nenable = clean.trash\n' >"$home/.config/macup/config"

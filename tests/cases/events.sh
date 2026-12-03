@@ -126,7 +126,7 @@ assert data["cleanable"] and all("name" not in entry for entry in data["cleanabl
 # --- a clean: each item as it starts and ends, then the result
 ev_key(){ ev_lines "$work/ev.jsonl" "print([l[\"key\"] for l in lines if l[\"event\"] == \"found\" and l[\"task\"] == \"$1\"][0])"; }
 ql=$(ev_key clean.quicklook); trash=$(ev_key clean.trash)
-env "${ev_env[@]}" macup_run clean --pick "$ql,$trash,clean.nope:1" --json --events </dev/null >"$work/ev-clean.jsonl" 2>/dev/null; rc=$?
+env "${ev_env[@]}" macup_run clean --pick "$ql,$trash,clean.nope:1" --only "${ql%:*},${trash%:*}" --json --events </dev/null >"$work/ev-clean.jsonl" 2>/dev/null; rc=$?
 ev_lines "$work/ev-clean.jsonl" "
 start, last = lines[0], lines[-1]
 assert start['event'] == 'start' and start['mode'] == 'clean' and start['parts'] == ['cleanup'], start
@@ -146,7 +146,7 @@ tail -1 "$home/Library/Application Support/macup/history.csv" | grep -qE '^[0-9-
 # --- why an item stayed: macOS refused a removal (not_allowed, with what rm said), or its app is open
 logs=$(ev_key clean.logs); code=$(ev_lines "$work/ev.jsonl" 'print([l["key"] for l in lines if l["event"] == "found" and l["name"] == "Visual Studio Code"][0])')
 chmod 555 "$home/Library/Logs/SomeApp"
-env "${ev_env[@]}" FAKE_RUNNING="/Applications/Visual Studio Code.app/Contents/MacOS/Electron" macup_run clean --pick "$logs,$code" --json --events </dev/null >"$work/ev-why.jsonl" 2>/dev/null; rc=$?
+env "${ev_env[@]}" FAKE_RUNNING="/Applications/Visual Studio Code.app/Contents/MacOS/Electron" macup_run clean --pick "$logs,$code" --only "${logs%:*},${code%:*}" --json --events </dev/null >"$work/ev-why.jsonl" 2>/dev/null; rc=$?
 chmod 755 "$home/Library/Logs/SomeApp"
 ev_lines "$work/ev-why.jsonl" "
 done = {l['key']: {k: v for k, v in l.items() if k not in ('event', 'state')} for l in lines if l['event'] == 'item' and l['state'] == 'done'}
@@ -162,9 +162,9 @@ home="$work/evstop"; ev_home "$home"; ev_env[0]="HOME=$home"; ev_env[2]="MACUP_A
 env "${ev_env[@]}" macup_run check --json --only clean.quicklook,clean.trash </dev/null >"$work/evstop.json" 2>/dev/null
 ql=$(ev_lines "$work/evstop.json" 'print([c["key"] for c in lines[0]["cleanable"] if c["task"] == "clean.quicklook"][0])')
 trash=$(ev_lines "$work/evstop.json" 'print([c["key"] for c in lines[0]["cleanable"] if c["task"] == "clean.trash"][0])')
-env "${ev_env[@]}" FAKE_QL_SLEEP=3 macup_run clean --pick "$ql,$trash" --json --events </dev/null >"$work/evstop.jsonl" 2>/dev/null & pid=$!
+env "${ev_env[@]}" FAKE_QL_SLEEP=3 macup_run clean --pick "$ql,$trash" --only "${ql%:*},${trash%:*}" --json --events </dev/null >"$work/evstop.jsonl" 2>/dev/null & pid=$!
 # shellcheck disable=SC2034  # waits, counts nothing
-for tries in $(seq 1 100); do [ -e "$home/ql.started" ] && break; sleep 0.1; done
+for tries in $(seq 1 1200); do [ -e "$home/ql.started" ] && break; kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
 holder=$(cat "$home/Library/Application Support/macup/lock/run" 2>/dev/null)
 kill -TERM "$pid" 2>/dev/null; wait "$pid"; rc=$?
 ev_lines "$work/evstop.jsonl" "
@@ -188,7 +188,8 @@ ev_lines "$work/evstop2.jsonl" "assert lines[0]['event'] == 'start' and lines[-1
   || { fail "--events SIGTERM in a check (rc=$rc, took ${took}s)"; cat "$work/evstop2.jsonl"; /bin/kill -9 "$(cat "$home/su.sleep")" 2>/dev/null; }
 
 # --- a run that never began says why in one line
-LK="$home/Library/Application Support/macup/lock"; sleep 30 & holder_pid=$!
+# the holder lives until the test removes its file, however slow the runs below are
+LK="$home/Library/Application Support/macup/lock"; touch "$work/evhold"; (while [ -e "$work/evhold" ]; do sleep 0.2; done) & holder_pid=$!
 mkdir -p "$LK"; echo "$holder_pid" >"$LK/pid"; printf 'mode=clean\nby=terminal\nstarted=2026-12-03 14:02\n' >"$LK/run"
 env "${ev_env[@]}" macup_run check --json --events </dev/null >"$work/evbusy.jsonl" 2>/dev/null; rc=$?
 ev_lines "$work/evbusy.jsonl" "assert len(lines) == 1 and lines[0]['event'] == 'refused' and lines[0]['code'] == 'busy' and lines[0]['message'] and lines[0]['run'] == {'pid': $holder_pid, 'mode': 'clean', 'by': 'terminal', 'started': '2026-12-03 14:02'}, lines" \
@@ -196,7 +197,7 @@ ev_lines "$work/evbusy.jsonl" "assert len(lines) == 1 and lines[0]['event'] == '
 rm -f "$LK/run"; env "${ev_env[@]}" macup_run check --json --events </dev/null >"$work/evbusy.jsonl" 2>/dev/null; rc=$?
 ev_lines "$work/evbusy.jsonl" "assert lines[0]['code'] == 'busy' and lines[0]['run'] == {'pid': $holder_pid, 'mode': '', 'by': '', 'started': ''}, lines" && [ $rc = 1 ] \
   && pass "--events: busy with an older macup, which says nothing of its run" || { fail "--events busy, older (rc=$rc)"; cat "$work/evbusy.jsonl"; }
-kill "$holder_pid" 2>/dev/null; wait "$holder_pid" 2>/dev/null; rm -rf "$LK"
+rm -f "$work/evhold"; wait "$holder_pid" 2>/dev/null; rm -rf "$LK"
 env "${ev_env[@]}" macup_run check --json --events --only chek.disk </dev/null >"$work/evunk.jsonl" 2>/dev/null; rc=$?
 ev_lines "$work/evunk.jsonl" "assert len(lines) == 1 and lines[0]['code'] == 'unknown_task' and 'chek.disk' in lines[0]['message'] and 'run' not in lines[0], lines" && [ $rc = 2 ] \
   && pass "--events: an unknown task, 2" || { fail "--events unknown task (rc=$rc)"; cat "$work/evunk.jsonl"; }

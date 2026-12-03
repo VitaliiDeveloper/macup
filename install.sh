@@ -122,9 +122,9 @@ text(){ # message id
   uk:finish)  echo "Готово. Далі:" ;;
   ru:finish)  echo "Готово. Дальше:" ;;
   *:finish)   echo "Done. Next:" ;;
-  uk:reload)  echo "відкрий нове вікно Terminal (або: source ~/.zshrc)" ;;
-  ru:reload)  echo "откройте новое окно Terminal (или: source ~/.zshrc)" ;;
-  *:reload)   echo "open a new Terminal window (or: source ~/.zshrc)" ;;
+  uk:reload)  echo "відкрий нове вікно Terminal (або: source $(tld "$RC"))" ;;
+  ru:reload)  echo "откройте новое окно Terminal (или: source $(tld "$RC"))" ;;
+  *:reload)   echo "open a new Terminal window (or: source $(tld "$RC"))" ;;
   uk:menu)    echo "меню" ;;
   ru:menu)    echo "меню" ;;
   *:menu)     echo "menu" ;;
@@ -134,6 +134,15 @@ text(){ # message id
   uk:help)    echo "усі команди" ;;
   ru:help)    echo "все команды" ;;
   *:help)     echo "all commands" ;;
+  uk:root)    echo "Встановлювач не потребує sudo: запусти його від свого імені." ;;
+  ru:root)    echo "Установщику не нужен sudo: запустите его от своего имени." ;;
+  *:root)     echo "The installer does not need sudo: run it as yourself." ;;
+  uk:sched)   echo "Розклад тепер запускає" ;;
+  ru:sched)   echo "Расписание теперь запускает" ;;
+  *:sched)    echo "The schedule now runs" ;;
+  uk:launchd) echo "launchd не прийняв оновлений розклад; він запрацює після наступного входу в систему." ;;
+  ru:launchd) echo "launchd не принял обновлённое расписание; оно заработает после следующего входа в систему." ;;
+  *:launchd)  echo "launchd did not take the updated schedule; it applies after the next login." ;;
   esac
 }
 tld(){ echo "$1" | sed "s|^$HOME|~|"; }
@@ -141,6 +150,8 @@ say(){ printf '%s==>%s %s\n' "$bold" "$reset" "$*"; }
 die(){ printf '%s✗%s %s\n' "$red" "$reset" "$*" >&2; exit 1; }
 
 # ---------------------------------------------------------------- install
+# as root ~/.local/bin, the config and the shell's rc file would become root's
+[ "$(id -u)" = 0 ] && die "$(text root)"
 mkdir -p "$BIN_DIR" || die "mkdir $BIN_DIR"
 BIN_DIR=$(cd "$BIN_DIR" && pwd) || die "$BIN_DIR"; TARGET="$BIN_DIR/macup"
 # next to the target, so installing is a rename: a macup that is running keeps its old file
@@ -171,19 +182,34 @@ VER=$(MACUP_LANG="$lang" MACUP_FROM_INSTALLER=1 "$TMP" version </dev/null | sed 
 mv -f "$TMP" "$TARGET" || die "$(text write) $TARGET"
 say "$(text inst): macup $VER → $(tld "$TARGET")"
 
-for old in "$HOME/.npm-global/bin/macup" /usr/local/bin/macup /opt/homebrew/bin/macup; do
+PLIST="$HOME/Library/LaunchAgents/com.vitaliideveloper.macup.plist"
+repoint(){ # removed copy: a schedule that ran it runs the installed one (without 2.9's /bin/bash) and is loaded again
+  local domain from to
+  grep -qF "<string>$1</string>" "$PLIST" 2>/dev/null || return 0
+  domain="gui/$(id -u)"; from=$(printf '%s' "$1" | sed 's/[][\.*^$|]/\\&/g'); to=$(printf '%s' "$TARGET" | sed 's/[\&|]/\\&/g')
+  sed -e 's|<array><string>/bin/bash</string>|<array>|' -e "s|<string>$from</string>|<string>$to</string>|" "$PLIST" >"$PLIST.new" \
+    && mv -f "$PLIST.new" "$PLIST" || { rm -f "$PLIST.new"; say "$(text write) $(tld "$PLIST")"; return 0; }
+  say "$(text sched): $(tld "$TARGET")"
+  launchctl bootout "$domain/com.vitaliideveloper.macup" 2>/dev/null || launchctl unload "$PLIST" 2>/dev/null
+  launchctl bootstrap "$domain" "$PLIST" 2>/dev/null || { sleep 1; launchctl bootstrap "$domain" "$PLIST" 2>/dev/null; } \
+    || launchctl load -w "$PLIST" 2>/dev/null || say "$(text launchd)"
+}
+# tests put the system's bin folders under MACUP_SYSROOT, so the suite never reaches this Mac's own copies
+for old in "$HOME/.npm-global/bin/macup" "${MACUP_SYSROOT:-}/usr/local/bin/macup" "${MACUP_SYSROOT:-}/opt/homebrew/bin/macup"; do
   case "$(readlink "$old" 2>/dev/null)" in */Cellar/macup/*) continue ;; esac   # Homebrew's own link: brew uninstall macup
   if [ "$old" != "$TARGET" ] && [ -f "$old" ] && grep -q '^# macup' "$old" 2>/dev/null && grep -q '^MACUP_VERSION=' "$old" 2>/dev/null; then
-    rm -f "$old" && say "$(text old): $(tld "$old")"
+    rm -f "$old" && say "$(text old): $(tld "$old")" && repoint "$old"
   fi
 done
 
 NEED_RELOAD=""
+# zsh reads its .zshrc from ZDOTDIR; Terminal starts bash as a login shell, which reads .bash_profile
+ZRC="${ZDOTDIR:-$HOME}/.zshrc"; RC=$ZRC; case "${SHELL:-}" in */bash) RC="$HOME/.bash_profile" ;; esac
 case ":$PATH:" in *":$BIN_DIR:"*) ;; *)
   case "$BIN_DIR" in "$HOME"/*) PDIR="\$HOME${BIN_DIR#"$HOME"}" ;; *) PDIR="$BIN_DIR" ;; esac
   LINE="export PATH=\"$PDIR:\$PATH\""
-  for rc in "$HOME/.zshrc" "$HOME/.bash_profile"; do
-    if [ "$rc" = "$HOME/.zshrc" ] || [ -f "$rc" ]; then
+  for rc in "$ZRC" "$HOME/.bash_profile"; do
+    if [ "$rc" = "$ZRC" ] || [ "$rc" = "$RC" ] || [ -f "$rc" ]; then
       grep -qF "$LINE" "$rc" 2>/dev/null || { printf '\n# macup\n%s\n' "$LINE" >>"$rc"; say "$(text path): $(tld "$rc")"; }
     fi
   done
@@ -214,9 +240,10 @@ if [ -z "$PROJECTS" ] && [ "$INTERACTIVE" = 1 ]; then
     done
   fi
 fi
-if [ -n "$PROJECTS" ]; then
-  esc=$(printf '%s' "$PROJECTS" | sed 's/[|&]/\\&/g')
-  sed -i '' -E "s|^[[:space:]]*project_dirs[[:space:]]*=.*|project_dirs = $esc|" "$CONF" 2>/dev/null
+# written through a symlinked config, and added when the line is missing or commented out
+if [ -n "$PROJECTS" ] && [ -f "$CONF" ]; then
+  conf=$(PROJECTS="$PROJECTS" awk '/^[[:space:]]*project_dirs[[:space:]]*=/ { print "project_dirs = " ENVIRON["PROJECTS"]; done = 1; next }
+    { print } END { if (!done) print "project_dirs = " ENVIRON["PROJECTS"] }' "$CONF") && printf '%s\n' "$conf" >"$CONF"
 fi
 
 if [ "$INTERACTIVE" = 1 ] && ! command -v mas >/dev/null 2>&1 && command -v brew >/dev/null 2>&1; then

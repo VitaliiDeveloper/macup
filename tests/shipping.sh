@@ -1,10 +1,12 @@
 #!/bin/bash
+# shellcheck disable=SC2088  # a literal ~ is what users type into the installer
 # Shipping: tools/bump-formula.sh, install.sh, the 2.9 bootstrap and the Swift self-update against a fake GitHub release.
 # Nothing reaches the network: a fake curl serves $FAKE_REMOTE/raw/<ref>/<file> for raw.githubusercontent.com and
 # $FAKE_REMOTE/releases/<tag>/<file> for release assets, and writes every URL it was asked for to $FAKE_REMOTE/curl.log.
 # tests/run.sh calls it; it also runs on its own.
 cd "$(dirname "$0")/.." || exit 1
 work=$(mktemp -d "${TMPDIR:-/tmp}/macup-shipping.XXXXXX"); trap 'rm -rf "$work"' EXIT
+unset ZDOTDIR XDG_CONFIG_HOME   # the installer would edit this Mac's own .zshrc and config there
 failed=0; pass(){ echo "PASS $*"; }; fail(){ echo "FAIL $*"; failed=1; }
 sum256(){ shasum -a 256 "$1" | awk '{print $1}'; }
 
@@ -116,7 +118,13 @@ case " ${FAKE_LAUNCHCTL_FAIL:-} " in *" $1 "*) exit 1 ;; esac   # the subcommand
 [ "$1" = print ] && [ -n "${FAKE_PROGRAM:-}" ] && printf '\tprogram = %s\n' "$FAKE_PROGRAM"
 exit 0
 FAKE
-chmod +x "$work/bin/sw_vers" "$work/bin/launchctl"
+# id -u says FAKE_UID when it is set: a run as root without root
+cat >"$work/bin/id" <<'FAKE'
+#!/bin/bash
+[ "$*" = -u ] && [ -n "${FAKE_UID:-}" ] && { echo "$FAKE_UID"; exit 0; }
+exec /usr/bin/id "$@"
+FAKE
+chmod +x "$work/bin/sw_vers" "$work/bin/launchctl" "$work/bin/id"
 fake_binary(){ # VERSION PATH: stands in for the release binary; says its version, writes down every other run
   printf '#!/bin/bash\n[ "$1" = version ] && { echo "macup %s"; exit 0; }\necho "$0 $*" >>"$HOME/ran.log"\n' "$1" >"$2"; chmod 755 "$2"
 }
@@ -224,6 +232,11 @@ release_asset 9.9.9 "$work/asset/macup"
 fresh "$work/bootstrap"; chmod 555 "$bin"; out=$(run /bin/bash "$bin/macup" version); rc=$?; chmod 755 "$bin"
 [ $rc = 1 ] && untouched && grep -q "Couldn't write $bin/macup" <<<"$out" && [ ! -s "$FAKE_REMOTE/curl.log" ] && pass "bootstrap: a folder it cannot write is said" || fail "bootstrap: read-only folder ($rc): $out"
 
+# as root the swap and the schedule would become root's
+fresh "$work/bootstrap"; out=$(run env FAKE_UID=0 /bin/bash "$bin/macup" version); rc=$?
+[ $rc = 1 ] && [ "$out" = 'macup does not need sudo: run it as yourself.' ] && untouched && [ ! -s "$FAKE_REMOTE/curl.log" ] \
+  && pass "bootstrap as root: refused, nothing downloaded or replaced" || fail "bootstrap as root ($rc): $out"
+
 # `bash macup` from another folder: bash found it in PATH, and that file is the one replaced
 fresh "$work/bootstrap"; out=$(cd "$home" && run env PATH="$bin:$PATH" /bin/bash macup version); rc=$?
 [ $rc = 0 ] && cmp -s "$bin/macup" "$work/asset/macup" && [ ! -e "$home/macup" ] && grep -qx 'macup 9.9.9' <<<"$out" \
@@ -255,8 +268,11 @@ if [ -f "$real" ]; then
 else echo "SKIP bootstrap with the real binary: none at $real"; fi
 
 # install.sh as `curl | bash` gets: the bootstrap from the tag, which finishes the install; an older copy goes
-ihome="$work/inst"; mkdir -p "$ihome/.npm-global/bin"; printf '\317\372\355\376\n# macup\nMACUP_VERSION="9.9.8"\n' >"$ihome/.npm-global/bin/macup"
-install_remote(){ env HOME="$ihome" TMPDIR="$ihome/" MACUP_PREFIX="$ihome/.local/bin" FAKE_MACOS=15.1 /bin/bash -s -- --yes --lang en <install.sh 2>&1; }
+# the system's bin folders are under MACUP_SYSROOT: a real /usr/local/bin/macup of this Mac is never removed
+grep -q 'MACUP_SYSROOT:-}/usr/local/bin/macup' install.sh || { echo "FAIL install.sh ignores MACUP_SYSROOT: not run, it would remove this Mac's own macup"; exit 1; }
+ihome="$work/inst"; mkdir -p "$ihome/.npm-global/bin" "$ihome/sys/usr/local/bin"; printf '\317\372\355\376\n# macup\nMACUP_VERSION="9.9.8"\n' >"$ihome/.npm-global/bin/macup"
+cp "$ihome/.npm-global/bin/macup" "$ihome/sys/usr/local/bin/macup"
+install_remote(){ env HOME="$ihome" TMPDIR="$ihome/" MACUP_PREFIX="$ihome/.local/bin" MACUP_SYSROOT="$ihome/sys" FAKE_MACOS=15.1 /bin/bash -s -- --yes --lang en "$@" <install.sh 2>&1; }
 release_asset 9.9.9 "$work/asset/macup"; rm -rf "$FAKE_REMOTE/releases/v9.9.9"
 mkdir -p "$ihome/.local/bin"; cp "$work/macup-2.9.2" "$ihome/.local/bin/macup"
 : >"$FAKE_REMOTE/curl.log"; out=$(install_remote); rc=$?
@@ -265,16 +281,54 @@ mkdir -p "$ihome/.local/bin"; cp "$work/macup-2.9.2" "$ihome/.local/bin/macup"
   && [ "$(ls -A "$ihome/.local/bin")" = macup ] && pass "install.sh before the release asset: says so, the copy installed before keeps working" || { fail "install.sh before the asset ($rc): $out"; ls -A "$ihome/.local/bin"; }
 release_asset 9.9.9 "$work/asset/macup"
 out=$(install_remote); rc=$?
-[ $rc = 0 ] && cmp -s "$ihome/.local/bin/macup" "$work/asset/macup" && grep -q 'Installed: macup 9.9.9 → .*/.local/bin/macup$' <<<"$out" && [ ! -e "$ihome/.npm-global/bin/macup" ] \
+[ $rc = 0 ] && cmp -s "$ihome/.local/bin/macup" "$work/asset/macup" && grep -q 'Installed: macup 9.9.9 → .*/.local/bin/macup$' <<<"$out" && [ ! -e "$ihome/.npm-global/bin/macup" ] && [ ! -e "$ihome/sys/usr/local/bin/macup" ] \
   && ! grep -qE 'Finishing the update|macup-install|is installed:' <<<"$out" \
   && [ "$(ls -A "$ihome/.local/bin")" = macup ] && pass "install.sh | bash: the release binary through the bootstrap, a 3.0 copy elsewhere removed" || { fail "install.sh remote ($rc): $out"; ls -A "$ihome/.local/bin"; }
+
+# a schedule that ran a copy it removes runs the installed one, loaded again; a schedule of another file is left alone
+iplist="$ihome/Library/LaunchAgents/com.vitaliideveloper.macup.plist"; mkdir -p "${iplist%/*}"
+ischedule(){ printf '<plist version="1.0">\n<dict>\n  <key>ProgramArguments</key>\n  <array>%s<string>%s</string><string>check</string></array>\n</dict>\n</plist>\n' "$1" "$2" >"$iplist"; }
+printf '#!/bin/bash\n# macup\nMACUP_VERSION="2.9.1"\n' >"$ihome/sys/usr/local/bin/macup"; ischedule '<string>/bin/bash</string>' "$ihome/sys/usr/local/bin/macup"; rm -f "$ihome/launchctl.log"
+out=$(install_remote); rc=$?
+[ $rc = 0 ] && [ ! -e "$ihome/sys/usr/local/bin/macup" ] && grep -qF "<array><string>$(cd "$ihome/.local/bin" && pwd)/macup</string><string>check</string></array>" "$iplist" \
+  && [ "$(tail -2 "$ihome/launchctl.log")" = "bootout gui/$(id -u)/com.vitaliideveloper.macup"$'\n'"bootstrap gui/$(id -u) $iplist" ] \
+  && pass "install.sh: the schedule of a copy it removes runs the installed macup, loaded again" || { fail "install.sh, schedule of a removed copy ($rc): $out"; cat "$iplist" "$ihome/launchctl.log"; }
+printf '#!/bin/bash\n# macup\nMACUP_VERSION="2.9.1"\n' >"$ihome/sys/usr/local/bin/macup"; ischedule '' "$ihome/elsewhere/macup"; cp "$iplist" "$work/iplist"; rm -f "$ihome/launchctl.log"
+out=$(install_remote); rc=$?
+[ $rc = 0 ] && [ ! -e "$ihome/sys/usr/local/bin/macup" ] && cmp -s "$iplist" "$work/iplist" && [ ! -e "$ihome/launchctl.log" ] \
+  && pass "install.sh: a schedule of another file is left alone" || { fail "install.sh, schedule of another file ($rc): $out"; cat "$iplist" "$ihome/launchctl.log"; }
+rm -f "$iplist"
+
+# PATH goes to the rc file of the login shell, ZDOTDIR's .zshrc for zsh, and the hint names it
+rm -f "$ihome/.zshrc" "$ihome/.bash_profile"; mkdir -p "$ihome/zdot"; out=$(ZDOTDIR="$ihome/zdot" SHELL=/bin/zsh install_remote); rc=$?
+[ $rc = 0 ] && grep -qx 'export PATH=".*/.local/bin:$PATH"' "$ihome/zdot/.zshrc" && [ ! -e "$ihome/.zshrc" ] && [ ! -e "$ihome/.bash_profile" ] \
+  && grep -q '(or: source ~/zdot/.zshrc)$' <<<"$out" && pass "install.sh: PATH in ZDOTDIR's .zshrc" || { fail "install.sh, ZDOTDIR ($rc): $out"; ls -A "$ihome"; }
+rm -rf "$ihome/zdot"; out=$(SHELL=/bin/bash install_remote); rc=$?
+[ $rc = 0 ] && grep -qx 'export PATH=".*/.local/bin:$PATH"' "$ihome/.bash_profile" && grep -q '(or: source ~/.bash_profile)$' <<<"$out" \
+  && out=$(SHELL=/bin/bash install_remote) && [ "$(grep -c '# macup' "$ihome/.bash_profile")" = 1 ] \
+  && pass "install.sh: PATH in .bash_profile for a bash login shell, once" || { fail "install.sh, bash ($rc): $out"; cat "$ihome/.bash_profile"; }
+
+# --projects writes through a symlinked config, and adds the line when it is missing or commented out
+mkdir -p "$ihome/dotfiles" "$ihome/.config/macup"; ln -sf "$ihome/dotfiles/macup.conf" "$ihome/.config/macup/config"
+printf 'language = en\n# project_dirs = ~/x\nskip = check.docker\n' >"$ihome/dotfiles/macup.conf"
+out=$(install_remote --projects '~/A, ~/B|C&D\1'); rc=$?
+[ $rc = 0 ] && [ -L "$ihome/.config/macup/config" ] && [ "$(cat "$ihome/dotfiles/macup.conf")" = "$(printf 'language = en\n# project_dirs = ~/x\nskip = check.docker\nproject_dirs = ~/A, ~/B|C&D\\1')" ] \
+  && pass "install.sh --projects: through a symlinked config, added when only commented out" || { fail "install.sh --projects, symlink ($rc): $out"; ls -l "$ihome/.config/macup"; cat "$ihome/dotfiles/macup.conf"; }
+out=$(install_remote --projects '~/Code'); rc=$?
+[ $rc = 0 ] && [ -L "$ihome/.config/macup/config" ] && [ "$(cat "$ihome/dotfiles/macup.conf")" = "$(printf 'language = en\n# project_dirs = ~/x\nskip = check.docker\nproject_dirs = ~/Code')" ] \
+  && pass "install.sh --projects: the line there is replaced" || { fail "install.sh --projects, replaced ($rc): $out"; cat "$ihome/dotfiles/macup.conf"; }
+rm -rf "$ihome/.config" "$ihome/dotfiles"
+
+cp "$work/macup-2.9.2" "$ihome/.local/bin/macup"; : >"$FAKE_REMOTE/curl.log"; out=$(FAKE_UID=0 install_remote); rc=$?
+[ $rc = 1 ] && grep -qx '.*The installer does not need sudo: run it as yourself.' <<<"$out" && cmp -s "$ihome/.local/bin/macup" "$work/macup-2.9.2" && [ ! -s "$FAKE_REMOTE/curl.log" ] \
+  && [ "$(ls -A "$ihome/.local/bin")" = macup ] && pass "install.sh as root: refused before anything is downloaded or written" || { fail "install.sh as root ($rc): $out"; ls -A "$ihome/.local/bin"; }
 
 # from a checkout: the binary built last, over one that has already run
 newest=$PWD/.build/release/macup; [ "$PWD/.build/debug/macup" -nt "$newest" ] && newest=$PWD/.build/debug/macup
 older=$PWD/.build/debug/macup; [ "$newest" = "$older" ] && older=$PWD/.build/release/macup
 if [ -f "$newest" ] && [ -f "$older" ] && ! cmp -s "$newest" "$older"; then
   lhome="$work/local"; mkdir -p "$lhome/.local/bin"; cp "$older" "$lhome/.local/bin/macup"; env HOME="$lhome" "$lhome/.local/bin/macup" version >/dev/null
-  env HOME="$lhome" MACUP_PREFIX="$lhome/.local/bin" /bin/bash ./install.sh --yes --lang en </dev/null >"$work/local.out" 2>&1; rc=$?
+  env HOME="$lhome" MACUP_PREFIX="$lhome/.local/bin" MACUP_SYSROOT="$lhome/sys" /bin/bash ./install.sh --yes --lang en </dev/null >"$work/local.out" 2>&1; rc=$?
   [ $rc = 0 ] && cmp -s "$lhome/.local/bin/macup" "$newest" && env HOME="$lhome" "$lhome/.local/bin/macup" version >/dev/null && [ "$(ls -A "$lhome/.local/bin")" = macup ] \
     && pass "install.sh from a checkout: the binary built last, over one that ran" || { fail "install.sh local ($rc)"; cat "$work/local.out"; }
 else echo "SKIP install.sh from a checkout: needs two different builds in .build/release and .build/debug"; fi

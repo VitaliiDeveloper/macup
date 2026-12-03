@@ -133,6 +133,16 @@ final class WorktreesTests: AIChatsTestCase {
         XCTAssertEqual(Pick.choose("2-2", list, i18n), [1])
     }
 
+    /// Without its branch name every worktree would look merged into its own branch.
+    func testGitThatCannotNameTheBranchKeepsIt() throws {
+        let folder = worktree()
+        write("bin/git", "#!/bin/bash\nfor a; do [ \"$a\" = symbolic-ref ] && exit 128; done\nexec /usr/bin/git \"$@\"\n")
+        chmod(home + "/bin/git", 0o755)
+        XCTAssertEqual(try offered().map(\.paths), [])
+        try FileManager.default.removeItem(atPath: home + "/bin/git")
+        XCTAssertEqual(try offered().map(\.paths), ["wt:" + folder])
+    }
+
     func testPickAsksAgain() throws {
         let folder = worktree()
         let run = try makeRun()

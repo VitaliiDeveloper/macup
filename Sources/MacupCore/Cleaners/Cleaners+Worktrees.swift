@@ -69,8 +69,10 @@ extension Cleaners {
         let git = ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", folder]
         let status = outputAndErrors(run, git + ["status", "--porcelain", "--untracked-files=all"])
         guard status.status == 0, status.output.isEmpty else { return nil }
-        let head = Checks.output(run, git + ["rev-parse", "--verify", "-q", "HEAD"]), own = Checks.output(run, git + ["symbolic-ref", "-q", "HEAD"])
-        guard !head.isEmpty else { return nil }
+        let head = Checks.output(run, git + ["rev-parse", "--verify", "-q", "HEAD"]), symbolic = run.shell.capture(git + ["symbolic-ref", "-q", "HEAD"], stdin: .inherit)
+        // 1 is a detached HEAD; anything else left its own branch unnamed, and every worktree would look merged into it
+        guard !head.isEmpty, symbolic.status <= 1 else { return nil }
+        let own = Bash.substitution(symbolic.output)
         // merged, or nothing ever committed there; a squash merge leaves HEAD in no other branch, so it is never offered
         let short = own.hasPrefix("refs/heads/") ? String(own.dropFirst(11)) : ""
         let holders = Bash.lines(Checks.output(run, git + ["for-each-ref", "--contains", head, "--format=%(refname)", "refs/heads", "refs/remotes"])).filter { ref in

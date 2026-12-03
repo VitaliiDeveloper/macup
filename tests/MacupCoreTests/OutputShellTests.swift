@@ -240,6 +240,19 @@ final class OutputShellTests: XCTestCase {
         again.release()
     }
 
+    func testALockWhosePidIsNotWrittenYetIsHeld() throws {
+        let state = dir + "/state"
+        try FileManager.default.createDirectory(atPath: state + "/lock", withIntermediateDirectories: true)
+        guard case .busy = RunLock.acquire(stateDir: state) else { return XCTFail("a run that has just made the lock holds it") }
+        FileManager.default.createFile(atPath: state + "/lock/pid", contents: nil)
+        guard case .busy = RunLock.acquire(stateDir: state) else { return XCTFail("an empty pid file of a moment ago") }
+        var old = [timeval(tv_sec: time(nil) - 60, tv_usec: 0), timeval(tv_sec: time(nil) - 60, tv_usec: 0)]
+        XCTAssertEqual(utimes(state + "/lock", &old), 0)
+        guard case .acquired(let lock) = RunLock.acquire(stateDir: state, pid: 4242) else { return XCTFail("a pid that never came is a broken lock") }
+        XCTAssertEqual(try String(contentsOfFile: state + "/lock/pid", encoding: .utf8), "4242\n")
+        lock.release()
+    }
+
     func testReportNamesAndTidy() throws {
         let environment = try env()
         let log = environment.logDir

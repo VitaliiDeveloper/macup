@@ -43,4 +43,39 @@ final class OutcomesTests: AIChatsTestCase {
         XCTAssertFalse(exists(home + "/Library/Caches/App"))
         XCTAssertTrue(exists(home + "/Library/Caches/x.sqlite"))
     }
+
+    /// Data of a deleted app that went to the Trash only in part is partial; none of it moved is a failure.
+    func testDataOfADeletedAppMovedInPartIsPartial() throws {
+        func picked(allowed: [String]) throws -> (status: Int32, outcome: Cleanup.ItemOutcome?) {
+            write("Library/Application Support/Gone/a", String(repeating: "x", count: 4096))
+            write("Library/Caches/com.gone.app/b")
+            let run = try makeRun(["clean"])
+            let state = Leftovers.state(run)
+            state.data = [Leftovers.AppData(vendor: "com.gone", name: "Gone", paths: home + "/Library/Application Support/Gone\n" + home + "/Library/Caches/com.gone.app")]
+            state.allow = allowed.map { home + "/" + $0 }.joined(separator: "\n") + "\n"
+            let status = Leftovers.removeData(run, 0).status
+            write("Library/Application Support/Gone/a", String(repeating: "x", count: 4096))
+            run.register(task: "clean.orphan_data", level: 3, label: "Gone", kb: 8, kind: .cmd, paths: "odata:0", manual: true)
+            Cleanup.execute(run, 0)
+            return (status, run.outcomes.first)
+        }
+        let part = try picked(allowed: ["Library/Application Support/Gone"])
+        XCTAssertEqual(part.status, Cleanup.partly)
+        XCTAssertEqual(part.outcome?.outcome, .partial)
+        XCTAssertGreaterThan(part.outcome?.kb ?? 0, 0)
+        let none = try picked(allowed: [])
+        XCTAssertEqual(none.status, 1)
+        XCTAssertEqual(none.outcome?.outcome, .failed)
+    }
+
+    /// 2 means skipped and 3 partly done only when macup says so: a tool's own 2 or 3 is a failure.
+    func testAToolsOwnExitStatusIsNeverSkippedOrPartial() throws {
+        write("bin/npm", "#!/bin/bash\nexit 2\n")
+        chmod(home + "/bin/npm", 0o755)
+        write("bin/pip3", "#!/bin/bash\nexit 3\n")
+        chmod(home + "/bin/pip3", 0o755)
+        let run = try makeRun(["clean"])
+        XCTAssertEqual(Cleanup.runKey(run, "npm").status, 1)
+        XCTAssertEqual(Cleanup.runKey(run, "pip").status, 1)
+    }
 }

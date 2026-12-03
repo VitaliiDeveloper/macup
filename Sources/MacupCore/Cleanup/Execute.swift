@@ -131,7 +131,8 @@ extension Cleanup {
             let stray = candidate.task == Strays.task
             let result = stray ? Strays.stop(run, candidate.paths, label: candidate.label) : runKey(run, candidate.paths)
             if result.status == 2 { return (.skipped, 0, .open) }   // in use or still needed; runKey said why
-            guard result.status == 0 else {
+            if result.status == partly { kept = true }
+            guard result.status == 0 || kept else {
                 out.err("%s: failed (see the report)", candidate.label)
                 return (.failed, 0, nil)
             }

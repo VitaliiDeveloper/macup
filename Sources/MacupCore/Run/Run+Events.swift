@@ -1,6 +1,6 @@
 import Foundation
 
-/// What a run says with --events, and the data behind the new fields of its result (docs/engine-data.md).
+/// What a run says with --events, and the data behind the new fields of its result (docs/events.md).
 extension Run {
     /// The parts of this run, in order: what its tasks look at.
     func plannedParts() -> [String] {

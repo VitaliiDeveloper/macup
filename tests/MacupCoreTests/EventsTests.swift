@@ -1,7 +1,7 @@
 @testable import MacupCore
 import XCTest
 
-/// `--json --events` (docs/engine-data.md): the lines a run writes as it goes, and what they are made of.
+/// `--json --events` (docs/events.md): the lines a run writes as it goes, and what they are made of.
 final class EventsTests: XCTestCase {
     var home = ""
 

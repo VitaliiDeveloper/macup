@@ -18,7 +18,7 @@ public struct Arguments: Equatable {
     public var yes = false
     public var quiet = false
     public var json = false
-    /// --events: --json, and one JSON object per line while the run goes (docs/engine-data.md).
+    /// --events: --json, and one JSON object per line while the run goes (docs/events.md).
     public var events = false
     public var notify = false
     public var noColor = false

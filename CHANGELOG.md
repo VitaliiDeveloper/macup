@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.5.1 — 2026-12-04
 
 Fixed:
 
@@ -21,7 +21,7 @@ Fixed:
 Changed:
 
 - **`self-update` leaves a macup inside an app to that app,** and the update notice does not show there.
-- **The installer and the 2.9 → 3.x bootstrap refuse to run as root or with sudo,** as macup itself does; the installer says so before it asks anything. (The bootstrap's change reaches 2.9 copies with the next release.)
+- **The installer and the 2.9 → 3.x bootstrap refuse to run as root or with sudo,** as macup itself does; the installer says so before it asks anything.
 - **A schedule whose macup is gone is reported** instead of failing quietly every week.
 - **A pick by range no longer takes editor workspace data** (it holds AI chats); pick it by its number.
 - **An older Node, Ruby or Python version that a running program was started from is skipped.**

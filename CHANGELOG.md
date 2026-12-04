@@ -16,12 +16,12 @@ Fixed:
 - **An empty `PATH` no longer makes macup look for its tools in the current folder.**
 - **Stopping `self-update` no longer waits for the download.**
 - **The report's temporary files are never written through a symbolic link.**
-- **The installer:** keeps a linked config a link, saves `--projects` even when the `project_dirs` line was removed or commented out, adds macup to `PATH` in `$ZDOTDIR/.zshrc` when that is set and in `~/.bash_profile` when your login shell is bash, and points the schedule at the new copy when it removes the old copy the schedule ran. `macup uninstall` finds the `PATH` line in `$ZDOTDIR/.zshrc` too.
+- **The installer:** keeps a linked config a link, saves `--projects` even when the `project_dirs` line was removed or commented out, adds macup to `PATH` in `$ZDOTDIR/.zshrc` when that folder exists and, when your shell is bash, in the first of `~/.bash_profile`, `~/.bash_login` and `~/.profile` you have (a new `~/.bash_profile` only when there is none, so your `~/.profile` is not hidden), says "Added to PATH" only when the line was written, and points the schedule at the new copy when it removes the old copy the schedule ran. `macup uninstall` finds the `PATH` line in `$ZDOTDIR/.zshrc`, `~/.bash_login` and `~/.profile` too.
 
 Changed:
 
 - **`self-update` leaves a macup inside an app to that app,** and the update notice does not show there.
-- **The installer and the 2.9 → 3.x bootstrap refuse to run as root or with sudo,** as macup itself does. (The bootstrap's change reaches 2.9 copies with the next release.)
+- **The installer and the 2.9 → 3.x bootstrap refuse to run as root or with sudo,** as macup itself does; the installer says so before it asks anything. (The bootstrap's change reaches 2.9 copies with the next release.)
 - **A schedule whose macup is gone is reported** instead of failing quietly every week.
 - **A pick by range no longer takes editor workspace data** (it holds AI chats); pick it by its number.
 - **An older Node, Ruby or Python version that a running program was started from is skipped.**

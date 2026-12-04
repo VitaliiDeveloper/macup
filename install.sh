@@ -43,14 +43,11 @@ conf_get(){ sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" "$CONF" 2>/de
 
 # ---------------------------------------------------------------- language
 sys_lang(){ case "$(defaults read -g AppleLanguages 2>/dev/null | sed -n '2p' | tr -d ' ",')" in uk*) echo uk ;; ru*) echo ru ;; *) echo en ;; esac; }
+ASK_LANG=0
 if [ -z "$lang" ]; then
   [ "$HAD_CONF" = 1 ] && lang=$(conf_get language)
   case "$lang" in en|uk|ru) ;; *) lang=$(sys_lang) ;; esac
-  if [ "$INTERACTIVE" = 1 ]; then
-    printf '\n%smacup%s\n\n  1  English\n  2  Українська\n  3  Русский\n\n' "$bold" "$reset" >/dev/tty
-    choice=1; [ "$lang" = uk ] && choice=2; [ "$lang" = ru ] && choice=3
-    case "$(ask "Language / Мова / Язык [$choice]: ")" in 1) lang=en ;; 2) lang=uk ;; 3) lang=ru ;; "") ;; *) ;; esac
-  fi
+  ASK_LANG=$INTERACTIVE
 fi
 case "$lang" in en|uk|ru) ;; ua) lang=uk ;; *) lang=en ;; esac
 
@@ -149,9 +146,15 @@ tld(){ echo "$1" | sed "s|^$HOME|~|"; }
 say(){ printf '%s==>%s %s\n' "$bold" "$reset" "$*"; }
 die(){ printf '%s✗%s %s\n' "$red" "$reset" "$*" >&2; exit 1; }
 
-# ---------------------------------------------------------------- install
-# as root ~/.local/bin, the config and the shell's rc file would become root's
+# as root ~/.local/bin, the config and the shell's rc file would become root's; said before any question
 [ "$(id -u)" = 0 ] && die "$(text root)"
+if [ "$ASK_LANG" = 1 ]; then
+  printf '\n%smacup%s\n\n  1  English\n  2  Українська\n  3  Русский\n\n' "$bold" "$reset" >/dev/tty
+  choice=1; [ "$lang" = uk ] && choice=2; [ "$lang" = ru ] && choice=3
+  case "$(ask "Language / Мова / Язык [$choice]: ")" in 1) lang=en ;; 2) lang=uk ;; 3) lang=ru ;; "") ;; *) ;; esac
+fi
+
+# ---------------------------------------------------------------- install
 mkdir -p "$BIN_DIR" || die "mkdir $BIN_DIR"
 BIN_DIR=$(cd "$BIN_DIR" && pwd) || die "$BIN_DIR"; TARGET="$BIN_DIR/macup"
 # next to the target, so installing is a rename: a macup that is running keeps its old file
@@ -203,14 +206,20 @@ for old in "$HOME/.npm-global/bin/macup" "${MACUP_SYSROOT:-}/usr/local/bin/macup
 done
 
 NEED_RELOAD=""
-# zsh reads its .zshrc from ZDOTDIR; Terminal starts bash as a login shell, which reads .bash_profile
-ZRC="${ZDOTDIR:-$HOME}/.zshrc"; RC=$ZRC; case "${SHELL:-}" in */bash) RC="$HOME/.bash_profile" ;; esac
+# zsh reads its .zshrc from ZDOTDIR (when that folder is there). Terminal starts bash as a login shell, which reads only the
+# first of .bash_profile, .bash_login and .profile: a new .bash_profile would hide the others
+ZRC="$HOME/.zshrc"; [ -n "${ZDOTDIR:-}" ] && [ -d "$ZDOTDIR" ] && ZRC="$ZDOTDIR/.zshrc"
+BRC="$HOME/.bash_profile"
+for rc in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do [ -f "$rc" ] && { BRC=$rc; break; }; done
+RC=$ZRC; case "${SHELL:-}" in */bash) RC=$BRC ;; esac
 case ":$PATH:" in *":$BIN_DIR:"*) ;; *)
   case "$BIN_DIR" in "$HOME"/*) PDIR="\$HOME${BIN_DIR#"$HOME"}" ;; *) PDIR="$BIN_DIR" ;; esac
   LINE="export PATH=\"$PDIR:\$PATH\""
-  for rc in "$ZRC" "$HOME/.bash_profile"; do
-    if [ "$rc" = "$ZRC" ] || [ "$rc" = "$RC" ] || [ -f "$rc" ]; then
-      grep -qF "$LINE" "$rc" 2>/dev/null || { printf '\n# macup\n%s\n' "$LINE" >>"$rc"; say "$(text path): $(tld "$rc")"; }
+  for rc in "$ZRC" "$BRC"; do
+    # with another shell, bash's file only when it is there, and never .profile, which sh reads too
+    if [ "$rc" = "$ZRC" ] || [ "$rc" = "$RC" ] || { [ -f "$rc" ] && [ "$rc" != "$HOME/.profile" ]; }; then
+      grep -qF "$LINE" "$rc" 2>/dev/null && continue
+      if { printf '\n# macup\n%s\n' "$LINE" >>"$rc"; } 2>/dev/null; then say "$(text path): $(tld "$rc")"; else say "$(text write) $(tld "$rc")"; fi
     fi
   done
   NEED_RELOAD=1 ;;

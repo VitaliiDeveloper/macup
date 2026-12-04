@@ -96,7 +96,7 @@ It asks for a language and your project folders, offers to install `mas`, then o
 - installs `~/.local/bin/macup`: the binary of the latest release (`macup-<version>-macos-universal.tar.gz` on the GitHub release), checked against its published SHA-256 and run once before it replaces anything, so a copy you already have keeps working if the download fails
 - removes older copies from `/usr/local/bin`, `/opt/homebrew/bin` and `~/.npm-global/bin`
 - creates `~/.config/macup/config`, or keeps yours on reinstall
-- adds `~/.local/bin` to `PATH` in `~/.zshrc` (and `~/.bash_profile`, if you have one) when it is not there yet
+- adds `~/.local/bin` to `PATH` in `~/.zshrc` (`$ZDOTDIR/.zshrc` when that folder exists) when it is not there yet; when your shell is bash, also in the first of `~/.bash_profile`, `~/.bash_login` and `~/.profile` that you have, or a new `~/.bash_profile` (with another shell, in an existing `~/.bash_profile` or `~/.bash_login` too)
 
 **Unattended:**
 

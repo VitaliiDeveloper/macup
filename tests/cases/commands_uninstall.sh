@@ -90,12 +90,13 @@ else
   env HOME="$home" TMPDIR="$home/" MACUP_AT="$home/brew/bin/macup" macup_run uninstall --yes --no-color </dev/null >>"$work/un3.out" 2>&1
   grep -q 'installed with Homebrew. Update it with: brew upgrade macup' "$work/un3.out" && grep -qx 'brew uninstall macup' "$home/brew.log" \
     && pass "a Homebrew install: self-update points to brew upgrade, uninstall runs brew uninstall" || { fail "uninstall: Homebrew"; cat "$work/un3.out" "$home/brew.log"; }
-  # the PATH line install.sh writes to $ZDOTDIR/.zshrc or, for bash, ~/.bash_profile
+  # the PATH line install.sh writes to $ZDOTDIR/.zshrc or ~/.zshrc and, for bash, the first of .bash_profile, .bash_login, .profile
   home="$work/un5"; mkdir -p "$home/.local/bin" "$home/zdot"; cp "$build_path" "$home/.local/bin/macup"
-  printf 'x=1\n\n# macup\nexport PATH="$HOME/.local/bin:$PATH"\n' | tee "$home/zdot/.zshrc" >"$home/.bash_profile"
+  printf 'x=1\n\n# macup\nexport PATH="$HOME/.local/bin:$PATH"\n' | tee "$home/zdot/.zshrc" "$home/.zshrc" "$home/.bash_login" "$home/.profile" >"$home/.bash_profile"
   env HOME="$home" ZDOTDIR="$home/zdot" TMPDIR="$home/" MACUP_AT="$home/.local/bin/macup" macup_run uninstall --yes --no-color </dev/null >"$work/un5.out" 2>&1
-  [ ! -e "$home/.local/bin/macup" ] && [ "$(cat "$home/zdot/.zshrc")" = x=1 ] && [ "$(cat "$home/.bash_profile")" = x=1 ] \
-    && pass "uninstall removes the PATH line from \$ZDOTDIR/.zshrc and ~/.bash_profile" || { fail "uninstall: ZDOTDIR, bash_profile"; cat "$work/un5.out" "$home/zdot/.zshrc"; }
+  [ ! -e "$home/.local/bin/macup" ] && [ "$(cat "$home/zdot/.zshrc" "$home/.zshrc" "$home/.bash_profile" "$home/.bash_login" "$home/.profile" | tr -d '\n')" = x=1x=1x=1x=1x=1 ] \
+    && pass "uninstall removes the PATH line from \$ZDOTDIR/.zshrc, ~/.zshrc, ~/.bash_profile, ~/.bash_login and ~/.profile" \
+    || { fail "uninstall: ZDOTDIR, bash login files"; cat "$work/un5.out" "$home/.profile"; }
 fi
 unset MACUP_SYSROOT
 

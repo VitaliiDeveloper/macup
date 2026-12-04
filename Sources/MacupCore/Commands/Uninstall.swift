@@ -15,8 +15,8 @@ enum Uninstall {
         }
         let dirs = [env.confDir, env.stateDir, env.cacheDir, env.logDir].filter(Run.isDirectory)
         var pathLines: [(rc: String, line: Data)] = [], kept: [String] = [], binDirs = programs.map(SelfPath.dirname)
-        // where install.sh may have written it: zsh reads $ZDOTDIR/.zshrc when ZDOTDIR is set
-        var rcs = ["\(env.home)/.zshrc", "\(env.home)/.bash_profile"]
+        // where install.sh may have written it: zsh reads $ZDOTDIR/.zshrc when ZDOTDIR is set; bash's login shell the first of the last three
+        var rcs = ["\(env.home)/.zshrc", "\(env.home)/.bash_profile", "\(env.home)/.bash_login", "\(env.home)/.profile"]
         if let zdot = Env.nonEmpty(env.vars, "ZDOTDIR"), !rcs.contains(zdot + "/.zshrc") { rcs.insert(zdot + "/.zshrc", at: 0) }
         for rc in rcs {
             guard let line = installerLine(rc) else { continue }

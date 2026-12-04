@@ -22,15 +22,24 @@ final class OutcomesTests: AIChatsTestCase {
         XCTAssertTrue(exists(home + "/.Trash/Backups/b"))
     }
 
-    func testWhatMacOSRefusedInAFolderIsAFailure() throws {
+    /// A root-owned file in the Trash stays every run: partial, what went still counts, and no failed step for it.
+    func testWhatMacOSRefusedInAFolderIsPartialAndCountsWhatWent() throws {
         write("Library/Caches/App/locked/f")
-        write("Library/Caches/App/free")
+        write("Library/Caches/App/free", String(repeating: "x", count: 8192))
         chmod(home + "/Library/Caches/App/locked", 0o555)
         defer { chmod(home + "/Library/Caches/App/locked", 0o755) }
-        let result = try cleaned(.empty, ["Library/Caches/App"])
-        XCTAssertEqual(result.outcome?.outcome, .failed)
-        XCTAssertEqual(result.errors, 1)
+        let run = try makeRun(["clean"])
+        run.register(task: "clean.test", level: 1, label: "Test", kb: 8192, kind: .empty, paths: home + "/Library/Caches/App")
+        Cleanup.execute(run, 0)
+        let outcome = run.outcomes.first
+        XCTAssertEqual(outcome?.outcome, .partial)
+        XCTAssertEqual(outcome?.reason, .notAllowed)
+        XCTAssertEqual(outcome?.kb, 8)
+        XCTAssertEqual(run.freed, 8)
+        XCTAssertTrue(run.didClean)
+        XCTAssertEqual(run.out.errors, 0)
         XCTAssertFalse(exists(home + "/Library/Caches/App/free"))
+        XCTAssertTrue(exists(home + "/Library/Caches/App/locked/f"))
     }
 
     func testPathsPartlyRefusedArePartial() throws {

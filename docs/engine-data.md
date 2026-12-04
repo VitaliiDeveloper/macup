@@ -51,7 +51,7 @@ SIGTERM stops a check at once: the tool it waits for and what that tool started 
 | `unseen` | what macOS hid for want of Full Disk Access: `trash`, `time_machine` |
 | `cleanable[].name` | the app it belongs to, for the caption under a block; empty for logs, thumbnails and the Trash |
 | `outcomes[].kb`, `.action` | what that item freed, or moved to the Trash |
-| `outcomes[].reason` | why it stayed: `open`, `not_allowed`, `outside` (macup never deletes there) or `failed`. A `partial` item can carry `outside` when only what macup never deletes stayed; its `kb` is what went |
+| `outcomes[].reason` | why it stayed: `open`, `not_allowed`, `outside` (macup never deletes there) or `failed`. A `partial` item can carry `outside` when only what macup never deletes stayed, or `not_allowed` when macOS would not let macup empty a folder (a root-owned file in the Trash); its `kb` is what went |
 | `outcomes[].detail` | with `not_allowed` and `failed`: the first lines the failed command wrote, for support. The report screen shows them and they can hold file names |
 
 The ids of `health` and their values: `uptime` (`days`), `disk` (`free_kb`, `total_kb`), `disk_health` (`smart`), `memory` (`free_pct`), `battery` (`max_pct`, `cycles`), `crashes` (`names`), `filevault`, `firewall`, `sip`, `gatekeeper`, `auto_updates`, `time_machine` (`days`), `startup_orphans` (`names`).

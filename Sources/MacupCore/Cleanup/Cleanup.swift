@@ -31,6 +31,7 @@ public enum Cleanup {
             if !run.didClean { run.out.info("Nothing to clean at level %s", levelWord(run.settings.level, run.out.i18n)) }
         } else {
             run.out.beginSection("What can be cleaned")
+            Leftovers.noteUnread(run)
             list(run)
         }
     }

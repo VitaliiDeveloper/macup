@@ -13,6 +13,14 @@ public enum Leftovers {
         if run.taskAllowed("clean.orphan_data") { registerData(run, state) }
     }
 
+    /// With an app folder macup could not read, no agent or data counts as a deleted app's: the run says why none is offered.
+    static func noteUnread(_ run: Run) {
+        guard run.taskAllowed("clean.orphan_agents") || run.taskAllowed("clean.orphan_data") else { return }
+        let state = state(run)
+        guard state.scanned, state.appsUnknown else { return }
+        run.out.info("Leftovers of deleted apps were not all looked for: an app folder could not be read")
+    }
+
     private static func registerAgent(_ run: Run, _ state: State, _ index: Int) {
         let orphan = state.orphans[index]
         if orphan.system, !(state.interactive && systemOK(run, orphan)) { return }

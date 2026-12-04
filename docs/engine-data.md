@@ -84,8 +84,9 @@ Where the format above left room, macup 3.5.0 does this:
 - A field without a value is left out, not sent empty: `from`, `to` and `path` of an update, `action` of a `gone` item, `reason` and `detail` when there is none.
 - `crashes` is always `ok`; its `names` are the apps that crashed 3 or more times in the last 7 days.
 - `startup_orphans.names` has each app once, however many launch agents it left.
-- `time_machine` is `unknown`, and `unseen` has `time_machine`, when `tmutil` shows no latest backup. When `tmutil` does not answer at all, it is `unknown` without `unseen`.
-- `disk`, `battery` and `time_machine` are `unknown` with no values when their tool fails or does not answer in time.
+- `time_machine` is `warn` with no values when `tmutil destinationinfo` fails or names no destination. It is `unknown`, and `unseen` has `time_machine`, when `tmutil latestbackup` shows no latest backup (it failed or printed none). When either `tmutil` question gets no answer within its time limit, it is `unknown` with no values and without `unseen`.
+- `disk` is `unknown` with no values when `df` gives no free or total size (`df` has no time limit).
+- `battery` is left out when `pmset -g batt` fails or shows no internal battery (a Mac without one). It is `unknown` with no values when `system_profiler` gets no answer within its time limit; when it answers without a cycle count or a maximum capacity, that value is left out.
 - `newer_macup` is empty when the engine runs from inside an app bundle: the app updates it.
 - A key names the items shown: when what an item holds changes (another old version, a new stale build folder), its key changes, and the old key ends as `gone`. An unchanged item keeps its key. AI tool leftovers (`clean.ai_tools`) keep one key while their files come and go with age alone.
 - `result` keeps `log`, as plain `--json` does.

@@ -202,4 +202,51 @@ final class EventsTests: XCTestCase {
         XCTAssertEqual(runs[1]["report"] as? String, "/Users/me/Logs, with a comma/macup_2026-12-03_14-05-00.md")
         XCTAssertEqual(runs[1]["warnings"] as? Int, 0)
     }
+
+    func testHistoryJSONStaysJSONWhateverTheFileHolds() throws {
+        let env = try Env(["HOME": home])
+        try FileManager.default.createDirectory(atPath: (env.history as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try "2026-11-01 \"10\\00,che\"ck,nan,inf,-inf,1e999,,,0,0,1\n".write(toFile: env.history, atomically: true, encoding: .utf8)
+        let context = OneOff.Context(try Arguments.parse(["history", "--json"]), env: env, translations: "{}")
+        let runs = try XCTUnwrap(try object(History.json(context))["runs"] as? [[String: Any]])
+        XCTAssertEqual(runs[0]["date"] as? String, "2026-11-01 \"10\\00")
+        XCTAssertEqual(runs[0]["mode"] as? String, "che\"ck")
+        for key in ["free_kb", "total_kb", "memory_free_pct", "swap_mb"] { XCTAssertTrue(runs[0][key] is NSNull, key) }
+    }
+
+    func testAReportsEntryStaysJSONWhateverItsName() throws {
+        let entry = Reports.entryJSON(file: "/x/macup_a\"b\\c.md", mode: nil, kb: 4)
+        let parsed = try object(entry)
+        XCTAssertEqual(parsed["date"] as? String, Reports.date("/x/macup_a\"b\\c.md"))
+        XCTAssertTrue(parsed["mode"] is NSNull)
+    }
+
+    func testARejectedCommandLineIsARefusedLineWithEvents() throws {
+        let env = try Env(["HOME": home, "PATH": "/usr/bin:/bin", "MACUP_PATH": "keep"])
+        for (failure, status) in [(Arguments.Failure.badLevel, Int32(2)), (.badLang, 2), (.unknownCommand("chek", lang: .en), 1)] {
+            var fds: [Int32] = [0, 0]
+            pipe(&fds)
+            XCTAssertEqual(OneOff.rejected(failure, env: env, translations: "{}", events: true, fd: fds[1]), status)
+            close(fds[1])
+            let text = String(decoding: FileHandle(fileDescriptor: fds[0], closeOnDealloc: true).readDataToEndOfFile(), as: UTF8.self)
+            XCTAssertEqual(text.filter { $0 == "\n" }.count, 1, text)
+            let line = try object(text)
+            XCTAssertEqual(line["event"] as? String, "refused")
+            XCTAssertEqual(line["code"] as? String, "bad_argument")
+            XCTAssertFalse((line["message"] as? String ?? "").isEmpty)
+        }
+    }
+
+    func testAPartTheRunDoesNotHaveAddsNothingToTheResult() throws {
+        let run = try makeRun(["check", "--json", "--events", "--only", "check.sizes"])
+        run.parts = run.plannedParts()
+        XCTAssertFalse(run.parts.contains("updates") || run.parts.contains("cleanup"), "\(run.parts)")
+        Updates.run(run)
+        XCTAssertTrue(run.updateSources.isEmpty, "sources are empty in a check without any updates: \(run.updateSources)")
+        try FileManager.default.createDirectory(atPath: home + "/.Trash", withIntermediateDirectories: true)
+        chmod(home + "/.Trash", 0)
+        defer { chmod(home + "/.Trash", 0o755) }
+        Checks.sizes(run)
+        XCTAssertTrue(run.unseen.isEmpty, "no part done line would carry it: \(run.unseen)")
+    }
 }

@@ -66,6 +66,8 @@ final class ExecTests: XCTestCase {
 
     func testSafePathTable() throws {
         XCTAssertEqual(shell("'\(Checkout.root)/tests/fixture.sh' '\(home)'"), 0)
+        try FileManager.default.createDirectory(atPath: home + "/Code/\u{301}x", withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: home + "/Code/\u{301}x/package.json", contents: nil)
         let paths = Self.safePathTable.map { $0.0.isEmpty ? home : "\(home)/\($0.0)" } + ["/tmp/node_modules", "/Users/other/Library/Caches/x", "/"]
         let expected = Self.safePathTable.map(\.1) + [false, false, false]
         let safe = SafePaths(home: home, projectDirs: "~/Code")
@@ -103,10 +105,10 @@ final class ExecTests: XCTestCase {
             FileManager.default.createFile(atPath: "\(home)/\(file)", contents: nil)
         }
         let table: [(String, Bool)] = [
-            ("any/node_modules", true), ("pods/Pods", true), ("spm/Pods", false), ("spm/.build", true), ("pods/.build", false), ("dart/.dart_tool", true),
+            ("any/node_modules", false), ("pods/Pods", true), ("spm/Pods", false), ("spm/.build", true), ("pods/.build", false), ("dart/.dart_tool", true),
             ("next/.dart_tool", false), ("next/.next", true), ("rust/.next", false), ("rust/target", true), ("maven/target", true), ("next/target", false),
             ("gradle/build", true), ("kts/build", true), ("rust/build", false), ("next/dist", false), ("rust/Target", false), ("gradle/Build", false),
-            ("node_modules", true), ("next/node_modules/", false),
+            ("node_modules", false), ("next/node_modules/", false), ("next/node_modules", true),
         ]
         for (path, answer) in table { XCTAssertEqual(SafePaths.artifactOK("\(home)/\(path)"), answer, path) }
     }

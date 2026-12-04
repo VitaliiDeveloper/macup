@@ -1,12 +1,15 @@
 import Foundation
 
 /// run_key: what a cmd candidate's key names, a tool's own clean command or a picked leftover's move to the Trash.
-/// `freed` is KEY_FREED, what the tool says it freed; status 2 is "skipped", and the step said why.
+/// `freed` is KEY_FREED, what the tool says it freed; status 2 is "skipped", and the step said why; `partly` is some of it
+/// done, the rest failed. A tool's own exit status is only 0 or 1 here, so it is never read as either.
 extension Cleanup {
     typealias KeyResult = (status: Int32, freed: Int64?)
 
+    static let partly: Int32 = 3
+
     static func runKey(_ run: Run, _ key: String) -> KeyResult {
-        func plain(_ argv: [String]) -> KeyResult { (run.run(argv), nil) }
+        func plain(_ argv: [String]) -> KeyResult { (run.run(argv) == 0 ? 0 : 1, nil) }
         // ${key#prefix} as an unquoted expansion splits it
         func words(_ prefix: String) -> [String] {
             key.unicodeScalars.dropFirst(prefix.count).split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "\n" }).map { String(String.UnicodeScalarView($0)) }
@@ -51,7 +54,7 @@ extension Cleanup {
             // simrt:<id> <kb>
             let parts = words("simrt:"), id = parts.first ?? ""
             guard Cleaners.simulatorID(run, id) else { return (1, nil) }
-            let status = run.run(["xcrun", "simctl", "runtime", "delete", id])
+            let status: Int32 = run.run(["xcrun", "simctl", "runtime", "delete", id]) == 0 ? 0 : 1
             return (status, status == 0 && parts.count > 1 ? Int64(parts[1]) : nil)
         case _ where key.hasPrefix("simerase:"): return eachSimulator("simerase:") { ["xcrun", "simctl", "erase", $0] }
         case _ where key.hasPrefix("simdel:"): return eachSimulator("simdel:") { ["xcrun", "simctl", "delete", $0] }

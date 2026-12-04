@@ -11,9 +11,9 @@ final class LeftoversTests: XCTestCase {
 
     override func tearDown() { try? FileManager.default.removeItem(atPath: home) }
 
-    func makeRun(_ argv: [String] = ["check"], config: String = "") throws -> Run {
+    func makeRun(_ argv: [String] = ["check"], config: String = "", vars: [String: String] = [:]) throws -> Run {
         try config.write(toFile: home + "/.config/macup/config", atomically: true, encoding: .utf8)
-        let env = try Env(["HOME": home, "PATH": "/usr/bin:/bin", "MACUP_PATH": "keep", "MACUP_SYSLIB": home + "/SysLib"])
+        let env = try Env(["HOME": home, "PATH": "/usr/bin:/bin", "MACUP_PATH": "keep", "MACUP_SYSLIB": home + "/SysLib"].merging(vars) { $1 })
         let arguments = try Arguments.parse(argv)
         let settings = Settings(config: Config(env: env), env: env, cliSkip: arguments.cliSkip, cliOnly: arguments.cliOnly, cliEnable: arguments.cliEnable, cliLevel: arguments.level)
         let out = Output(i18n: I18n(lang: .en, translations: [:]), colors: .off, fd: open("/dev/null", O_WRONLY))
@@ -186,5 +186,22 @@ final class LeftoversTests: XCTestCase {
         let names = Leftovers.taken(run, state)
         XCTAssertFalse(Leftovers.nameOK(names, "дім"))
         XCTAssertFalse(Leftovers.nameOK(names, "дом"))
+    }
+
+    /// An app folder that cannot be read stops every offer of a deleted app's leftovers: the run says so instead of nothing.
+    func testAnUnreadableAppFolderIsSaid() throws {
+        let apps = home + "/Apps"
+        try FileManager.default.createDirectory(atPath: apps + "/Locked", withIntermediateDirectories: true)
+        func said() throws -> Bool {
+            let run = try makeRun(vars: ["MACUP_APPS": apps])
+            run.out.json = true
+            Leftovers.registerCandidates(run)
+            Leftovers.noteUnread(run)
+            return run.out.items.contains { $0.text.contains("an app folder could not be read") }
+        }
+        XCTAssertFalse(try said())
+        chmod(apps + "/Locked", 0o000)
+        defer { chmod(apps + "/Locked", 0o755) }
+        XCTAssertTrue(try said())
     }
 }

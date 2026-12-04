@@ -47,7 +47,7 @@ grep -q 'Remote Login (SSH) is on' "$work/misc.out" && ! grep -qE 'Screen Sharin
 FAKE_SHARING='	"com.apple.RemoteDesktop.agent" => enabled' env HOME="$home" macup_run check --only check.security --no-color </dev/null >"$work/misc.out" 2>&1
 grep -q 'Remote Management is on' "$work/misc.out" && pass "sharing: Remote Management that is on is said" || { fail "Remote Management"; cat "$work/misc.out"; }
 FAKE_SHARING='	"com.apple.RemoteDesktop.agent" => disabled' FAKE_PROCS=ARDAgent env HOME="$home" macup_run check --only check.security --no-color </dev/null >"$work/misc.out" 2>&1
-! grep -q 'Remote Management' "$work/misc.out" && pass "sharing: Remote Management that print-disabled lists as disabled is not said" || { fail "Remote Management disabled"; cat "$work/misc.out"; }
+grep -q 'FileVault' "$work/misc.out" && ! grep -q 'Remote Management' "$work/misc.out" && pass "sharing: Remote Management that print-disabled lists as disabled is not said" || { fail "Remote Management disabled"; cat "$work/misc.out"; }
 FAKE_PROCS=ARDAgent env HOME="$home" macup_run check --only check.security --no-color </dev/null >"$work/misc.out" 2>&1
 grep -q 'Remote Management is on' "$work/misc.out" && pass "sharing: ARDAgent running without a print-disabled entry is Remote Management" || { fail "Remote Management by process"; cat "$work/misc.out"; }
 env HOME="$home" PATH="$PATH:$home/no/such/dir:/macup/no/such/system/dir" macup_run check --only check.commands --no-color </dev/null >"$work/misc.out" 2>&1

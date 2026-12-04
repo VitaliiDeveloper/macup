@@ -117,8 +117,10 @@ extension Leftovers {
             if !toTrash(run, path) { moved = false }
         }
         let freed = before - run.kbl(outer(data.paths))
-        if !moved { run.out.warn("%s: some files could not be moved (see the report)", label) }
-        return (0, freed)
+        guard !moved else { return (0, freed) }
+        guard freed > 0 else { return (1, nil) }
+        run.out.warn("%s: some files could not be moved (see the report)", label)
+        return (Cleanup.partly, freed)
     }
 
     /// `run_devc`: what is inside goes to ~/.Trash/<bundle id>, while it is still a dev container, no app has its id and

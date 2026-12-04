@@ -48,8 +48,8 @@ want=$(printf '%s\n' 'simctl runtime delete A1B2-0027' 'simctl runtime delete A1
 env FAKE_SIM_SILENT=1 HOME="$home" macup_run check --only "$SO" --no-color </dev/null >"$work/sim-silent.out" 2>&1
 grep -q 'simctl list devices: no answer in 60 seconds, skipped' "$work/sim-silent.out" && ! grep -qE 'Simulator runtime|Erase simulator|Simulators unused' "$work/sim-silent.out" \
   && pass "simulators: nothing offered when the devices list does not answer" || { fail "simulators offered without the devices list"; grep -iE 'simul|runtime|answer' "$work/sim-silent.out"; }
-env FAKE_SIM_FAIL=1 HOME="$home" macup_run check --only "$SO" --no-color </dev/null >"$work/sim-silent.out" 2>&1
-! grep -qE 'Simulator runtime|Erase simulator|Simulators unused' "$work/sim-silent.out" && pass "simulators: nothing offered when the runtime list fails" || { fail "simulators offered without the runtime list"; grep -iE 'simul|runtime' "$work/sim-silent.out"; }
+env FAKE_SIM_FAIL=1 HOME="$home" macup_run check --only "$SO" --no-color </dev/null >"$work/sim-silent.out" 2>&1; rc=$?
+[ $rc = 0 ] && grep -q 'Needs attention: nothing' "$work/sim-silent.out" && ! grep -qE 'Simulator runtime|Erase simulator|Simulators unused' "$work/sim-silent.out" && pass "simulators: nothing offered when the runtime list fails" || { fail "simulators offered without the runtime list"; grep -iE 'simul|runtime' "$work/sim-silent.out"; }
 
 # --- unavailable simulators: the default set and Xcode's test clones (XCTestDevices), with their real size; never while Xcode runs
 home="$work/unav"; mkdir -p "$home/.local/bin" "$home/.config/macup"; printf 'language = en\n' >"$home/.config/macup/config"

@@ -49,6 +49,12 @@ public enum SelfPath {
         !brewPrefix(current()).isEmpty || !brewPrefix(executable()).isEmpty
     }
 
+    /// Inside a bundle's Contents: the app that bundles this engine pins its version and replaces it itself.
+    static func isInsideApp(_ path: String) -> Bool {
+        let parts = path.split(separator: "/")
+        return zip(parts, parts.dropFirst()).contains { $0.count > 4 && $0.hasSuffix(".app") && $1 == "Contents" }
+    }
+
     static func dirname(_ path: String) -> String {
         guard let slash = path.lastIndex(of: "/") else { return "." }
         return slash == path.startIndex ? "/" : String(path[..<slash])

@@ -53,6 +53,8 @@ extension Cleanup {
         if cleaned.outcome == .failed, cleaned.reason != .outside {
             item.detail = detail(Files.tail(run.log.raw, from: logged))
             item.reason = reason(detail: item.detail)
+        } else if cleaned.reason == .notAllowed {
+            item.detail = detail(Files.tail(run.log.raw, from: logged))
         }
         run.outcomes.append(item)
         events.send("{\"event\":\"item\",\"state\":\"done\"," + item.json(full: true).dropFirst())
@@ -88,20 +90,24 @@ extension Cleanup {
         }
         out.step("%s", candidate.label)
         var before: Int64 = 0, after: Int64 = 0
+        // what safe_path refused stays, and the item is partial: the Trash's Backups or a database in a cache folder is normal
+        var refused = false, stayed = false
+        func left(_ path: String) -> Bool { access(path, F_OK) == 0 && !Run.isSymlink(path) }
         switch candidate.kind {
         case .empty:
             before = run.kbl(candidate.paths)
             for folder in paths where Run.isDirectory(folder) && !Run.isSymlink(folder) && run.safePaths.allows(folder) {
                 // find … | while read -r: a name with a line break in it falls apart into paths that are not there or refused
                 let entries = run.shell.capture(["find", folder, "-mindepth", "1", "-maxdepth", "1"]).output
-                for entry in Bash.lines(entries) where !entry.isEmpty { _ = delete(run, entry) }
+                for entry in Bash.lines(entries) where !entry.isEmpty {
+                    if !delete(run, entry) { refused = true } else if left(entry) { stayed = true }
+                }
             }
             after = run.kbl(candidate.paths)
         case .rm, .trash:
             // a session candidate can hold thousands of paths: one du each would take minutes
             func size() -> Int64 { candidate.perPathBusy ? Size.kbMany(paths) : run.kbl(candidate.paths) }
             before = size()
-            var refused = false
             for path in paths where !path.isEmpty {
                 let done = candidate.kind == .trash ? moveToTrash(run, path, native: candidate.perPathBusy) : delete(run, path)
                 if !done { refused = true }
@@ -113,7 +119,7 @@ extension Cleanup {
                 return (.failed, 0, .outside)
             }
             // a removal that macOS refused (a locked file): a failure, never "cleaned"
-            if paths.contains(where: { !$0.isEmpty && access($0, F_OK) == 0 && !Run.isSymlink($0) && run.safePaths.allows($0) }) {
+            if paths.contains(where: { !$0.isEmpty && left($0) && run.safePaths.allows($0) }) {
                 out.err("%s: could not remove all of it (see the report)", candidate.label)
                 return (.failed, 0, nil)
             }
@@ -122,7 +128,8 @@ extension Cleanup {
             let stray = candidate.task == Strays.task
             let result = stray ? Strays.stop(run, candidate.paths, label: candidate.label) : runKey(run, candidate.paths)
             if result.status == 2 { return (.skipped, 0, .open) }   // in use or still needed; runKey said why
-            guard result.status == 0 else {
+            if result.status == partly { kept = true }
+            guard result.status == 0 || kept else {
                 out.err("%s: failed (see the report)", candidate.label)
                 return (.failed, 0, nil)
             }
@@ -138,15 +145,18 @@ extension Cleanup {
         if candidate.perPathBusy { run.aiChats = nil }
         let freed = max(0, before - after)
         run.didClean = true
+        let outcome: Outcome = kept || refused || stayed ? .partial : .cleaned, reason: Reason? = stayed ? .notAllowed : refused ? .outside : nil
         // the Trash still holds it: nothing is freed until it is emptied
         if candidate.movesToTrash {
             run.trashed += freed
             out.ok("%s: moved %s to the Trash", candidate.label, Size.hum(freed))
-            return (kept ? .partial : .cleaned, freed, nil)
+        } else {
+            run.freed += freed
+            if freed >= 1024 { out.ok("%s: freed %s", candidate.label, Size.hum(freed)) } else if !stayed { out.ok("%s: cleaned", candidate.label) }
         }
-        run.freed += freed
-        if freed >= 1024 { out.ok("%s: freed %s", candidate.label, Size.hum(freed)) } else { out.ok("%s: cleaned", candidate.label) }
-        return (kept ? .partial : .cleaned, freed, nil)
+        if stayed { out.info("%s: some of it stays, macOS did not let macup remove it (see the report)", candidate.label) }
+        else if refused { out.info("%s: some of it stays, macup never deletes it (see the report)", candidate.label) }
+        return (outcome, freed, reason)
     }
 
     /// The paths of sessions not in use: a session modified in the last day, with a file open, whose `claude` runs, or that

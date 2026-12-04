@@ -27,9 +27,9 @@ With `--json --events`, a check and a clean print one JSON object per line while
 | `item` | a clean takes an item | `key`, `state`: `started`, or `done` with the fields of `outcomes` |
 | `result` | last line of a run that ended | everything `--json` prints and the fields below |
 | `stopped` | last line after SIGTERM | `free_kb`, `outcomes` so far; exit status 130 |
-| `refused` | only line of a run that never began | `code`: `busy`, `sudo`, `unknown_task` or `no_temp`; `message`; `run` with `busy`; exit status 1 or 2 |
+| `refused` | only line of a run that never began | `code`: `busy`, `sudo`, `unknown_task`, `no_temp` or `bad_argument` (a command line macup rejects); `message`; `run` with `busy` (`pid` is 0 when the holder has not written its pid yet; `mode`, `by` and `started` are empty when it wrote no `run` file); exit status 1 or 2 |
 
-No last line at all means macup broke off (it was killed or crashed): what the lines said until then is all there is, and a new check tells the rest.
+No last line at all means macup broke off (it was killed or crashed): what the lines said until then is all there is, and a new check tells the rest. Exit status 141 means the output lost its reader: there is no report and no `stopped` line.
 
 SIGTERM stops a check at once: the tool it waits for and what that tool started get SIGTERM, whatever is left SIGKILL 5 seconds later, and `stopped` comes after that (a check changes nothing). A clean first finishes the item it is on.
 
@@ -44,7 +44,7 @@ SIGTERM stops a check at once: the tool it waits for and what that tool started 
 | `unseen` | what macOS hid for want of Full Disk Access: `trash`, `time_machine` |
 | `cleanable[].name` | the app it belongs to; empty for logs, thumbnails and the Trash |
 | `outcomes[].kb`, `.action` | what that item freed, or moved to the Trash |
-| `outcomes[].reason` | why it stayed: `open`, `not_allowed`, `outside` (macup never deletes there) or `failed` |
+| `outcomes[].reason` | why it stayed: `open`, `not_allowed`, `outside` (macup never deletes there) or `failed`. A `partial` item can carry `outside` when only what macup never deletes stayed, or `not_allowed` when macOS would not let macup empty a folder (a root-owned file in the Trash); its `kb` is what went |
 | `outcomes[].detail` | with `not_allowed` and `failed`: the first lines the failed command wrote. They can hold file names |
 
 The ids of `health` and their values: `uptime` (`days`), `disk` (`free_kb`, `total_kb`), `disk_health` (`smart`), `memory` (`free_pct`), `battery` (`max_pct`, `cycles`), `crashes` (`names`), `filevault`, `firewall`, `sip`, `gatekeeper`, `auto_updates`, `time_machine` (`days`), `startup_orphans` (`names`).
@@ -68,5 +68,9 @@ In a clean, `gone` means nothing had this key any more (it went after the check)
 - A field without a value is left out, not sent empty: `from`, `to` and `path` of an update, `action` of a `gone` item, `reason` and `detail` when there is none.
 - `crashes` is always `ok`; its `names` are the apps that crashed 3 or more times in the last 7 days.
 - `startup_orphans.names` has each app once, however many launch agents it left.
-- `time_machine` is `unknown`, and `unseen` has `time_machine`, when `tmutil` shows no latest backup.
+- `time_machine` is `warn` with no values when `tmutil destinationinfo` fails or names no destination. It is `unknown`, and `unseen` has `time_machine`, when `tmutil latestbackup` shows no latest backup (it failed or printed none). When either `tmutil` question gets no answer within its time limit, it is `unknown` with no values and without `unseen`.
+- `disk` is `unknown` with no values when `df` gives no free or total size (`df` has no time limit).
+- `battery` is left out when `pmset -g batt` fails or shows no internal battery (a Mac without one). It is `unknown` with no values when `system_profiler` gets no answer within its time limit; when it answers without a cycle count or a maximum capacity, that value is left out.
+- `newer_macup` is empty when macup runs from inside an app bundle: that app updates it.
+- A key names the items shown: when what an item holds changes (another old version, a new stale build folder), its key changes, and the old key ends as `gone`. An unchanged item keeps its key. AI tool leftovers (`clean.ai_tools`) keep one key while their files come and go with age alone.
 - `result` keeps `log`, as plain `--json` does.

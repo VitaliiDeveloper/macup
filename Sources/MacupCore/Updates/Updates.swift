@@ -37,8 +37,11 @@ enum Updates {
         } else {
             run.shell.vars["HOMEBREW_NO_AUTO_UPDATE"] = "1"   // brew update also updates Homebrew itself and its taps
         }
-        let formulae = output(run, ["brew", "outdated", "--formula", "--verbose"])
-        let casks = output(run, ["brew", "outdated", "--cask", "--verbose"])
+        // brew outdated may legitimately take long, but a hung one is no "up to date"
+        let formulaAnswer = timedOutput(run, run.log.stepSeconds, ["brew", "outdated", "--formula", "--verbose"])
+        let caskAnswer = timedOutput(run, run.log.stepSeconds, ["brew", "outdated", "--cask", "--verbose"])
+        guard formulaAnswer.status != 124, caskAnswer.status != 124 else { return out.info("%s: could not check for updates", "Homebrew") }
+        let formulae = formulaAnswer.text, casks = caskAnswer.text
         let formulaCount = String(Run.count(formulae)), caskCount = String(Run.count(casks))
         if Run.count(formulae) + Run.count(casks) == 0 {
             out.ok("Homebrew: up to date")
@@ -58,7 +61,7 @@ enum Updates {
         }
         if !run.updates { listAge(run) }
         // in a check the casks brew upgrades anyway are already listed above; not --greedy: a :latest cask is always "outdated"
-        var greedy = output(run, ["brew", "outdated", "--cask", "--greedy-auto-updates", "--quiet"])
+        var greedy = output(run, ["brew", "outdated", "--cask", "--greedy-auto-updates", "--quiet"], seconds: run.log.stepSeconds)
         if !run.updates {
             let listed = Set(Bash.lines(casks).map { Awk.firstField($0) }.filter { !$0.isEmpty })
             greedy = Bash.substitution(Bash.lines(greedy).filter { !listed.contains($0) }.map { $0 + "\n" }.joined())
@@ -82,8 +85,9 @@ enum Updates {
     // MARK: helpers shared by the updaters
 
     /// `$(tool 2>/dev/null)`.
-    static func output(_ run: Run, _ argv: [String]) -> String {
-        Bash.substitution(run.shell.capture(argv, stdin: .inherit).output)
+    /// `seconds`: by default a probe's limit; a tool stopped by then printed nothing.
+    static func output(_ run: Run, _ argv: [String], seconds: Int? = nil) -> String {
+        Bash.substitution(run.shell.capture(argv, stdin: .inherit, seconds: seconds ?? run.probeSeconds)?.output ?? "")
     }
 
     /// `$(tl seconds tool… 2>/dev/null)`, or `2>&1` with `errors`: what the tool printed before it ended or was stopped,
@@ -95,7 +99,7 @@ enum Updates {
 
     /// `$(tool 2>/dev/null | awk '{print $N}')`.
     static func field(_ run: Run, _ argv: [String], _ number: Int) -> String {
-        Bash.substitution(Bash.lines(run.shell.capture(argv, stdin: .inherit).output).map { Awk.field($0, number) }.joined(separator: "\n"))
+        Bash.substitution(Bash.lines(run.shell.capture(argv, stdin: .inherit, seconds: run.probeSeconds)?.output ?? "").map { Awk.field($0, number) }.joined(separator: "\n"))
     }
 
     /// `read -r first second … rest` with the default IFS: words, then the rest of the line without its outer blanks.

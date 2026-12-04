@@ -26,6 +26,14 @@ public extension Shell {
     }
 }
 
+public extension Shell {
+    /// `capture` stopped after `seconds`: nil when it was stopped, since what it wrote by then is no answer.
+    func capture(_ argv: [String], stdin: Input = .null, seconds: Int) -> (status: Int32, output: String)? {
+        let answer = timedCapture(seconds, argv, stdin: stdin)
+        return answer.status == 124 ? nil : (answer.status, String(decoding: answer.data, as: UTF8.self))
+    }
+}
+
 /// Reads a pipe to its end on a thread of its own while the tool runs: a full pipe would stop the tool before it ends.
 final class Drain {
     private var bytes = Data()

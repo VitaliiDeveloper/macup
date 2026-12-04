@@ -103,10 +103,24 @@ public enum Schedule {
         guard getuid() != 0, getppid() != 1, ProcessInfo.processInfo.environment["XPC_SERVICE_NAME"] != Env.schedLabel,
               let data = FileManager.default.contents(atPath: env.schedPlist) else { return }
         let plist = String(decoding: data, as: UTF8.self)
-        guard let program = program(in: plist), let resolved = realpath(program.path, nil) else { return }
+        guard let program = program(in: plist) else { return }
+        let shell = Shell(env: env)
+        func say(_ text: String) {
+            var config = Config(env: env)
+            config.reportsErrors = false
+            Shell.writeText(I18n(lang: Lang.initial(env: env, config: config, shell: shell), translationsJSON: translations).format(text, args: [env.paths.tildify(program.path)]) + "\n", to: 2)
+        }
+        guard let resolved = realpath(program.path, nil) else {
+            // launchd would fail on every run without a word; which macup should take its place is the person's choice
+            let stamp = env.stateDir + "/schedule_gone"
+            guard !newer(stamp, than: env.schedPlist) else { return }
+            try? FileManager.default.createDirectory(atPath: env.stateDir, withIntermediateDirectories: true)
+            FileManager.default.createFile(atPath: stamp, contents: nil)
+            return say("The schedule runs %s, which is no longer there. Set it again: macup schedule weekly (or daily)")
+        }
         defer { free(resolved) }
         guard String(cString: resolved) == SelfPath.executable() else { return }
-        let shell = Shell(env: env), launchctl = Launchctl(env: env, shell: shell)
+        let launchctl = Launchctl(env: env, shell: shell)
         if program.bash {
             guard replace(env.schedPlist, with: plist.replacingOccurrences(of: bashArray, with: "<array>")) else { return }
         } else {
@@ -121,10 +135,7 @@ public enum Schedule {
         }
         launchctl.unload()
         if launchctl.load(retry: true) { return }
-        var config = Config(env: env)
-        config.reportsErrors = false
-        let i18n = I18n(lang: Lang.initial(env: env, config: config, shell: shell), translationsJSON: translations)
-        Shell.writeText(i18n.translate("launchd did not take the updated schedule; it applies after the next login.") + "\n", to: 2)
+        say("launchd did not take the updated schedule; it applies after the next login.")
     }
 
     /// By rename from a file of its own, so two first runs at once never leave a half-written plist.

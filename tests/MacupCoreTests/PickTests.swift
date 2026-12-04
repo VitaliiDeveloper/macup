@@ -26,11 +26,12 @@ final class PickTests: XCTestCase {
     }
 
     func testRangesNeverTakeChats() {
-        let list = ["clean.a", "clean.ai_chats_gone", "clean.ai_chats_old", "clean.b"].map {
+        let list = ["clean.a", "clean.ai_chats_gone", "clean.ai_chats_old", "clean.b", "clean.editor_workspaces"].map {
             Candidate(task: $0, level: 3, auto: false, label: $0, kb: 2048, kind: .trash, paths: "", proc: "", measureDir: "", open: "", info: "", key: "")
         }
         let i18n = I18n(lang: .en, translations: [:])
-        XCTAssertEqual(Pick.choose("1-4", list, i18n), [0, 3])
-        XCTAssertEqual(Pick.choose("2,3-3", list, i18n), [1], "range-shaped, even of one")
+        XCTAssertEqual(Pick.choose("1-5", list, i18n), [0, 3], "an editor's workspace data holds its AI chats")
+        XCTAssertEqual(Pick.choose("2,3-3,5-5", list, i18n), [1], "range-shaped, even of one")
+        XCTAssertEqual(Pick.choose("5", list, i18n), [4])
     }
 }

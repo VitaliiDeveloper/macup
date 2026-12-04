@@ -16,7 +16,7 @@ Schedule.repair(env, translations: Translations.json)
 /// The command line as 2.9's arguments.sh reads it; one it rejects ends macup with its message.
 func parsed(_ argv: [String]) -> Arguments {
     do { return try Arguments.parse(argv) } catch let failure as Arguments.Failure {
-        exit(OneOff.rejected(failure, env: env, translations: Translations.json))
+        exit(OneOff.rejected(failure, env: env, translations: Translations.json, events: argv.contains("--events")))
     } catch { preconditionFailure("Arguments.parse throws only Arguments.Failure") }
 }
 

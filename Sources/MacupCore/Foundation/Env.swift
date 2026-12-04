@@ -3,7 +3,7 @@
 public struct Env {
     /// How install.sh and uninstall, 2.9 copies included, tell a macup from another file: a line "# macup" and a line that
     /// starts with MACUP_VERSION=, as in every bash copy. One literal, so the binary keeps it as is; tools/release.sh checks.
-    public static let marker = "\n# macup\nMACUP_VERSION=\"3.5.0\"\n"
+    public static let marker = "\n# macup\nMACUP_VERSION=\"3.5.1\"\n"
     public static let version = String(marker.split(separator: "\"")[1])
     public static let schedLabel = "com.vitaliideveloper.macup"
 
@@ -58,7 +58,10 @@ public struct Env {
         if vars["MACUP_PATH"] == "keep" {
             path = userPath
         } else {
-            path = "/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:\(home)/.local/bin:\(home)/.npm-global/bin:\(home)/.cargo/bin:\(userPath)"
+            // an empty entry would be the current folder, and without the system's folders no tool of macOS is found
+            let given = userPath.split(separator: ":").map(String.init)
+            path = (["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin", "\(home)/.local/bin", "\(home)/.npm-global/bin", "\(home)/.cargo/bin"]
+                    + given + ["/usr/bin", "/bin", "/usr/sbin", "/sbin"].filter { !given.contains($0) }).joined(separator: ":")
         }
         repo = Env.nonEmpty(vars, "MACUP_REPO") ?? "VitaliiDeveloper/macup"
         langHook = Env.nonEmpty(vars, "MACUP_LANG")

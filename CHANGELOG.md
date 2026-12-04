@@ -1,5 +1,32 @@
 # Changelog
 
+## 3.5.1 — 2026-12-04
+
+Fixed:
+
+- **A `--pick` key from an earlier check no longer takes items that joined since:** older Node, Ruby and Python versions, stale build folders, old test browsers and editor workspaces. Their key now names what was shown, so a key whose items changed ends as `gone`. AI tool leftovers keep one key: what joins them with time alone meets the same rule.
+- **A stale `node_modules` goes only with a `package.json` next to it and nothing in it tracked by git,** like every other build folder. Without git, none is offered.
+- **Xcode-beta or a renamed Xcode (`Xcode-16.2.app`) being open now keeps DerivedData, previews and simulators.**
+- **What stayed is no longer "cleaned":** a folder macOS would not let macup empty all of is partial, with what went counted and a note, not a failed step; an item where only what macup never deletes stayed (the Trash's `Backups`) is partial; data of a deleted app that moved to the Trash only in part is partial, and failed when none of it moved. A tool's own exit status 2 is a failure, not "skipped".
+- **When pgrep, lsof, find or git cannot answer, the item stays:** Claude Code edit backups whose transcript is in a linked project folder, a worktree whose branch git cannot name, leftovers of a deleted app when an app folder could not be read (the list then says so). A folder a program works in counts as in use, also when the home folder is reached through a link.
+- **A hung `tmutil`, `diskutil`, `system_profiler`, `brew` or `du` no longer keeps a run, and its lock, forever.** Quick questions get 60 seconds, `du` and `brew outdated` the step time limit; a tool that did not answer gives no answer, never a wrong one.
+- **Two runs started at the same moment can no longer both take the lock,** also when both found a lock left by a killed run. A lock folder dated in the future no longer keeps every run out.
+- **A Mac where `df` fails no longer shows a critically low disk:** the disk is unknown.
+- **`history --json`, `reports --json` and the result stay valid JSON whatever the files hold.**
+- **An empty `PATH` no longer makes macup look for its tools in the current folder.**
+- **Stopping `self-update` no longer waits for the download.**
+- **The report's temporary files are never written through a symbolic link.**
+- **The installer:** keeps a linked config a link, saves `--projects` even when the `project_dirs` line was removed or commented out, adds macup to `PATH` in `$ZDOTDIR/.zshrc` when that folder exists and, when your shell is bash, in the first of `~/.bash_profile`, `~/.bash_login` and `~/.profile` you have (a new `~/.bash_profile` only when there is none, so your `~/.profile` is not hidden), says "Added to PATH" only when the line was written, and points the schedule at the new copy when it removes the old copy the schedule ran. `macup uninstall` finds the `PATH` line in `$ZDOTDIR/.zshrc`, `~/.bash_login` and `~/.profile` too.
+
+Changed:
+
+- **`self-update` leaves a macup inside an app to that app,** and the update notice does not show there.
+- **The installer and the 2.9 → 3.x bootstrap refuse to run as root or with sudo,** as macup itself does; the installer says so before it asks anything.
+- **A schedule whose macup is gone is reported** instead of failing quietly every week.
+- **A pick by range no longer takes editor workspace data** (it holds AI chats); pick it by its number.
+- **An older Node, Ruby or Python version that a running program was started from is skipped.**
+- **For other programs:** with `--events`, a command line macup rejects is a `refused` line with `code: bad_argument`; `updates.sources` is empty and `unseen` names only parts the run had, as [docs/events.md](docs/events.md) says.
+
 ## 3.5.0 — 2026-12-03
 
 New:

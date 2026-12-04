@@ -97,6 +97,7 @@ final class WorktreesTests: AIChatsTestCase {
     func testGateTakesOnlyBuildFoldersInWorktrees() throws {
         let claude = repo + "/.claude"
         for project in ["/worktrees/w", "/other", "/worktrees/w/.claude/other"] { write(claude + project + "/Package.swift") }
+        write(claude + "/worktrees/w/sub/package.json")
         let paths = try makeRun().safePaths
         XCTAssertTrue(paths.allows(claude + "/worktrees/w/.build"))
         XCTAssertTrue(paths.allows(claude + "/worktrees/w/sub/node_modules"))
@@ -131,6 +132,16 @@ final class WorktreesTests: AIChatsTestCase {
         XCTAssertEqual(Pick.choose("aggressive", list, i18n), [0])
         XCTAssertEqual(Pick.choose("2", list, i18n), [1])
         XCTAssertEqual(Pick.choose("2-2", list, i18n), [1])
+    }
+
+    /// Without its branch name every worktree would look merged into its own branch.
+    func testGitThatCannotNameTheBranchKeepsIt() throws {
+        let folder = worktree()
+        write("bin/git", "#!/bin/bash\nfor a; do [ \"$a\" = symbolic-ref ] && exit 128; done\nexec /usr/bin/git \"$@\"\n")
+        chmod(home + "/bin/git", 0o755)
+        XCTAssertEqual(try offered().map(\.paths), [])
+        try FileManager.default.removeItem(atPath: home + "/bin/git")
+        XCTAssertEqual(try offered().map(\.paths), ["wt:" + folder])
     }
 
     func testPickAsksAgain() throws {

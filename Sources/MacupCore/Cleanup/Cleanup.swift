@@ -31,6 +31,7 @@ public enum Cleanup {
             if !run.didClean { run.out.info("Nothing to clean at level %s", levelWord(run.settings.level, run.out.i18n)) }
         } else {
             run.out.beginSection("What can be cleaned")
+            Leftovers.noteUnread(run)
             list(run)
         }
     }
@@ -45,7 +46,7 @@ public enum Cleanup {
         run.register(task: task, level: level, label: run.out.i18n.translate(label), kb: size, kind: .empty, paths: path, proc: busyPattern(busy))
     }
 
-    static let xcodeBusy = "/Xcode.app/Contents/MacOS/Xcode|(^|/)xcodebuild( |$)"
+    static let xcodeBusy = "/Xcode[^/]*\\.app/Contents/MacOS/Xcode|(^|/)xcodebuild( |$)"
 
     static func busyPattern(_ name: String) -> String {
         switch name {
@@ -59,8 +60,9 @@ public enum Cleanup {
         }
     }
 
+    /// Only pgrep's "no match" (1) is not running: a pgrep that failed could not tell.
     static func running(_ run: Run, _ pattern: String) -> Bool {
-        !pattern.isEmpty && run.shell.tl(0, ["pgrep", "-f", pattern], stdout: .null, stderr: .null) == 0
+        !pattern.isEmpty && run.shell.tl(0, ["pgrep", "-f", pattern], stdout: .null, stderr: .null) != 1
     }
 
     /// lsof_snap: the n lines (open files) of lsof for this user's processes, after a first line "lsof"; nil when lsof could
@@ -79,12 +81,15 @@ public enum Cleanup {
 
     static let watchers: Set<String> = ["UserEventAgent", "mds", "mds_stores", "mdworker", "mdworker_shared", "fseventsd", "revisiond", "backupd", "quicklookd"]
 
-    /// open_in: a process has a file open in one of the folders, or lsof cannot tell (a fresh look unless one is given).
+    /// open_in: a process has a file open in one of the folders or works in it, or lsof cannot tell (a fresh look unless one
+    /// is given). lsof gives paths with links resolved.
     static func openIn(_ shell: Shell, _ folders: String, snapshot: [String]? = nil) -> Bool {
         guard !folders.isEmpty else { return false }
         guard let files = snapshot ?? openFiles(shell) else { return true }
         return Bash.lines(folders).contains { folder in
-            !folder.isEmpty && files.contains { $0.utf8.firstRange(of: "n\(folder)/".utf8) != nil }
+            !folder.isEmpty && Set([folder, PythonPath.realpath(folder)]).contains { name in
+                files.contains { $0.utf8.firstRange(of: "n\(name)/".utf8) != nil || $0.utf8.elementsEqual("n\(name)".utf8) }
+            }
         }
     }
 

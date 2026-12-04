@@ -46,14 +46,43 @@ public struct RunLock {
     public static func acquire(stateDir: String, pid: pid_t = getpid(), about: About? = nil) -> Result {
         let dir = stateDir + "/lock"
         if mkdir(dir, 0o777) != 0 {
-            let other = Bash.substitution(String(decoding: FileManager.default.contents(atPath: dir + "/pid") ?? Data(), as: UTF8.self))
+            var other = holder(dir)
+            // the run that made the folder writes its pid a moment later (2.9 and 3.4 too)
+            for _ in 0..<20 where other.isEmpty && young(dir) {
+                usleep(50_000)
+                other = holder(dir)
+            }
             if !other.isEmpty, alive(other) { return .busy(pid: other) }
-            try? FileManager.default.removeItem(atPath: dir)
-            mkdir(dir, 0o777)
+            if other.isEmpty, young(dir) { return .busy(pid: "?") }
+            // one takeover at a time, and only of the lock judged stale: another run that saw it may have replaced it by now
+            let take = open(stateDir + "/lock.take", O_CREAT | O_RDWR | O_EXLOCK | O_CLOEXEC, 0o644)
+            defer { if take >= 0 { close(take) } }
+            if access(dir, F_OK) == 0 {
+                let now = holder(dir)
+                guard now == other, !(now.isEmpty && young(dir)) else { return .busy(pid: now.isEmpty ? "?" : now) }
+                try? FileManager.default.removeItem(atPath: dir)
+            }
+            guard mkdir(dir, 0o777) == 0 else { return .busy(pid: holder(dir).isEmpty ? "?" : holder(dir)) }
+            return written(dir, pid, about)
         }
+        return written(dir, pid, about)
+    }
+
+    /// The pid goes in while a takeover still excludes the others, so the next one finds it.
+    private static func written(_ dir: String, _ pid: pid_t, _ about: About?) -> Result {
         let held = (try? "\(pid)\n".write(toFile: dir + "/pid", atomically: false, encoding: .utf8)) != nil
         if held, let about { try? about.text.write(toFile: dir + "/run", atomically: false, encoding: .utf8) }
         return .acquired(RunLock(dir: dir, held: held))
+    }
+
+    private static func holder(_ dir: String) -> String {
+        Bash.substitution(String(decoding: FileManager.default.contents(atPath: dir + "/pid") ?? Data(), as: UTF8.self))
+    }
+
+    /// Changed in the last 10 seconds; a date in the future (a clock that was wrong) counts as old.
+    private static func young(_ dir: String) -> Bool {
+        var info = stat()
+        return stat(dir, &info) == 0 && (0..<10).contains(time(nil) - info.st_mtimespec.tv_sec)
     }
 
     /// `kill -0 pid`: the process exists and macup may signal it (another user's process does not count).

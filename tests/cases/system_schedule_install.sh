@@ -77,7 +77,9 @@ rm -rf "$home"; mkdir -p "$home"; : >"$home/.config"   # a file where the config
 env HOME="$home" MACUP_LANG=en macup_run lang ru </dev/null >"$work/lang.out" 2>&1; rc=$?
 [ $rc = 1 ] && grep -qx "Couldn't write ~/.config/macup/config" "$work/lang.out" && pass "macup lang says when it cannot write the config" || { fail "macup lang on an unwritable config (rc=$rc)"; cat "$work/lang.out"; }
 
-# --- installer, from this checkout: it installs the binary built here
+# --- installer, from this checkout: it installs the binary built here; never where it would remove this Mac's own macup
+if ! grep -q 'MACUP_SYSROOT:-}/usr/local/bin/macup' install.sh; then fail "install.sh ignores MACUP_SYSROOT: the installer cases are not run"
+else
 install_home="$work/i"; mkdir -p "$install_home/.npm-global/bin"; printf '#!/bin/bash\n# macup — old\nMACUP_VERSION="1.1"\n' >"$install_home/.npm-global/bin/macup"; printf '#!/bin/bash\n# macup notes\n' >"$install_home/.npm-global/bin/other"
 # no test may hang the suite: after the limit it says what was running and stops the command
 lim(){ local secs=$1 pid watcher rc; shift; "$@" & pid=$!
@@ -85,13 +87,25 @@ lim(){ local secs=$1 pid watcher rc; shift; "$@" & pid=$!
   wait $pid; rc=$?; kill $watcher 2>/dev/null; wait $watcher 2>/dev/null; return $rc; }
 # install.sh takes the binary built last of .build/release and .build/debug
 built=.build/release/macup; [ .build/debug/macup -nt "$built" ] && built=.build/debug/macup
-lim 120 env HOME="$install_home" MACUP_PREFIX="$work/bin" /bin/bash ./install.sh --yes --lang uk --projects "~/Code, ~/Work" </dev/null >"$work/in" 2>&1; rc=$?
+lim 120 env HOME="$install_home" MACUP_PREFIX="$work/bin" MACUP_SYSROOT="$install_home/sys" /bin/bash ./install.sh --yes --lang uk --projects "~/Code, ~/Work" </dev/null >"$work/in" 2>&1; rc=$?
 [ $rc = 0 ] && [ ! -e "$install_home/.npm-global/bin/macup" ] && [ -e "$install_home/.npm-global/bin/other" ] && cmp -s "$work/bin/macup" "$built" && grep -q '^project_dirs = ~/Code, ~/Work' "$install_home/.config/macup/config" \
   && pass "install replaces an old copy, keeps unrelated files" || { fail "install (rc=$rc)"; cat "$work/in"; }
-lim 120 env HOME="$install_home" MACUP_PREFIX="$work/bin" /bin/bash ./install.sh --yes </dev/null >/dev/null 2>&1
+lim 120 env HOME="$install_home" MACUP_PREFIX="$work/bin" MACUP_SYSROOT="$install_home/sys" /bin/bash ./install.sh --yes </dev/null >/dev/null 2>&1
 grep -q '^project_dirs = ~/Code, ~/Work' "$install_home/.config/macup/config" && grep -q '^language = uk' "$install_home/.config/macup/config" && [ "$(grep -c '# macup' "$install_home/.zshrc")" = 1 ] \
   && pass "reinstall keeps settings" || fail "reinstall"
 /bin/bash ./install.sh --bogus >/dev/null 2>&1; [ $? = 2 ] && pass "installer rejects unknown options" || fail "installer options"
+# bash's login shell reads only the first of .bash_profile, .bash_login, .profile: a new .bash_profile would hide the user's .profile
+home="$work/ib"; mkdir -p "$home"; printf 'x=1\n' >"$home/.profile"
+lim 120 env HOME="$home" SHELL=/bin/bash MACUP_PREFIX="$home/bin" MACUP_SYSROOT="$home/sys" /bin/bash ./install.sh --yes --lang en </dev/null >"$work/ib.out" 2>&1
+[ ! -e "$home/.bash_profile" ] && grep -q '^export PATH=".*/bin:\$PATH"$' "$home/.profile" && grep -q 'Added to PATH: ~/.profile' "$work/ib.out" \
+  && grep -q 'source ~/.profile' "$work/ib.out" && pass "install for bash writes PATH to an existing ~/.profile, never a new ~/.bash_profile" \
+  || { fail "install: bash login file"; cat "$work/ib.out"; ls -A "$home"; }
+# a ZDOTDIR whose folder is not there: the line goes to ~/.zshrc, and nothing says it was added where it was not
+home="$work/iz"; mkdir -p "$home"
+lim 120 env HOME="$home" SHELL=/bin/zsh ZDOTDIR="$home/nowhere" MACUP_PREFIX="$home/bin" MACUP_SYSROOT="$home/sys" /bin/bash ./install.sh --yes --lang en </dev/null >"$work/iz.out" 2>&1
+[ ! -e "$home/nowhere" ] && grep -q '^export PATH=".*/bin:\$PATH"$' "$home/.zshrc" && grep -q 'Added to PATH: ~/.zshrc' "$work/iz.out" && ! grep -q nowhere "$work/iz.out" \
+  && pass "install with a missing ZDOTDIR folder writes PATH to ~/.zshrc" || { fail "install: missing ZDOTDIR"; cat "$work/iz.out"; }
+fi
 
 # --- a mistyped task id is said, not silently matched to nothing; no HOME, no run
 home="$work/ids"; mkdir -p "$home/.config/macup"; printf 'language = en\nskip = check.tyme_machine\nenable = clean.trash\n' >"$home/.config/macup/config"

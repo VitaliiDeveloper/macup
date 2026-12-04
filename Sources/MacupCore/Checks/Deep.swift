@@ -21,7 +21,7 @@ extension Checks {
     /// `du -sk <paths> | sort -rn | head -<count> | while read -r size path`.
     static func largest(_ run: Run, _ operands: [String], _ count: Int) -> [(String, String)] {
         guard !operands.isEmpty else { return [] }
-        return sortedBySize(run, run.shell.capture(["du", "-sk"] + operands, stdin: .inherit).output).prefix(count).map(sizeAndPath)
+        return sortedBySize(run, run.shell.capture(["du", "-sk"] + operands, stdin: .inherit, seconds: run.log.stepSeconds)?.output ?? "").prefix(count).map(sizeAndPath)
     }
 
     static func downloads(_ run: Run) {
@@ -32,7 +32,7 @@ extension Checks {
             // what xargs leaves for paths: ARG_MAX less 4 KB, the environment and du's own words, each with its NUL and pointer
             let room = Int(sysconf(_SC_ARG_MAX)) - 4096 - (run.shell.vars.map { "\($0.key)=\($0.value)" } + ["du", "-sk"]).reduce(0) { $0 + $1.utf8.count + 9 }
             let total = batches(old, room: room).reduce(0.0) { sum, batch in
-                records(run.shell.capture(["du", "-sk"] + batch, stdin: .null).output).reduce(sum) { $0 + Awk.number(Awk.firstField($1)) }
+                records(run.shell.capture(["du", "-sk"] + batch, stdin: .null, seconds: run.log.stepSeconds)?.output ?? "").reduce(sum) { $0 + Awk.number(Awk.firstField($1)) }
             }
             out.info("Downloads older than 90 days: %s items, %s — review and delete what you don't need", String(Run.count(old.joined(separator: "\n"))), Size.hum(awkNumber(total)))
         }

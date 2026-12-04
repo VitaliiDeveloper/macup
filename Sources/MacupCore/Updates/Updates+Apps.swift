@@ -201,7 +201,9 @@ extension Updates {
     /// 2.9's inline Python: how many apps were compared with the catalog, and "App have → new" for those behind it.
     /// nil where Python would stop with an error.
     static func appsBehind(_ run: Run, _ catalog: String) -> (checked: Int, behind: [String], updates: [UpdateItem])? {
-        let brewed = Set(run.shell.capture(["brew", "list", "--cask"]).output.split(whereSeparator: \.isWhitespace).map(String.init))
+        // a brew that does not answer leaves its casks unknown: they would all look like apps outside Homebrew
+        guard let listed = run.shell.capture(["brew", "list", "--cask"], seconds: run.probeSeconds) else { return nil }
+        let brewed = Set(listed.output.split(whereSeparator: \.isWhitespace).map(String.init))
         var casks: [JSONValue] = []
         switch JSONValue.parse(file: catalog) {
         case .array(let items)?: casks = items

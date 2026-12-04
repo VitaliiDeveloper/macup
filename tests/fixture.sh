@@ -12,7 +12,7 @@ blob "$developer/CoreSimulator/Caches/dyld"; blob "$library/Caches/org.swift.swi
 mkdir -p "$library/Logs/SomeApp"; dd if=/dev/zero of="$library/Logs/SomeApp/old.log" bs=1024 count=2048 2>/dev/null; old "$library/Logs/SomeApp/old.log"; echo new >"$library/Logs/SomeApp/new.log"
 # --- opt-in / manual today
 blob "$home/.Trash/thing"
-blob "$home/Code/old/node_modules/a"; old "$home/Code/old"; blob "$home/Code/new/node_modules/b"; touch "$home/Code/new/package.json"
+blob "$home/Code/old/node_modules/a"; touch "$home/Code/old/package.json"; old "$home/Code/old"; blob "$home/Code/new/node_modules/b"; touch "$home/Code/new/package.json"
 # --- never: user data and secrets next to caches
 blob "$developer/Xcode/Archives/App.xcarchive" 1024; blob "$home/Downloads/movie" 1024; blob "$home/Documents/doc" 1024
 mkdir -p "$home/.codex/sessions" "$home/.codex/archived_sessions"; echo chat >"$home/.codex/sessions/s.jsonl"; echo db >"$home/.codex/thread_history_1.sqlite"

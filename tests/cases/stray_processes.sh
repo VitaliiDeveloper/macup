@@ -50,19 +50,19 @@ env HOME="$home" macup_run check --only clean.stray_processes --json </dev/null 
 jq "$work/strays.json" 'found=[item for item in data["cleanable"] if item["task"]=="clean.stray_processes"]; assert len(found)==2 and all(item["kb"]==0 and item["opt_in"] and not item["in_clean"] for item in found), found' \
   && pass "--json: listed with a key, nothing on disk, never in a plain clean" || { fail "--json"; cat "$work/strays.json"; }
 mv "$home/.fake/launchctl-list" "$home/.fake/launchctl-list.off"; printf '#!/bin/bash\nexit 1\n' >"$home/launchctl"; chmod +x "$home/launchctl"
-env HOME="$home" PATH="$home:$PATH" macup_run check --only clean.stray_processes --no-color </dev/null >"$work/strays.nolaunchd" 2>&1
+env HOME="$home" PATH="$home:$PATH" macup_run check --only clean.stray_processes --no-color </dev/null >"$work/strays.nolaunchd" 2>&1; rc=$?
 mv "$home/.fake/launchctl-list.off" "$home/.fake/launchctl-list"; rm "$home/launchctl"
-! grep -q 'left running for' "$work/strays.nolaunchd" && pass "left running: none listed when launchctl cannot say which programs are its jobs" || { fail "launchctl failed"; cat "$work/strays.nolaunchd"; }
-env HOME="$home" FAKE_NO_GUI=1 macup_run check --only clean.stray_processes --no-color </dev/null >"$work/strays.nogui" 2>&1
-! grep -q 'left running for' "$work/strays.nogui" && pass "left running: none listed when the login's own launchd agents cannot be read" || { fail "gui domain failed"; cat "$work/strays.nogui"; }
-env HOME="$home" FAKE_NO_SYSTEM=1 macup_run check --only clean.stray_processes --no-color </dev/null >"$work/strays.nogui" 2>&1
-! grep -q 'left running for' "$work/strays.nogui" && pass "left running: none listed when the system domain's daemons cannot be read" || { fail "system domain failed"; cat "$work/strays.nogui"; }
+[ $rc = 0 ] && grep -q 'Needs attention: nothing' "$work/strays.nolaunchd" && ! grep -q 'left running for' "$work/strays.nolaunchd" && pass "left running: none listed when launchctl cannot say which programs are its jobs" || { fail "launchctl failed"; cat "$work/strays.nolaunchd"; }
+env HOME="$home" FAKE_NO_GUI=1 macup_run check --only clean.stray_processes --no-color </dev/null >"$work/strays.nogui" 2>&1; rc=$?
+[ $rc = 0 ] && grep -q 'Needs attention: nothing' "$work/strays.nogui" && ! grep -q 'left running for' "$work/strays.nogui" && pass "left running: none listed when the login's own launchd agents cannot be read" || { fail "gui domain failed"; cat "$work/strays.nogui"; }
+env HOME="$home" FAKE_NO_SYSTEM=1 macup_run check --only clean.stray_processes --no-color </dev/null >"$work/strays.nogui" 2>&1; rc=$?
+[ $rc = 0 ] && grep -q 'Needs attention: nothing' "$work/strays.nogui" && ! grep -q 'left running for' "$work/strays.nogui" && pass "left running: none listed when the system domain's daemons cannot be read" || { fail "system domain failed"; cat "$work/strays.nogui"; }
 
 # picked after an interactive check: by its own number and a yes; a range never takes one
-stray_pick(){ (sleep 2; printf '%s\n' "$1"; sleep 1; printf '%s\n' "${2:-}"; until_done "$work/strays.pick") \
+stray_pick(){ (sleep 2; printf '%s\n' "$1"; sleep 1; printf '%s\n' "${2:-}" 2>/dev/null; until_done "$work/strays.pick") \
   | script -q /dev/null env HOME="$home" macup_run check --only clean.stray_processes --no-color >"$work/strays.pick" 2>&1; }
-stray_pick 1-3 y; ! grep -qE 'left running for .*: (stopped|no longer)' "$work/strays.pick" && pass "pick: a range never takes a program left running" || { fail "pick: a range"; cat "$work/strays.pick"; }
-stray_pick 1 n; ! grep -qE 'left running for .*: (stopped|no longer)' "$work/strays.pick" && pass "pick: no to the question stops nothing" || { fail "pick: no"; cat "$work/strays.pick"; }
+stray_pick 1-3 y; grep -q 'left running after what started them quit — found 2' "$work/strays.pick" && ! grep -qE 'left running for .*: (stopped|no longer)' "$work/strays.pick" && pass "pick: a range never takes a program left running" || { fail "pick: a range"; cat "$work/strays.pick"; }
+stray_pick 1 n; grep -q 'left running after what started them quit — found 2' "$work/strays.pick" && ! grep -qE 'left running for .*: (stopped|no longer)' "$work/strays.pick" && pass "pick: no to the question stops nothing" || { fail "pick: no"; cat "$work/strays.pick"; }
 stray_pick 1 y; grep -q 'The picked programs are stopped' "$work/strays.pick" \
   && grep -q 'script · left running for 1 d (2 MB of memory): no longer running or no longer left over, skipped' "$work/strays.pick" \
   && ! grep -qE 'mcp-server-git.*: (stopped|no longer)' "$work/strays.pick" \
@@ -80,10 +80,12 @@ stray_start "$work/stray-test.sh"
 [ "$(ps -o ppid= -p "$stray" | tr -d ' ')" = 1 ] || fail "test setup: the script is not left to launchd"
 key=$(stray_macup check --only clean.stray_processes --json 2>/dev/null >"$work/strays-real.json"; jq "$work/strays-real.json" 'print(" ".join(item["key"] for item in data["cleanable"] if item["text"].startswith("stray-test.sh ·")))')
 [ -n "$key" ] && pass "a real script whose tool quit is listed by its name" || fail "real script not listed"
-stray_macup clean --only clean.stray_processes --level aggressive >/dev/null 2>&1
-kill -0 "$stray" 2>/dev/null && pass "a plain clean never stops it" || fail "a plain clean stopped a program"
-stray_macup clean --enable clean.stray_processes --only clean.stray_processes --level aggressive >/dev/null 2>&1
-kill -0 "$stray" 2>/dev/null && pass "enable does not make it automatic" || fail "enable stopped a program"
+stray_macup clean --only clean.stray_processes --level aggressive --no-color >"$work/strays-plain.out" 2>&1; rc=$?
+[ $rc = 0 ] && grep -q 'Nothing to clean at level aggressive' "$work/strays-plain.out" && kill -0 "$stray" 2>/dev/null \
+  && pass "a plain clean never stops it" || { fail "a plain clean stopped a program (rc=$rc)"; cat "$work/strays-plain.out"; }
+stray_macup clean --enable clean.stray_processes --only clean.stray_processes --level aggressive --no-color >"$work/strays-plain.out" 2>&1; rc=$?
+[ $rc = 0 ] && grep -q 'Nothing to clean at level aggressive' "$work/strays-plain.out" && kill -0 "$stray" 2>/dev/null \
+  && pass "enable does not make it automatic" || { fail "enable stopped a program (rc=$rc)"; cat "$work/strays-plain.out"; }
 children=$(/bin/ps -Ao pid=,ppid= | awk -v root="$stray" '$2 == root { print $1 }' | paste -sd, -)
 stray_macup clean --pick "$key" --no-color >"$work/strays-real.out" 2>&1; rc=$?
 [ $rc = 0 ] && [ -n "$children" ] && ! kill -0 "$stray" 2>/dev/null && [ -z "$(/bin/ps -o pid= -p "$children" 2>/dev/null)" ] \
@@ -92,9 +94,15 @@ stray_macup clean --pick "$key" --no-color >"$work/strays-real.out" 2>&1; rc=$?
 stray_pids=""   # gone: its pid may be another process's by now
 stray_macup clean --pick "$key" --no-color >"$work/strays-real.out" 2>&1; rc=$?
 [ $rc = 3 ] && grep -q 'no longer there' "$work/strays-real.out" && pass "--pick of one that is gone: said, nothing else stopped" || { fail "--pick again (rc=$rc)"; cat "$work/strays-real.out"; }
+# the key of this pid with another start time, made the way its real key is made
 stray_start "$work/stray-test.sh"
-stray_macup clean --pick "clean.stray_processes:$(printf '%s' "cmd|proc:$stray:Thu_Jan_1_00:00:00_1970" | cksum | cut -d' ' -f1)" --no-color >/dev/null 2>&1
-kill -0 "$stray" 2>/dev/null && pass "a key with another start time stops nothing" || fail "stopped a process by pid alone"
+stray_key(){ printf 'clean.stray_processes:%s' "$(printf '%s' "cmd|proc:$stray:$1" | cksum | cut -d' ' -f1)"; }
+key=$(stray_macup check --only clean.stray_processes --json 2>/dev/null >"$work/strays-real.json"; jq "$work/strays-real.json" 'print(" ".join(item["key"] for item in data["cleanable"] if item["text"].startswith("stray-test.sh ·")))')
+[ -n "$key" ] && [ "$(stray_key "$(LC_ALL=C /bin/ps -o lstart= -p "$stray" | awk '{ $1 = $1; gsub(/ /, "_"); print }')")" = "$key" ] \
+  || fail "test setup: the key made here is not the real key $key, so the next test proves nothing"
+stray_macup clean --pick "$(stray_key Thu_Jan_1_00:00:00_1970)" --no-color >"$work/strays-other.out" 2>&1; rc=$?
+[ $rc = 3 ] && grep -q 'Not cleaned, no longer there: clean.stray_processes:' "$work/strays-other.out" && kill -0 "$stray" 2>/dev/null \
+  && pass "a key with another start time stops nothing" || { fail "a key with another start time (rc=$rc)"; cat "$work/strays-other.out"; }
 cat >"$work/runs-macup.sh" <<EOF
 #!/bin/bash
 sleep 2

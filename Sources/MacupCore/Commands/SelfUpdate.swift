@@ -11,6 +11,10 @@ enum SelfUpdate {
         let say = { (text: String) in context.out.write(text + "\n") }
         if env.repo.hasPrefix("__") { say(i18n.translate("This copy has no GitHub repo configured.")); return 1 }
         let target = SelfPath.executable()
+        if SelfPath.isInsideApp(target) || SelfPath.isInsideApp(SelfPath.current()) {
+            say(i18n.translate("This macup is part of an app, and the app updates it."))
+            return 0
+        }
         // Homebrew owns that file, and the next brew upgrade would put its own version back
         if SelfPath.isHomebrew() {
             say(i18n.translate("macup was installed with Homebrew. Update it with: brew upgrade macup"))
@@ -19,7 +23,7 @@ enum SelfUpdate {
         let main = env.raw + "/main/macup"
         let named = context.shell.capture(["curl", "-fsSL", "--max-time", "30", main])
         guard named.status == 0 else { say(i18n.format("Download failed: %s", main)); return 1 }
-        guard let version = Bash.lines(named.output).lazy.compactMap(Version.versionLine).first, !version.isEmpty else {
+        guard let version = Bash.lines(named.output).lazy.compactMap(Version.versionLine).first, Version.isRelease(version) else {
             say(i18n.translate("The downloaded file looks broken; nothing changed."))
             return 1
         }
@@ -27,6 +31,8 @@ enum SelfUpdate {
         // a download cut short would stay hidden next to the binary
         var work = ""
         Interrupt.install({ if !work.isEmpty { try? FileManager.default.removeItem(atPath: work) }; exit(1) }, shell: context.shell)
+        // a stop must not wait out a download of up to 10 minutes
+        Interrupt.stopToolsOnSignal(true)
         // next to the file it replaces, so the swap is a rename
         var template = Array("\(SelfPath.dirname(target))/.macup-update.XXXXXX".utf8CString)
         guard mkdtemp(&template) != nil else { say(i18n.format("Couldn't write %s", target)); return 1 }
@@ -38,6 +44,7 @@ enum SelfUpdate {
         case .broken?: say(i18n.translate("The downloaded file looks broken; nothing changed.")); return 1
         case nil: break
         }
+        Interrupt.stopToolsOnSignal(false)
         guard rename(work + "/macup", target) == 0 else { say(i18n.format("Couldn't write %s", target)); return 1 }
         say(i18n.format("macup updated: %s → %s", Env.version, version))
         return 0

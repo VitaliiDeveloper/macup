@@ -87,7 +87,7 @@ public struct SafePaths {
         let folder = Measure.parent(path)
         func has(_ name: String) -> Bool { access("\(folder)/\(name)", F_OK) == 0 }
         switch lastName(path) {
-        case "node_modules": return true
+        case "node_modules": return has("package.json")
         case "Pods": return has("Podfile")
         case ".build": return has("Package.swift")
         case ".dart_tool": return has("pubspec.yaml")

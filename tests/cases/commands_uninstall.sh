@@ -46,7 +46,10 @@ tm --only check.security | grep -q 'Time Machine:' && ! tm --only check.security
 # --- uninstall removes every file macup made, keeps a PATH line other programs need, and leaves a Homebrew install to brew
 # it also looks for older copies in /usr/local/bin and /opt/homebrew/bin: MACUP_SYSROOT puts those under an empty folder here
 export MACUP_SYSROOT="$work/sysroot"; mkdir -p "$MACUP_SYSROOT"
-if [ -e "$MACUP_SYSROOT/usr/local/bin/macup" ] || [ -e "$MACUP_SYSROOT/opt/homebrew/bin/macup" ]; then echo "SKIP uninstall: a macup is in the test's system folders"
+real_copy(){ [ -e "$1" ] && case "$(readlink "$1" 2>/dev/null)" in */Cellar/macup/*) false ;; *) true ;; esac; }
+# a binary under test that predates MACUP_SYSROOT would still reach these, and a Homebrew link is never touched
+if real_copy /usr/local/bin/macup || real_copy /opt/homebrew/bin/macup; then echo "SKIP uninstall: a real macup that is not Homebrew's is in /usr/local/bin or /opt/homebrew/bin"
+elif [ -e "$MACUP_SYSROOT/usr/local/bin/macup" ] || [ -e "$MACUP_SYSROOT/opt/homebrew/bin/macup" ]; then echo "SKIP uninstall: a macup is in the test's system folders"
 else
   home="$work/un"; tmp_dir="$home/tmp"; mkdir -p "$tmp_dir" "$home/.local/bin" "$home/.npm-global/bin" "$home/.config/macup" "$home/Library/Logs/macup" "$home/Library/Application Support/macup"
   cp "$build_path" "$home/.local/bin/macup"; cp "$build_path" "$home/.npm-global/bin/macup"; printf 'language = en\n' >"$home/.config/macup/config"

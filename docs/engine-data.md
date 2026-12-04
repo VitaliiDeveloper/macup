@@ -34,7 +34,7 @@ check.system,check.disk,check.memory,check.battery,check.security,check.startup,
 | `item` | a clean takes an item | `key`, `state`: `started`, or `done` with the fields of `outcomes` |
 | `result` | last line of a run that ended | everything `--json` prints today and the fields below |
 | `stopped` | last line after SIGTERM | `free_kb`, `outcomes` so far; exit status 130 |
-| `refused` | only line of a run that never began | `code`: `busy`, `sudo`, `unknown_task`, `no_temp` or `bad_argument` (a command line macup rejects); `message`; `run` with `busy`; exit status 1 or 2 |
+| `refused` | only line of a run that never began | `code`: `busy`, `sudo`, `unknown_task`, `no_temp` or `bad_argument` (a command line macup rejects); `message`; `run` with `busy` (`pid` is 0 when the holder has not written its pid yet; `mode`, `by` and `started` are empty when it wrote no `run` file); exit status 1 or 2 |
 
 No last line at all means the engine broke off. Exit status 141 means the output lost its reader: there is no report and no `stopped` line. The app then shows what the events said until there and asks for a new check.
 

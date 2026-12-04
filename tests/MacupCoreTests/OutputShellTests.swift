@@ -255,6 +255,35 @@ final class OutputShellTests: XCTestCase {
         XCTAssertEqual(try String(contentsOfFile: own, encoding: .utf8), "one\ntwo\n", "a file of its own is still appended to")
     }
 
+    /// Runs that all found the same stale lock: one takes it over, and none removes the lock the winner just made.
+    func testAStaleLockIsTakenOverByOneRun() throws {
+        let state = dir + "/stale"
+        try FileManager.default.createDirectory(atPath: state, withIntermediateDirectories: true)
+        for round in 0..<200 {
+            try FileManager.default.createDirectory(atPath: state + "/lock", withIntermediateDirectories: true)
+            try "999999\n".write(toFile: state + "/lock/pid", atomically: true, encoding: .utf8)
+            utimes(state + "/lock", [timeval(tv_sec: time(nil) - 60, tv_usec: 0), timeval(tv_sec: time(nil) - 60, tv_usec: 0)])
+            let count = NSLock()
+            var won = 0
+            DispatchQueue.concurrentPerform(iterations: 8) { _ in
+                if case .acquired = RunLock.acquire(stateDir: state) { count.lock(); won += 1; count.unlock() }
+            }
+            XCTAssertEqual(won, 1, "round \(round)")
+            if won != 1 { break }
+            try FileManager.default.removeItem(atPath: state + "/lock")
+        }
+    }
+
+    /// A lock folder dated in the future (a clock that was wrong) is not young forever.
+    func testALockFromTheFutureIsNotYoung() throws {
+        let state = dir + "/future"
+        try FileManager.default.createDirectory(atPath: state + "/lock", withIntermediateDirectories: true)
+        let later = timeval(tv_sec: time(nil) + 86400, tv_usec: 0)
+        utimes(state + "/lock", [later, later])
+        guard case .acquired(let lock) = RunLock.acquire(stateDir: state) else { return XCTFail("a lock with no pid from the future") }
+        lock.release()
+    }
+
     func testALockWhosePidIsNotWrittenYetIsHeld() throws {
         let state = dir + "/state"
         try FileManager.default.createDirectory(atPath: state + "/lock", withIntermediateDirectories: true)

@@ -34,9 +34,9 @@ check.system,check.disk,check.memory,check.battery,check.security,check.startup,
 | `item` | a clean takes an item | `key`, `state`: `started`, or `done` with the fields of `outcomes` |
 | `result` | last line of a run that ended | everything `--json` prints today and the fields below |
 | `stopped` | last line after SIGTERM | `free_kb`, `outcomes` so far; exit status 130 |
-| `refused` | only line of a run that never began | `code`: `busy`, `sudo`, `unknown_task` or `no_temp`; `message`; `run` with `busy`; exit status 1 or 2 |
+| `refused` | only line of a run that never began | `code`: `busy`, `sudo`, `unknown_task`, `no_temp` or `bad_argument` (a command line macup rejects); `message`; `run` with `busy`; exit status 1 or 2 |
 
-No last line at all means the engine broke off. The app then shows what the events said until there and asks for a new check.
+No last line at all means the engine broke off. Exit status 141 means the output lost its reader: there is no report and no `stopped` line. The app then shows what the events said until there and asks for a new check.
 
 SIGTERM stops a check at once: the tool it waits for and what that tool started get SIGTERM, whatever is left SIGKILL 5 seconds later, and `stopped` comes after that (a check changes nothing). A clean first finishes the item it is on.
 
@@ -51,7 +51,7 @@ SIGTERM stops a check at once: the tool it waits for and what that tool started 
 | `unseen` | what macOS hid for want of Full Disk Access: `trash`, `time_machine` |
 | `cleanable[].name` | the app it belongs to, for the caption under a block; empty for logs, thumbnails and the Trash |
 | `outcomes[].kb`, `.action` | what that item freed, or moved to the Trash |
-| `outcomes[].reason` | why it stayed: `open`, `not_allowed`, `outside` (macup never deletes there) or `failed` |
+| `outcomes[].reason` | why it stayed: `open`, `not_allowed`, `outside` (macup never deletes there) or `failed`. A `partial` item can carry `outside` when only what macup never deletes stayed; its `kb` is what went |
 | `outcomes[].detail` | with `not_allowed` and `failed`: the first lines the failed command wrote, for support. The report screen shows them and they can hold file names |
 
 The ids of `health` and their values: `uptime` (`days`), `disk` (`free_kb`, `total_kb`), `disk_health` (`smart`), `memory` (`free_pct`), `battery` (`max_pct`, `cycles`), `crashes` (`names`), `filevault`, `firewall`, `sip`, `gatekeeper`, `auto_updates`, `time_machine` (`days`), `startup_orphans` (`names`).
@@ -84,5 +84,8 @@ Where the format above left room, macup 3.5.0 does this:
 - A field without a value is left out, not sent empty: `from`, `to` and `path` of an update, `action` of a `gone` item, `reason` and `detail` when there is none.
 - `crashes` is always `ok`; its `names` are the apps that crashed 3 or more times in the last 7 days.
 - `startup_orphans.names` has each app once, however many launch agents it left.
-- `time_machine` is `unknown`, and `unseen` has `time_machine`, when `tmutil` shows no latest backup.
+- `time_machine` is `unknown`, and `unseen` has `time_machine`, when `tmutil` shows no latest backup. When `tmutil` does not answer at all, it is `unknown` without `unseen`.
+- `disk`, `battery` and `time_machine` are `unknown` with no values when their tool fails or does not answer in time.
+- `newer_macup` is empty when the engine runs from inside an app bundle: the app updates it.
+- A key names the items shown: when what an item holds changes (another old version, a new stale build folder), its key changes, and the old key ends as `gone`.
 - `result` keeps `log`, as plain `--json` does.

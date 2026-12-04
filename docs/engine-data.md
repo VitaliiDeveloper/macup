@@ -87,5 +87,5 @@ Where the format above left room, macup 3.5.0 does this:
 - `time_machine` is `unknown`, and `unseen` has `time_machine`, when `tmutil` shows no latest backup. When `tmutil` does not answer at all, it is `unknown` without `unseen`.
 - `disk`, `battery` and `time_machine` are `unknown` with no values when their tool fails or does not answer in time.
 - `newer_macup` is empty when the engine runs from inside an app bundle: the app updates it.
-- A key names the items shown: when what an item holds changes (another old version, a new stale build folder), its key changes, and the old key ends as `gone`.
+- A key names the items shown: when what an item holds changes (another old version, a new stale build folder), its key changes, and the old key ends as `gone`. An unchanged item keeps its key. AI tool leftovers (`clean.ai_tools`) keep one key while their files come and go with age alone.
 - `result` keeps `log`, as plain `--json` does.

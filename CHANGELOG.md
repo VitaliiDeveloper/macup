@@ -4,7 +4,7 @@
 
 Fixed:
 
-- **A `--pick` key from an earlier check no longer takes items that joined since:** older Node, Ruby and Python versions, stale build folders, old test browsers, editor workspaces and AI tool leftovers. Their key now names what was shown, so a key whose items changed ends as `gone`.
+- **A `--pick` key from an earlier check no longer takes items that joined since:** older Node, Ruby and Python versions, stale build folders, old test browsers and editor workspaces. Their key now names what was shown, so a key whose items changed ends as `gone`. AI tool leftovers keep one key: what joins them with time alone meets the same rule.
 - **A stale `node_modules` goes only with a `package.json` next to it and nothing in it tracked by git,** like every other build folder. Without git, none is offered.
 - **Xcode-beta or a renamed Xcode (`Xcode-16.2.app`) being open now keeps DerivedData, previews and simulators.**
 - **What stayed is no longer "cleaned":** a folder macOS would not let macup empty is a failed item; an item where only what macup never deletes stayed (the Trash's `Backups`) is partial; data of a deleted app that moved to the Trash only in part is partial, and failed when none of it moved. A tool's own exit status 2 is a failure, not "skipped".

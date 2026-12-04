@@ -32,6 +32,7 @@ final class StaleFoldersTests: AIChatsTestCase {
     }
 
     /// A --pick key from an earlier check names the items it showed: a version that became older since makes it gone.
+    /// The same scan twice gives the same key.
     func testKeysNameTheItemsShown() throws {
         func key(_ register: (Run) -> Void) throws -> String {
             let run = try makeRun(config: "enable = clean.stale_node_modules\n")
@@ -40,15 +41,17 @@ final class StaleFoldersTests: AIChatsTestCase {
         }
         for version in ["v20.1.0", "v20.2.0", "v20.3.0"] { write(".nvm/versions/node/\(version)/bin/node", String(repeating: "x", count: 2048)) }
         let versions = try key(Cleaners.oldVersions)
+        XCTAssertEqual(try key(Cleaners.oldVersions), versions, "nothing changed: the same key")
         write(".nvm/versions/node/v20.4.0/bin/node")
         XCTAssertNotEqual(try key(Cleaners.oldVersions), versions)
         write(".local/bin/agy.1.0.old", String(repeating: "x", count: 2048))
         let agy = try key(Cleaners.aiTools)
         write(".local/bin/agy.1.1.old")
-        XCTAssertNotEqual(try key(Cleaners.aiTools), agy, "an AI tool's leftovers too")
+        XCTAssertEqual(try key(Cleaners.aiTools), agy, "an AI tool's leftovers change with time alone and meet the same rule: their key stays")
         try FileManager.default.removeItem(atPath: home + "/.local")
         stale("one")
         let modules = try key(Cleaners.staleBuildFolders)
+        XCTAssertEqual(try key(Cleaners.staleBuildFolders), modules)
         stale("two")
         XCTAssertNotEqual(try key(Cleaners.staleBuildFolders), modules)
     }

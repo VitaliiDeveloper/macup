@@ -1,0 +1,72 @@
+# Live events: `--events`
+
+With `--json --events`, a check and a clean print one JSON object per line while they run, so another program (a menu bar app, a GUI) can show the run as it goes. Schema 1 stays: every field here is added to it, nothing changes its meaning, and without `--events` the output is what it was.
+
+## The commands
+
+| To | Run |
+|---|---|
+| Check | `macup check --json --events`, with `--only` and `--skip` as usual |
+| Clean | `macup clean --pick key,… --json --events` |
+| Read the past runs | `macup history --json` |
+| Stop | SIGTERM |
+
+- `MACUP_BY` says who started the run: `app`, `schedule` or `terminal` (the default). It is kept in `history.csv` and in the lock.
+- `check.time_machine` runs inside `check.security` and looks only at the skip list, so leaving it out takes its own `--skip check.time_machine`.
+
+## Events: one JSON object per line
+
+| `event` | When | Fields |
+|---|---|---|
+| `start` | first line | `version`, `mode`, `date`, `parts`: the parts of this run in order, out of `mac`, `protection`, `updates`, `cleanup` |
+| `part` | a part begins or ends | `part`, `state`: `started` or `done`. With `done`, what that part could not see: `sources` and `not_compared` for `updates`, `unseen` for `protection` and `cleanup`, as in the result |
+| `health` | one thing was looked at | the same object as in `health` of the result |
+| `update` | one update was found | the same object as in `updates.items` of the result |
+| `measuring` | an item is being measured | `task`, `name` (empty when the item is not an app's) |
+| `found` | it is measured | the same object as in `cleanable` of the result |
+| `item` | a clean takes an item | `key`, `state`: `started`, or `done` with the fields of `outcomes` |
+| `result` | last line of a run that ended | everything `--json` prints and the fields below |
+| `stopped` | last line after SIGTERM | `free_kb`, `outcomes` so far; exit status 130 |
+| `refused` | only line of a run that never began | `code`: `busy`, `sudo`, `unknown_task` or `no_temp`; `message`; `run` with `busy`; exit status 1 or 2 |
+
+No last line at all means macup broke off (it was killed or crashed): what the lines said until then is all there is, and a new check tells the rest.
+
+SIGTERM stops a check at once: the tool it waits for and what that tool started get SIGTERM, whatever is left SIGKILL 5 seconds later, and `stopped` comes after that (a check changes nothing). A clean first finishes the item it is on.
+
+## New fields of the result
+
+| Field | What it is |
+|---|---|
+| `health` | `id`, `part`, `state` (`ok`, `warn`, `fail`, `unknown`) and the values of that id |
+| `updates.items` | `source` (`macos`, `app_store`, `app`), `name`, `from`, `to`, `path` |
+| `updates.sources` | for each source `state`: `ok`, `offline`, `unavailable`, or `off` when the check was told to leave it out. Empty in a check without any updates |
+| `updates.not_compared` | names of App Store apps whose newest version could not be found out |
+| `unseen` | what macOS hid for want of Full Disk Access: `trash`, `time_machine` |
+| `cleanable[].name` | the app it belongs to; empty for logs, thumbnails and the Trash |
+| `outcomes[].kb`, `.action` | what that item freed, or moved to the Trash |
+| `outcomes[].reason` | why it stayed: `open`, `not_allowed`, `outside` (macup never deletes there) or `failed` |
+| `outcomes[].detail` | with `not_allowed` and `failed`: the first lines the failed command wrote. They can hold file names |
+
+The ids of `health` and their values: `uptime` (`days`), `disk` (`free_kb`, `total_kb`), `disk_health` (`smart`), `memory` (`free_pct`), `battery` (`max_pct`, `cycles`), `crashes` (`names`), `filevault`, `firewall`, `sip`, `gatekeeper`, `auto_updates`, `time_machine` (`days`), `startup_orphans` (`names`).
+
+In a clean, `gone` means nothing had this key any more (it went after the check), with no size. `skipped` means it is still there.
+
+`text` and `message` are English sentences for a person. A program with words of its own keys them on `id`, `task` and `code`.
+
+`history --json` has `trashed_kb`, `by` (`app`, `schedule`, `terminal`) and `report` for each run; they are null or empty for runs of an older macup.
+
+## Details
+
+- **App Store versions without `mas`:** Apple's public lookup by bundle id, in the store of the Mac's region (the US one when the region is unknown), and only with `--events`. It does not know every app (on 2026-12-03 it answered for WhatsApp and not for `com.apple.iWork.Pages`), so an app without an answer goes to `not_compared`. It is never called up to date.
+- **Who holds the lock:** a file `run` next to `lock/pid` with the mode, the start and `MACUP_BY`; `refused` with `busy` carries it as `run`. When an older macup holds the lock, its fields are empty strings.
+- **Leftovers that need an administrator** are offered only in an interactive terminal, so `--json` never lists them and no password is asked.
+- `found` lines come together, after the last `measuring` of the cleanup part: an item is final only once the sizes measured in the background are in and items in use are marked. A running total of what was found stays at zero until then.
+- `measuring` comes once per cleaner step and per app, not per item, and not twice in a row with the same line. Steps without a size of their own send none.
+- A clean has `part` `cleanup` `started` and `done` around its items; its `start.parts` is `["cleanup"]`.
+- An `item` `done` for a `gone` key has no `started` line before it.
+- `reason: open` also covers an item still in use or changed since the check. A failed item has `kb: 0`, even when part of it went.
+- A field without a value is left out, not sent empty: `from`, `to` and `path` of an update, `action` of a `gone` item, `reason` and `detail` when there is none.
+- `crashes` is always `ok`; its `names` are the apps that crashed 3 or more times in the last 7 days.
+- `startup_orphans.names` has each app once, however many launch agents it left.
+- `time_machine` is `unknown`, and `unseen` has `time_machine`, when `tmutil` shows no latest backup.
+- `result` keeps `log`, as plain `--json` does.

@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-/// `--events` (docs/engine-data.md): one JSON object per line on the run's own standard output while it goes. The last
+/// `--events` (docs/events.md): one JSON object per line on the run's own standard output while it goes. The last
 /// line (`result`, `stopped` or `refused`) is written once, and nothing after it.
 public final class Events {
     let fd: Int32

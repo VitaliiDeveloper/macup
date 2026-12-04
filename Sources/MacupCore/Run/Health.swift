@@ -1,6 +1,6 @@
 import Foundation
 
-/// One thing a check looked at, as data for another program (docs/engine-data.md): an id it has its own words for, the
+/// One thing a check looked at, as data for another program (docs/events.md): an id it has its own words for, the
 /// part of the check, a state and the values of that id. The terminal line says the same in words.
 public struct Health {
     public enum State: String { case ok, warn, fail, unknown }

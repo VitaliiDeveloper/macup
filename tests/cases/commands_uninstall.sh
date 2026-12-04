@@ -44,8 +44,9 @@ tm --only check.security | grep -q 'Time Machine:' && ! tm --only check.security
   && pass "check.time_machine hides only Time Machine" || fail "check.time_machine"
 
 # --- uninstall removes every file macup made, keeps a PATH line other programs need, and leaves a Homebrew install to brew
-# it also looks for older copies in /usr/local/bin and /opt/homebrew/bin: never run it where a real one is there
-if [ -e /usr/local/bin/macup ] || [ -e /opt/homebrew/bin/macup ]; then echo "SKIP uninstall: a real macup is in /usr/local/bin or /opt/homebrew/bin"
+# it also looks for older copies in /usr/local/bin and /opt/homebrew/bin: MACUP_SYSROOT puts those under an empty folder here
+export MACUP_SYSROOT="$work/sysroot"; mkdir -p "$MACUP_SYSROOT"
+if [ -e "$MACUP_SYSROOT/usr/local/bin/macup" ] || [ -e "$MACUP_SYSROOT/opt/homebrew/bin/macup" ]; then echo "SKIP uninstall: a macup is in the test's system folders"
 else
   home="$work/un"; tmp_dir="$home/tmp"; mkdir -p "$tmp_dir" "$home/.local/bin" "$home/.npm-global/bin" "$home/.config/macup" "$home/Library/Logs/macup" "$home/Library/Application Support/macup"
   cp "$build_path" "$home/.local/bin/macup"; cp "$build_path" "$home/.npm-global/bin/macup"; printf 'language = en\n' >"$home/.config/macup/config"
@@ -89,7 +90,14 @@ else
   env HOME="$home" TMPDIR="$home/" MACUP_AT="$home/brew/bin/macup" macup_run uninstall --yes --no-color </dev/null >>"$work/un3.out" 2>&1
   grep -q 'installed with Homebrew. Update it with: brew upgrade macup' "$work/un3.out" && grep -qx 'brew uninstall macup' "$home/brew.log" \
     && pass "a Homebrew install: self-update points to brew upgrade, uninstall runs brew uninstall" || { fail "uninstall: Homebrew"; cat "$work/un3.out" "$home/brew.log"; }
+  # the PATH line install.sh writes to $ZDOTDIR/.zshrc or, for bash, ~/.bash_profile
+  home="$work/un5"; mkdir -p "$home/.local/bin" "$home/zdot"; cp "$build_path" "$home/.local/bin/macup"
+  printf 'x=1\n\n# macup\nexport PATH="$HOME/.local/bin:$PATH"\n' | tee "$home/zdot/.zshrc" >"$home/.bash_profile"
+  env HOME="$home" ZDOTDIR="$home/zdot" TMPDIR="$home/" MACUP_AT="$home/.local/bin/macup" macup_run uninstall --yes --no-color </dev/null >"$work/un5.out" 2>&1
+  [ ! -e "$home/.local/bin/macup" ] && [ "$(cat "$home/zdot/.zshrc")" = x=1 ] && [ "$(cat "$home/.bash_profile")" = x=1 ] \
+    && pass "uninstall removes the PATH line from \$ZDOTDIR/.zshrc and ~/.bash_profile" || { fail "uninstall: ZDOTDIR, bash_profile"; cat "$work/un5.out" "$home/zdot/.zshrc"; }
 fi
+unset MACUP_SYSROOT
 
 # --- sizes of what macup never deletes are shown by update too, not only by check and clean
 home="$work/sizes"; mkdir -p "$home/Library/Developer/Xcode/Archives/a.xcarchive" "$home/.config/macup"; printf 'language = en\n' >"$home/.config/macup/config"

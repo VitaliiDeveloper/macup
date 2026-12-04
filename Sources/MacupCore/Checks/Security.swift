@@ -14,17 +14,17 @@ extension Checks {
         let out = run.out
         out.beginSection("Security")
         for (id, protection) in zip(["filevault", "firewall", "sip", "gatekeeper"], protections) {
-            switch isOn(output(run, protection.argv), protection.on) {
+            switch isOn(probe(run, protection.argv), protection.on) {
             case true?: run.look(id, .ok); out.ok(protection.okText)
             case false?: run.look(id, .warn); out.warn(protection.warnText)
             case nil: run.look(id, .unknown)   // the tool said nothing
             }
         }
         let preferences = "/Library/Preferences/com.apple.SoftwareUpdate"
-        if output(run, ["defaults", "read", preferences, "AutomaticCheckEnabled"]) == "0" {
+        if probe(run, ["defaults", "read", preferences, "AutomaticCheckEnabled"]) == "0" {
             run.look("auto_updates", .warn)
             out.warn("Automatic update checks: off")
-        } else if output(run, ["defaults", "read", preferences, "CriticalUpdateInstall"]) == "0" {
+        } else if probe(run, ["defaults", "read", preferences, "CriticalUpdateInstall"]) == "0" {
             run.look("auto_updates", .warn)
             out.warn("Security responses & system files: not installed automatically")
         } else {
@@ -42,7 +42,7 @@ extension Checks {
 
     /// Sharing services that let other computers in: said, not judged (a build machine needs them).
     static func sharing(_ run: Run) {
-        let disabled = output(run, ["launchctl", "print-disabled", "system"])
+        let disabled = probe(run, ["launchctl", "print-disabled", "system"])
         func listed(_ pattern: String) -> Bool {
             let expression = try! NSRegularExpression(pattern: pattern)
             return Bash.lines(disabled).contains { expression.hasMatch(in: $0) }
@@ -58,13 +58,18 @@ extension Checks {
 
     static func timeMachine(_ run: Run) {
         let out = run.out
-        let destination = run.shell.capture(["tmutil", "destinationinfo"], stdin: .inherit)
+        func unanswered() {
+            run.look("time_machine", .unknown)
+            out.info("Time Machine: tmutil did not answer")
+        }
+        guard let destination = run.shell.capture(["tmutil", "destinationinfo"], stdin: .inherit, seconds: run.probeSeconds) else { return unanswered() }
         guard destination.status == 0, destination.output.contains("Name") else {
             run.look("time_machine", .warn)
             out.warn("Time Machine: no backup destination configured — not using backups? hide this: skip = check.time_machine in %s", run.env.paths.tildify(run.env.conf))
             return
         }
-        guard let latest = latestBackup(run.shell.capture(["tmutil", "latestbackup"], stdin: .inherit).output) else {
+        guard let backups = run.shell.capture(["tmutil", "latestbackup"], stdin: .inherit, seconds: run.probeSeconds) else { return unanswered() }
+        guard let latest = latestBackup(backups.output) else {
             run.look("time_machine", .unknown)
             run.unseen("time_machine", part: "protection")
             out.info("Time Machine: configured (last backup date needs Full Disk Access for Terminal)")

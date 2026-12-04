@@ -8,13 +8,17 @@ enum Uninstall {
         let brewPrefix = SelfPath.brewPrefix(selfPath)
         let target = SelfPath.isBuildOutput(selfPath) ? "" : selfPath
         var programs: [String] = []
-        for file in [target, "\(env.home)/.local/bin/macup", "\(env.home)/.npm-global/bin/macup", "/usr/local/bin/macup", "/opt/homebrew/bin/macup"]
+        let root = env.vars["MACUP_SYSROOT"] ?? ""   // the tests' stand-in for /, as install.sh has it
+        for file in [target, "\(env.home)/.local/bin/macup", "\(env.home)/.npm-global/bin/macup", "\(root)/usr/local/bin/macup", "\(root)/opt/homebrew/bin/macup"]
         where !file.isEmpty && Files.isRegular(file) && SelfPath.brewPrefix(file).isEmpty && SelfPath.isMacup(file) && !programs.contains(file) {
             programs.append(file)
         }
         let dirs = [env.confDir, env.stateDir, env.cacheDir, env.logDir].filter(Run.isDirectory)
         var pathLines: [(rc: String, line: Data)] = [], kept: [String] = [], binDirs = programs.map(SelfPath.dirname)
-        for rc in ["\(env.home)/.zshrc", "\(env.home)/.bash_profile"] {
+        // where install.sh may have written it: zsh reads $ZDOTDIR/.zshrc when ZDOTDIR is set
+        var rcs = ["\(env.home)/.zshrc", "\(env.home)/.bash_profile"]
+        if let zdot = Env.nonEmpty(env.vars, "ZDOTDIR"), !rcs.contains(zdot + "/.zshrc") { rcs.insert(zdot + "/.zshrc", at: 0) }
+        for rc in rcs {
             guard let line = installerLine(rc) else { continue }
             var dir = String(String(decoding: line, as: UTF8.self).dropFirst(13))
             if dir.hasSuffix(":$PATH\"") { dir = String(dir.dropLast(7)) }

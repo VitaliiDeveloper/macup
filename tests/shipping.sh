@@ -366,9 +366,14 @@ if [ -f "$real" ]; then
   release_asset 9.9.9 "$work/asset/macup"
   sfresh; chmod 555 "$sbin"; out=$(srun "$sbin/macup" self-update --no-color); rc=$?; chmod 755 "$sbin"
   [ $rc = 1 ] && [ "$out" = "Couldn't write $(cd "$sbin" && pwd -P)/macup" ] && kept && [ "$(urls)" = main/macup ] && pass "self-update (Swift): a folder it cannot write is said" || fail "self-update (Swift): read-only folder ($rc): $out"
-  sfresh; env HOME="$shome" MACUP_PATH=keep FAKE_SLOW=3 "$sbin/macup" self-update --no-color </dev/null >"$work/term.out" 2>&1 & pid=$!
-  sleep 1; kill -TERM $pid; wait $pid; rc=$?
-  [ $rc = 1 ] && kept && pass "self-update (Swift) stopped during the download: nothing changed, nothing left next to the binary" || { fail "self-update (Swift) stopped ($rc)"; ls -A "$sbin"; }
+  sfresh; env HOME="$shome" MACUP_PATH=keep FAKE_SLOW=60 "$sbin/macup" self-update --no-color </dev/null >"$work/term.out" 2>&1 & pid=$!
+  sleep 1; started=$SECONDS; kill -TERM $pid; wait $pid; rc=$?
+  [ $rc = 1 ] && [ $((SECONDS - started)) -lt 15 ] && kept && pass "self-update (Swift) stopped during the download: the download stops, nothing changed, nothing left next to the binary" || { fail "self-update (Swift) stopped ($rc, $((SECONDS - started)) s)"; ls -A "$sbin"; }
+  sfresh; mkdir -p "$shome/Macup.app/Contents/MacOS"; cp "$real" "$shome/Macup.app/Contents/MacOS/macup"
+  out=$(srun "$shome/Macup.app/Contents/MacOS/macup" self-update --no-color); rc=$?
+  [ $rc = 0 ] && [ "$out" = "This macup is part of an app, and the app updates it." ] && cmp -s "$shome/Macup.app/Contents/MacOS/macup" "$real" && [ ! -s "$FAKE_REMOTE/curl.log" ] \
+    && pass "self-update (Swift) inside an app bundle: left to the app, no download" || fail "self-update (Swift) in an app bundle ($rc): $out"
+  rm -rf "$shome/Macup.app"
   scellar="$shome/brew/Cellar/macup/9.9.9/bin"; mkdir -p "$scellar" "$shome/brew/bin"; cp "$real" "$scellar/macup"; ln -sf ../Cellar/macup/9.9.9/bin/macup "$shome/brew/bin/macup"
   out=$(update "$shome/brew/bin/macup"); rc=$?
   [ $rc = 0 ] && [ "$out" = 'macup was installed with Homebrew. Update it with: brew upgrade macup' ] && cmp -s "$scellar/macup" "$real" && [ ! -s "$FAKE_REMOTE/curl.log" ] \
@@ -409,6 +414,14 @@ if [ -f "$real" ]; then
   sfresh; schedule29 "$sbin/macup"; sed -i '' 's|<string>/bin/bash</string>||' "$splist"; srun env FAKE_PROGRAM="$sbin/macup" "$sbin/macup" version >/dev/null
   rm -f "$shome/launchctl.log"; touch "$splist"; srun "$sbin/macup" version >/dev/null
   [ "$(cat "$shome/launchctl.log")" = "print gui/$(id -u)/com.vitaliideveloper.macup" ] && pass "first run (Swift): a changed schedule is looked at again" || fail "first run (Swift), changed schedule: $(cat "$shome/launchctl.log" 2>/dev/null)"
+
+  # a schedule of a binary that is gone: said once per change of the plist, on stderr, and left as it is
+  sfresh; schedule29 "$shome/gone"; sed -i '' 's|<string>/bin/bash</string>||' "$splist"; cp "$splist" "$work/splist"
+  out=$(env HOME="$shome" MACUP_PATH=keep "$sbin/macup" version </dev/null 2>"$work/gone.err"); rc=$?
+  again=$(env HOME="$shome" MACUP_PATH=keep "$sbin/macup" version </dev/null 2>&1 >/dev/null)
+  [ $rc = 0 ] && [ "$out" = "macup $current" ] && [ "$(cat "$work/gone.err")" = "The schedule runs ~/gone, which is no longer there. Set it again: macup schedule weekly (or daily)" ] \
+    && [ -z "$again" ] && cmp -s "$splist" "$work/splist" && [ ! -e "$shome/launchctl.log" ] \
+    && pass "first run (Swift): a schedule of a binary that is gone is said once, not changed" || { fail "first run (Swift), schedule of a gone binary ($rc): $out"; cat "$work/gone.err"; echo "again: $again"; }
 
   # schedule from a relative path names the absolute one; a launchctl that refuses leaves no plist
   sfresh; out=$(cd "$sbin" && srun ./macup schedule weekly --no-color); rc=$?

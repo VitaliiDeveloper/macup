@@ -8,21 +8,22 @@ enum Checks {
         if run.task("check.system") { macOS(run) }
         let data = Bash.lines(run.shell.capture(["df", "-k", "/System/Volumes/Data"], stdin: .inherit).output)
         let line = data.count > 1 ? data[1] : ""
-        run.diskTotal = Int64(Awk.field(line, 2)) ?? 1
-        run.freeBefore = Int64(Awk.field(line, 4)) ?? 0
-        if run.task("check.disk") { disk(run) }
+        let total = Int64(Awk.field(line, 2)), free = Int64(Awk.field(line, 4))
+        run.diskTotal = total ?? 1
+        run.freeBefore = free ?? 0
+        if run.task("check.disk") { disk(run, known: total != nil && free != nil) }
         if run.task("check.memory") { memory(run) }
         if run.task("check.cpu") { cpu(run) }
         if run.task("check.battery") { battery(run) }
     }
 
     static func macOS(_ run: Run) {
-        let uptime = Uptime.text(output(run, ["uptime"]))
+        let uptime = Uptime.text(probe(run, ["uptime"]))
         let boot = records(run.shell.capture(["sysctl", "-n", "kern.boottime"], stdin: .inherit).output).first.map { Awk.int(Awk.number(field($0, 2, separator: "sec = "))) }
         let now = Int64(time(nil))
         let days = (now - (boot ?? now)) / 86400
-        let version = output(run, ["sw_vers", "-productVersion"]), build = output(run, ["sw_vers", "-buildVersion"])
-        let model = output(run, ["sysctl", "-n", "hw.model"])
+        let version = probe(run, ["sw_vers", "-productVersion"]), build = probe(run, ["sw_vers", "-buildVersion"])
+        let model = probe(run, ["sysctl", "-n", "hw.model"])
         run.look("uptime", days >= 14 ? .warn : .ok, [("days", .int(days))])
         if days >= 14 {
             run.out.warn("macOS %s (%s) · %s · up %s — restart recommended (%s days without restart)", version, build, model, uptime, String(days))
@@ -31,27 +32,33 @@ enum Checks {
         }
     }
 
-    static func disk(_ run: Run) {
+    /// `known`: df answered; without it there is no size to judge, and 0 of 1 KB is not "critically low".
+    static func disk(_ run: Run, known: Bool = true) {
         let out = run.out
-        let percentage = run.freeBefore * 100 / max(run.diskTotal, 1), percent = String(percentage)
-        let free = Size.hum(run.freeBefore), total = Size.hum(run.diskTotal)
-        run.look("disk", percentage < 10 ? .fail : percentage < 20 ? .warn : .ok, [("free_kb", .int(run.freeBefore)), ("total_kb", .int(run.diskTotal))])
-        switch percentage {
-        case ..<10: out.fail("Disk: %s free of %s (%s%%) — critically low", free, total, percent)
-        case ..<20: out.warn("Disk: %s free of %s (%s%%) — getting low", free, total, percent)
-        default: out.ok("Disk: %s free of %s (%s%%)", free, total, percent)
+        if known {
+            let percentage = run.freeBefore * 100 / max(run.diskTotal, 1), percent = String(percentage)
+            let free = Size.hum(run.freeBefore), total = Size.hum(run.diskTotal)
+            run.look("disk", percentage < 10 ? .fail : percentage < 20 ? .warn : .ok, [("free_kb", .int(run.freeBefore)), ("total_kb", .int(run.diskTotal))])
+            switch percentage {
+            case ..<10: out.fail("Disk: %s free of %s (%s%%) — critically low", free, total, percent)
+            case ..<20: out.warn("Disk: %s free of %s (%s%%) — getting low", free, total, percent)
+            default: out.ok("Disk: %s free of %s (%s%%)", free, total, percent)
+            }
+        } else {
+            run.look("disk", .unknown)
+            out.info("Disk: free space could not be read")
         }
         let swapLines = Bash.lines(run.shell.capture(["df", "-k", "/System/Volumes/VM"], stdin: .inherit).output)
         if swapLines.count > 1, let swapFiles = Int64(Awk.field(swapLines[1], 3)), swapFiles >= 1_048_576 {
             out.info("Swap files: %s of the used space (macOS removes them on restart)", Size.hum(swapFiles))
         }
-        let smart = Bash.substitution(fields(run.shell.capture(["diskutil", "info", "disk0"], stdin: .inherit).output, containing: "SMART Status", separator: ": *")
+        let smart = Bash.substitution(fields(run.shell.capture(["diskutil", "info", "disk0"], stdin: .inherit, seconds: run.probeSeconds)?.output ?? "", containing: "SMART Status", separator: ": *")
             .map { $0 + "\n" }.joined())
         if !smart.isEmpty {
             run.look("disk_health", smart == "Verified" || smart == "Not Supported" ? .ok : .fail, [("smart", .text(smart))])
             if smart == "Verified" || smart == "Not Supported" { out.ok("Disk health (SMART): %s", smart) } else { out.fail("Disk health (SMART): %s — back up now", smart) }
         }
-        let snapshots = Bash.lines(run.shell.capture(["tmutil", "listlocalsnapshots", "/"], stdin: .inherit).output).filter { $0.contains("com.apple") }.count
+        let snapshots = Bash.lines(run.shell.capture(["tmutil", "listlocalsnapshots", "/"], stdin: .inherit, seconds: run.probeSeconds)?.output ?? "").filter { $0.contains("com.apple") }.count
         if snapshots > 0 { out.info("Local Time Machine snapshots: %s (macOS frees them automatically when space runs low)", String(snapshots)) }
     }
 
@@ -122,7 +129,11 @@ enum Checks {
         let state = run.shell.capture(["pmset", "-g", "batt"], stdin: .inherit)
         guard state.status == 0, state.output.contains("InternalBattery") else { return }
         let charge = firstPercent(state.output)
-        let power = run.shell.capture(["system_profiler", "SPPowerDataType"], stdin: .inherit).output
+        guard let power = run.shell.capture(["system_profiler", "SPPowerDataType"], stdin: .inherit, seconds: run.probeSeconds)?.output else {
+            run.look("battery", .unknown)
+            run.out.info("Battery: %s charged, %s cycles, %s%% capacity, %s", charge, "?", "?", "?")
+            return
+        }
         func first(_ key: String) -> String { fields(power, containing: key).first ?? "" }
         let cycles = first("Cycle Count"), condition = first("Condition"), capacity = first("Maximum Capacity").replacingOccurrences(of: "%", with: "")
         run.batteryCycles = cycles
@@ -156,6 +167,11 @@ extension Checks {
     /// `$(tool 2>/dev/null)`.
     static func output(_ run: Run, _ argv: [String]) -> String {
         Bash.substitution(run.shell.capture(argv, stdin: .inherit).output)
+    }
+
+    /// `output` of a tool that only answers a question: stopped after `probeSeconds`, nothing when it was.
+    static func probe(_ run: Run, _ argv: [String]) -> String {
+        Bash.substitution(run.shell.capture(argv, stdin: .inherit, seconds: run.probeSeconds)?.output ?? "")
     }
 
     /// `$(tool 2>/dev/null || echo fallback)`.

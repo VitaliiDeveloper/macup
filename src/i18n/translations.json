@@ -219,6 +219,18 @@
     "uk": "macup встановлено через Homebrew. Онови його так: brew upgrade macup",
     "ru": "macup установлен через Homebrew. Обновите его так: brew upgrade macup"
   },
+  "Time Machine: tmutil did not answer": {
+    "uk": "Time Machine: tmutil не відповів",
+    "ru": "Time Machine: tmutil не ответил"
+  },
+  "Disk: free space could not be read": {
+    "uk": "Диск: не вдалося дізнатися вільне місце",
+    "ru": "Диск: не удалось узнать свободное место"
+  },
+  "This macup is part of an app, and the app updates it.": {
+    "uk": "Цей macup є частиною застосунку, і оновлює його застосунок.",
+    "ru": "Этот macup — часть приложения, и обновляет его приложение."
+  },
   "Nothing removed.": {
     "uk": "Нічого не видалено.",
     "ru": "Ничего не удалено."
@@ -1450,6 +1462,10 @@
   "launchd did not accept the schedule; nothing changed.": {
     "uk": "launchd не прийняв розклад; нічого не змінено.",
     "ru": "launchd не принял расписание; ничего не изменено."
+  },
+  "The schedule runs %s, which is no longer there. Set it again: macup schedule weekly (or daily)": {
+    "uk": "Розклад запускає %s, якого вже немає. Налаштуй його знову: macup schedule weekly (або daily)",
+    "ru": "Расписание запускает %s, которого больше нет. Настройте его заново: macup schedule weekly (или daily)"
   },
   "launchd did not take the updated schedule; it applies after the next login.": {
     "uk": "launchd не прийняв оновлений розклад; він запрацює після наступного входу в систему.",

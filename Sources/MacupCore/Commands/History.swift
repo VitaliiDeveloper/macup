@@ -38,9 +38,12 @@ enum History {
 
     static func json(_ context: OneOff.Context) -> String {
         guard let records = records(context.env.history) else { return "{\"schema\":1,\"runs\":[]}\n" }
-        func number(_ value: String) -> String { value.isEmpty ? "null" : awkString(Awk.number(value) + 0) }
+        func number(_ value: String) -> String {
+            let parsed = Awk.number(value)
+            return value.isEmpty || !parsed.isFinite ? "null" : awkString(parsed + 0)
+        }
         let runs = records.map(fields).map { field in
-            "{\"date\":\"\(field[0])\",\"mode\":\"\(field[1])\",\"free_kb\":\(number(field[2])),\"total_kb\":\(number(field[3]))," +
+            "{\"date\":\"\(JSON.str(field[0]))\",\"mode\":\"\(JSON.str(field[1]))\",\"free_kb\":\(number(field[2])),\"total_kb\":\(number(field[3]))," +
                 "\"memory_free_pct\":\(number(field[4])),\"swap_mb\":\(number(field[5])),\"battery_cycles\":\(number(field[6]))," +
                 "\"battery_max_pct\":\(number(field[7])),\"updated\":\(number(field[8])),\"freed_kb\":\(number(field[9])),\"warnings\":\(number(field[10])),"
                 // the report is last: its path may hold a comma

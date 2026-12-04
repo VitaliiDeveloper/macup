@@ -46,14 +46,31 @@ public struct RunLock {
     public static func acquire(stateDir: String, pid: pid_t = getpid(), about: About? = nil) -> Result {
         let dir = stateDir + "/lock"
         if mkdir(dir, 0o777) != 0 {
-            let other = Bash.substitution(String(decoding: FileManager.default.contents(atPath: dir + "/pid") ?? Data(), as: UTF8.self))
+            var other = holder(dir)
+            // the run that made the folder writes its pid a moment later (2.9 and 3.4 too)
+            for _ in 0..<20 where other.isEmpty && young(dir) {
+                usleep(50_000)
+                other = holder(dir)
+            }
             if !other.isEmpty, alive(other) { return .busy(pid: other) }
+            if other.isEmpty, young(dir) { return .busy(pid: "?") }
             try? FileManager.default.removeItem(atPath: dir)
-            mkdir(dir, 0o777)
+            // another run that found the same stale lock may have taken it in between
+            guard mkdir(dir, 0o777) == 0 else { return .busy(pid: holder(dir).isEmpty ? "?" : holder(dir)) }
         }
         let held = (try? "\(pid)\n".write(toFile: dir + "/pid", atomically: false, encoding: .utf8)) != nil
         if held, let about { try? about.text.write(toFile: dir + "/run", atomically: false, encoding: .utf8) }
         return .acquired(RunLock(dir: dir, held: held))
+    }
+
+    private static func holder(_ dir: String) -> String {
+        Bash.substitution(String(decoding: FileManager.default.contents(atPath: dir + "/pid") ?? Data(), as: UTF8.self))
+    }
+
+    /// Changed in the last 10 seconds.
+    private static func young(_ dir: String) -> Bool {
+        var info = stat()
+        return stat(dir, &info) == 0 && time(nil) - info.st_mtimespec.tv_sec < 10
     }
 
     /// `kill -0 pid`: the process exists and macup may signal it (another user's process does not count).

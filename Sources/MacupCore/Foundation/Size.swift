@@ -3,9 +3,9 @@ import Darwin
 /// Sizes in KB, as 2.9's core.sh's `kb`, `hum`, `tokb` and `tokb10` give them.
 public enum Size {
     /// `kb`: what `du -sk` says for a path, 0 when it does not exist. du is called as a tool, never re-implemented.
-    public static func kb(_ path: String, shell: Shell) -> Int64 {
-        guard access(path, F_OK) == 0 else { return 0 }
-        let out = shell.capture(["du", "-sk", path]).output
+    /// `seconds`: du is stopped after that long, and the size is 0, as for a path that is not there (0: no limit).
+    public static func kb(_ path: String, shell: Shell, seconds: Int = 0) -> Int64 {
+        guard access(path, F_OK) == 0, let out = shell.capture(["du", "-sk", path], seconds: seconds)?.output else { return 0 }
         var sum = 0.0
         for line in Bash.lines(out) where !line.isEmpty {
             sum += Awk.number(Awk.firstField(line))

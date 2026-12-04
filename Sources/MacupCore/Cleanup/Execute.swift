@@ -154,7 +154,7 @@ extension Cleanup {
             run.freed += freed
             if freed >= 1024 { out.ok("%s: freed %s", candidate.label, Size.hum(freed)) } else if !stayed { out.ok("%s: cleaned", candidate.label) }
         }
-        if stayed { out.warn("%s: some of it stays, macOS did not let macup remove it (see the report)", candidate.label) }
+        if stayed { out.info("%s: some of it stays, macOS did not let macup remove it (see the report)", candidate.label) }
         else if refused { out.info("%s: some of it stays, macup never deletes it (see the report)", candidate.label) }
         return (outcome, freed, reason)
     }

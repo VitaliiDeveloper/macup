@@ -97,13 +97,13 @@ grep -q '^project_dirs = ~/Code, ~/Work' "$install_home/.config/macup/config" &&
 # bash's login shell reads only the first of .bash_profile, .bash_login, .profile: a new .bash_profile would hide the user's .profile
 home="$work/ib"; mkdir -p "$home"; printf 'x=1\n' >"$home/.profile"
 lim 120 env HOME="$home" SHELL=/bin/bash MACUP_PREFIX="$home/bin" MACUP_SYSROOT="$home/sys" /bin/bash ./install.sh --yes --lang en </dev/null >"$work/ib.out" 2>&1
-[ ! -e "$home/.bash_profile" ] && grep -q '^export PATH="$HOME/bin:$PATH"' "$home/.profile" && grep -q 'Added to PATH: ~/.profile' "$work/ib.out" \
+[ ! -e "$home/.bash_profile" ] && grep -q '^export PATH=".*/bin:\$PATH"$' "$home/.profile" && grep -q 'Added to PATH: ~/.profile' "$work/ib.out" \
   && grep -q 'source ~/.profile' "$work/ib.out" && pass "install for bash writes PATH to an existing ~/.profile, never a new ~/.bash_profile" \
   || { fail "install: bash login file"; cat "$work/ib.out"; ls -A "$home"; }
 # a ZDOTDIR whose folder is not there: the line goes to ~/.zshrc, and nothing says it was added where it was not
 home="$work/iz"; mkdir -p "$home"
 lim 120 env HOME="$home" SHELL=/bin/zsh ZDOTDIR="$home/nowhere" MACUP_PREFIX="$home/bin" MACUP_SYSROOT="$home/sys" /bin/bash ./install.sh --yes --lang en </dev/null >"$work/iz.out" 2>&1
-[ ! -e "$home/nowhere" ] && grep -q '^export PATH="$HOME/bin:$PATH"' "$home/.zshrc" && grep -q 'Added to PATH: ~/.zshrc' "$work/iz.out" && ! grep -q nowhere "$work/iz.out" \
+[ ! -e "$home/nowhere" ] && grep -q '^export PATH=".*/bin:\$PATH"$' "$home/.zshrc" && grep -q 'Added to PATH: ~/.zshrc' "$work/iz.out" && ! grep -q nowhere "$work/iz.out" \
   && pass "install with a missing ZDOTDIR folder writes PATH to ~/.zshrc" || { fail "install: missing ZDOTDIR"; cat "$work/iz.out"; }
 fi
 

@@ -30,8 +30,12 @@ final class OutcomesTests: AIChatsTestCase {
         defer { chmod(home + "/Library/Caches/App/locked", 0o755) }
         let run = try makeRun(["clean"])
         run.register(task: "clean.test", level: 1, label: "Test", kb: 8192, kind: .empty, paths: home + "/Library/Caches/App")
+        let null = open("/dev/null", O_WRONLY)
+        defer { close(null) }
+        run.events = Events(fd: null)
         Cleanup.execute(run, 0)
         let outcome = run.outcomes.first
+        XCTAssertTrue(outcome?.detail.contains("Permission denied") ?? false, outcome?.detail ?? "")
         XCTAssertEqual(outcome?.outcome, .partial)
         XCTAssertEqual(outcome?.reason, .notAllowed)
         XCTAssertEqual(outcome?.kb, 8)

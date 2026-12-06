@@ -45,8 +45,10 @@ extension Leftovers {
     /// Opening the Data of an app macOS protects (it carries com.apple.macl) without Full Disk Access makes macOS ask
     /// "would like to access data from other apps" in the middle of a check; its attribute names can be read without that.
     static func keptFromTerminal(_ run: Run, _ container: String) -> Bool {
-        attributeNames(container + "/Data").contains("com.apple.macl") && !Checks.readable(run.env.home + "/.Trash")   // the Trash opens only with Full Disk Access
+        attributeNames(container + "/Data").contains("com.apple.macl") && !fullDiskAccess(run)
     }
+
+    static func fullDiskAccess(_ run: Run) -> Bool { Checks.readable(run.env.home + "/.Trash") }   // the Trash opens only with it
 
     static func attributeNames(_ path: String) -> [String] {
         let size = listxattr(path, nil, 0, XATTR_NOFOLLOW)

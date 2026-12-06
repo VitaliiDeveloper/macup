@@ -21,6 +21,13 @@ final class CleanersTests: XCTestCase {
         }
     }
 
+    func testMacOSCachesAreNeverAppCaches() {
+        for name in ["com.apple.Safari", "CloudKit", "FamilyCircle", "familycircled", "GameKit", "GeoServices", "PassKit"] {
+            XCTAssertTrue(Cleaners.macOSCache(name), name)
+        }
+        for name in ["BigApp", "Google", "CloudKitTool", "com.applet.x"] { XCTAssertFalse(Cleaners.macOSCache(name), name) }
+    }
+
     func link(_ relative: String, to target: String) {
         try? FileManager.default.createSymbolicLink(atPath: "\(home)/\(relative)", withDestinationPath: target)
     }

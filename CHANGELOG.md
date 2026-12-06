@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+Fixed:
+
+- **A folder in `~/Desktop` or `~/Documents` kept in iCloud Drive never counts as gone.** Turning Desktop & Documents in iCloud off, or signing out, leaves new, empty folders while the files stay in iCloud Drive, so every project there looked deleted, and its Claude Code chats (`clean.ai_chats_gone`) and editor data (`clean.editor_workspaces`) were offered for the Trash. macup now leaves them alone while iCloud Drive has a Desktop or Documents folder, or Finder's setting keeps them in iCloud.
+- **`clean.app_caches` no longer offers macOS's own caches whose names do not start with `com.apple.`:** `CloudKit` (iCloud), `FamilyCircle` and `familycircled` (Family Sharing), `GameKit` (Game Center), `GeoServices` (Maps) and `PassKit` (Wallet).
+
 ## 3.6.0 — 2026-12-06
 
 Added:

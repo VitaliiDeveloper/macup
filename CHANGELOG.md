@@ -14,6 +14,7 @@ Changed:
 Fixed:
 
 - **An app linked into `/Applications` or `~/Applications` counts as installed,** also inside a linked folder of apps (Nix, home-manager): its data and background programs are no longer taken for a deleted app's leftovers.
+- **After a pick that moves things to the Trash, the summary says how much went there:** "Moved to the Trash: 9 MB (freed when you empty it)", in the terminal and in the report. Before, it said "Freed: 0 KB" and nothing about the Trash, although each item said what it moved (containers, leftovers of deleted apps, worktrees, AI chats). When nothing was freed and something went to the Trash, `Freed:` is left out.
 
 ## 3.5.1 — 2026-12-04
 

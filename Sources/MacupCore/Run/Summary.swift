@@ -29,8 +29,9 @@ enum Summary {
             text += "- " + i18n.translate("Updates: everything was already up to date") + "\n"
         }
         if run.stopped > 0 { text += "- **" + i18n.format("Programs stopped: %s", args: [String(run.stopped)]) + "**\n" }
-        if run.showsFreed { text += "- **" + i18n.format("Freed: %s", args: [Size.hum(run.freed)]) + "**\n" }
+        if run.showsFreed { if !onlyTrashed(run) { text += "- **" + i18n.format("Freed: %s", args: [Size.hum(run.freed)]) + "**\n" } }
         else if couldClean, run.potAuto > 0 { text += "- " + i18n.format("Could free: ~%s", args: [Size.hum(run.potAuto)]) + "\n" }
+        if run.trashed > 0 { text += "- **" + i18n.format("Moved to the Trash: %s (freed when you empty it)", args: [Size.hum(run.trashed)]) + "**\n" }
         if !run.cleans, !run.didClean, couldClean, run.potTrash > 0 {
             text += "- " + i18n.format("Would move to the Trash: ~%s (freed when you empty it)", args: [Size.hum(run.potTrash)]) + "\n"
         }
@@ -67,6 +68,9 @@ enum Summary {
         let data = Bash.lines(run.shell.capture(["df", "-k", "/System/Volumes/Data"], stdin: .inherit).output)
         return Int64(data.count > 1 ? Awk.field(data[1], 4) : "") ?? 0
     }
+
+    /// Nothing freed but something in the Trash: "Freed: 0 KB" next to the Trash line would read as if nothing happened.
+    private static func onlyTrashed(_ run: Run) -> Bool { run.freed == 0 && run.trashed > 0 }
 
     private static func create(_ path: String) -> FileHandle? {
         FileManager.default.createFile(atPath: path, contents: nil) ? FileHandle(forWritingAtPath: path) : nil
@@ -169,8 +173,9 @@ enum Summary {
             line(colors.green, i18n.translate("Updates: everything was already up to date"))
         }
         if run.stopped > 0 { line(colors.green, i18n.format("Programs stopped: %s", args: [String(run.stopped)])) }
-        if run.showsFreed { line(colors.green, i18n.format("Freed: %s", args: [Size.hum(run.freed)])) }
+        if run.showsFreed { if !onlyTrashed(run) { line(colors.green, i18n.format("Freed: %s", args: [Size.hum(run.freed)])) } }
         else if run.wantsCleanup, run.potAuto > 0 { line("", i18n.format("Could free: ~%s  (to free it: macup all)", args: [Size.hum(run.potAuto)])) }
+        if run.trashed > 0 { line(colors.green, i18n.format("Moved to the Trash: %s (freed when you empty it)", args: [Size.hum(run.trashed)])) }
         if !run.cleans, !run.didClean, run.wantsCleanup, run.potTrash > 0 {
             line("", i18n.format("Would move to the Trash: ~%s (freed when you empty it)", args: [Size.hum(run.potTrash)]))
         }

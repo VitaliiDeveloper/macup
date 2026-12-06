@@ -41,6 +41,16 @@ final class LeftoversTests: XCTestCase {
     }
 
     /// vendor_of, lc and cap as 2.9's bash gave them: cap leaves an id whose first letter is not ASCII empty.
+    /// The names only: reading com.apple.macl's value, or opening the folder, is what macOS guards.
+    func testAttributeNames() throws {
+        let folder = home + "/Data"
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        XCTAssertFalse(Leftovers.attributeNames(folder).contains("com.example.macup"))
+        XCTAssertEqual(setxattr(folder, "com.example.macup", "x", 1, 0, XATTR_NOFOLLOW), 0)
+        XCTAssertTrue(Leftovers.attributeNames(folder).contains("com.example.macup"))
+        XCTAssertEqual(Leftovers.attributeNames(home + "/missing"), [])
+    }
+
     func testNamesAreBash() throws {
         let ids: [(id: String, vendor: String, lc: String, cap: String)] = [
             ("ai.perplexity.CometUpdater", "ai.perplexity", "ai.perplexity.cometupdater", "Ai.perplexity.CometUpdater"),

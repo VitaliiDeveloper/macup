@@ -131,7 +131,11 @@ extension Leftovers {
             run.log.append("macup refused container: \(container)\n")
             return (1, nil)
         }
-        if (dev ? appFor(run, name) : appInstalled(run, name)) || Cleanup.openIn(run.shell, container) {
+        guard let installed = dev ? appFor(run, name) : appInstalled(run, name) else {
+            run.out.info("%s: macup cannot tell right now which apps are installed, skipped", name)
+            return (2, nil)
+        }
+        if installed || Cleanup.openIn(run.shell, container) {
             run.out.info("%s: still in use, skipped", name)
             return (2, nil)
         }

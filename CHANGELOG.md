@@ -4,12 +4,16 @@
 
 Added:
 
-- **Containers of apps that are no longer installed** (`clean.app_containers`, on, no setting needed). `macup check` in a terminal lists each container in `~/Library/Containers` that no installed app owns, deleted apps and old dev builds alike, with its size and last change; what is inside goes to the Trash only when you pick it by its number and say yes (macOS keeps the empty folder). An app counts as installed when Spotlight knows it or when it, or an extension, XPC service or helper inside it, is in `/Applications` or `~/Applications`, so a helper with an id of its own (Telegram's `org.telegram.calls.RemoteVideo`) stays. Apple's containers, open ones, ones whose data macOS keeps from the terminal, and all of them when Spotlight is off or an app folder cannot be read, are never offered. Containers named by `dev_container_prefixes` are still listed as dev builds.
+- **Containers of apps that are no longer installed** (`clean.app_containers`, on, no setting needed). `macup check` in a terminal lists each container in `~/Library/Containers` that no installed app owns, deleted apps and old dev builds alike, with its size and last change; what is inside goes to the Trash only when you pick it by its number and say yes (macOS keeps the empty folder). An app counts as installed when Spotlight knows it or when it, or an extension, XPC service or helper inside it, is in `/Applications` or `~/Applications`, so a helper with an id of its own (Telegram's `org.telegram.calls.RemoteVideo`) stays. Apple's containers, open ones, ones whose data macOS keeps from the terminal, and all of them when Spotlight is off or an app folder cannot be read, are never offered; without Full Disk Access macup does not open the data macOS protects, so macOS does not ask about access to other apps' data. If macup cannot tell again which apps are installed when you pick, the container stays and it says so. Containers named by `dev_container_prefixes` are still listed as dev builds; `clean` and `all` do not look for these containers.
 
 Changed:
 
 - **A dev container whose data macOS keeps from the terminal is said, not offered:** before, it was listed and the move failed.
 - **Checking whether something has a file open is many times faster:** with 40 containers listed, a check spent about 15 seconds matching them against the open files.
+
+Fixed:
+
+- **An app linked into `/Applications` or `~/Applications` counts as installed,** also inside a linked folder of apps (Nix, home-manager): its data and background programs are no longer taken for a deleted app's leftovers.
 
 ## 3.5.1 — 2026-12-04
 

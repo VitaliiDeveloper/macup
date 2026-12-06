@@ -28,6 +28,7 @@ extension Leftovers {
     @discardableResult
     static func offerContainer(_ run: Run, _ container: String, _ files: [String]?, task: String, label: String, key: String) -> Bool {
         let name = basename(container), out = run.out
+        guard !keptFromTerminal(run, container) else { return false }
         // lsof that cannot tell: in use, without asking it again
         if files.map({ Cleanup.openIn(run.shell, container, snapshot: $0) }) ?? true {
             out.info("%s: %s — skipped while the app is open", name, Size.hum(run.kb(container)))
@@ -41,7 +42,21 @@ extension Leftovers {
         return true
     }
 
-    /// The container and each folder right inside it can be listed.
+    /// Opening the Data of an app macOS protects (it carries com.apple.macl) without Full Disk Access makes macOS ask
+    /// "would like to access data from other apps" in the middle of a check; its attribute names can be read without that.
+    static func keptFromTerminal(_ run: Run, _ container: String) -> Bool {
+        attributeNames(container + "/Data").contains("com.apple.macl") && !Checks.readable(run.env.home + "/.Trash")   // the Trash opens only with Full Disk Access
+    }
+
+    static func attributeNames(_ path: String) -> [String] {
+        let size = listxattr(path, nil, 0, XATTR_NOFOLLOW)
+        guard size > 0 else { return [] }
+        var buffer = [UInt8](repeating: 0, count: size)
+        let read = listxattr(path, &buffer, size, XATTR_NOFOLLOW)
+        guard read > 0 else { return [] }
+        return buffer[..<min(read, size)].split(separator: 0).map { String(decoding: $0, as: UTF8.self) }
+    }
+
     static func readable(_ container: String) -> Bool {
         guard let entries = try? FileManager.default.contentsOfDirectory(atPath: container) else { return false }
         return entries.map { container + "/" + $0 }.allSatisfy { !Run.isDirectory($0) || Run.isSymlink($0) || (try? FileManager.default.contentsOfDirectory(atPath: $0)) != nil }
@@ -58,7 +73,6 @@ extension Leftovers {
         parents(id).contains { spotlightFinds(run, "kMDItemCFBundleIdentifier == '\($0)'c") }
     }
 
-    /// The id, then each id above it, cut at the last "." or "-", while it still has a ".".
     static func parents(_ id: String) -> [String] {
         var list = [id], id = id
         while let cut = id.unicodeScalars.lastIndex(where: { $0 == "." || $0 == "-" }) {
@@ -95,7 +109,6 @@ extension Leftovers {
         return devPrefixes(run).contains { name == $0 || name.hasPrefix($0 + ".") }
     }
 
-    /// A folder right in ~/Library/Containers named like a bundle id, never Apple's.
     static func containerName(_ run: Run, _ path: String) -> String? {
         let name = basename(path)
         guard path == "\(run.env.home)/Library/Containers/\(name)",

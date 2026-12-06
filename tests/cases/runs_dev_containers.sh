@@ -98,7 +98,7 @@ ach(){ # config → a fake home: an app whose XPC service has an id of its own, 
   infoplist "$home/Apps/Chat.app/Contents/XPCServices/Calls.xpc/Contents/Info.plist" net.calls.video
   infoplist "$home/Apps/Chat.app/Contents/PlugIns/Share.appex/Contents/Info.plist" org.chat.app.share
   for container in org.chat.app net.calls.video org.chat.app.share ABCDE12345.org.chat.app.helper dev.live.app.qa com.gone.app com.gone.app.widget dev.acme.shots com.apple.Notes; do mkdir -p "$home/Library/Containers/$container/Data"; dd if=/dev/zero of="$home/Library/Containers/$container/Data/blob" bs=1024 count=64 2>/dev/null; echo m >"$home/Library/Containers/$container/.com.apple.containermanagerd.metadata.plist"; done
-  mkdir -p "$home/Library/Containers/com.gone.shell"; echo m >"$home/Library/Containers/com.gone.shell/.com.apple.containermanagerd.metadata.plist"
+  mkdir -p "$home/Library/Containers/com.gone.shell" "$home/.Trash"; echo m >"$home/Library/Containers/com.gone.shell/.com.apple.containermanagerd.metadata.plist"   # a Trash it can list: Full Disk Access
   (cd "$home" && find . -type f | sort) >"$home.b"
 }
 acgone(){ (cd "$work/ac" && find . -type f | sort) | comm -23 "$work/ac.b" - | grep -v 'macup/'; }
@@ -135,9 +135,17 @@ if [ "$(id -u)" != 0 ]; then
   grep -q 'an app folder could not be read' "$work/ac.out" && ! grep -q 'gone: ' "$work/ac.out" && pass "app containers: nothing offered while an app folder cannot be read" || { fail "app containers: unread apps"; cat "$work/ac.out"; }
   ach ''; chmod 000 "$work/ac/Library/Containers/com.gone.app/Data"; acpick '' ''; chmod 700 "$work/ac/Library/Containers/com.gone.app/Data"
   grep -q 'com.gone.app: cannot be read' "$work/ac.out" && ! grep -q 'gone: com.gone.app (' "$work/ac.out" && grep -q 'gone: com.gone.app.widget' "$work/ac.out" && pass "app containers: one whose data macOS keeps from the terminal is said, not offered" || { fail "app containers: protected data"; cat "$work/ac.out"; }
-  # data macOS protects carries com.apple.macl; without Full Disk Access (the Trash cannot be listed) opening it would make macOS ask
-  if ach '' && xattr -w com.apple.macl test "$work/ac/Library/Containers/com.gone.app/Data" 2>/dev/null; then
-    mkdir -p "$work/ac/.Trash"; chmod 000 "$work/ac/.Trash"; acpick '' ''; chmod 700 "$work/ac/.Trash"
+  # without Full Disk Access (the Trash cannot be listed) macOS 15 and older are not looked into at all
+  ach ''; chmod 000 "$work/ac/.Trash"; acpick '' ''; chmod 700 "$work/ac/.Trash"
+  if [ "$(sw_vers -productVersion | cut -d. -f1)" -lt 26 ]; then
+    grep -q 'App containers: 3 may be left by apps that are gone' "$work/ac.out" && ! grep -q 'gone: ' "$work/ac.out" && pass "app containers: before macOS 26, without Full Disk Access, none is looked into and that is said" || { fail "app containers: before 26 without FDA"; cat "$work/ac.out"; }
+  else
+    grep -q 'gone: com.gone.app (' "$work/ac.out" && ! grep -q 'may be left by apps' "$work/ac.out" && pass "app containers: on macOS 26 and later they are listed without Full Disk Access" || { fail "app containers: 26 without FDA"; cat "$work/ac.out"; }
+  fi
+  # data macOS protects carries com.apple.macl; without Full Disk Access opening it would make macOS ask. A written macl stands
+  # for a real one only on macOS 26 and later: on 15 the test's own folder becomes one macOS guards
+  if [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 26 ] && ach '' && xattr -w com.apple.macl test "$work/ac/Library/Containers/com.gone.app/Data" 2>/dev/null; then
+    chmod 000 "$work/ac/.Trash"; acpick '' ''; chmod 700 "$work/ac/.Trash"
     grep -q 'com.gone.app: cannot be read' "$work/ac.out" && ! grep -q 'gone: com.gone.app (' "$work/ac.out" && grep -q 'gone: com.gone.app.widget' "$work/ac.out" && pass "app containers: protected data is not opened without Full Disk Access: said, not offered" || { fail "app containers: protected without FDA"; cat "$work/ac.out"; }
     acpick '' ''
     grep -q 'gone: com.gone.app (' "$work/ac.out" && pass "app containers: with Full Disk Access protected data is offered" || { fail "app containers: protected with FDA"; cat "$work/ac.out"; }

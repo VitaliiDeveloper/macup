@@ -27,13 +27,24 @@ extension Leftovers {
             return
         }
         ids.formUnion(bundled)
+        gone = gone.filter { !owned(basename($0), ids) }
+        guard !gone.isEmpty else { return }
+        // on macOS 15 a check hung on the attributes of a protected container's Data alone, waiting for macOS to ask
+        guard ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 || fullDiskAccess(run) else {
+            // a container's own folder holds no app data: listing it asks nothing
+            let left = gone.filter { (try? FileManager.default.contentsOfDirectory(atPath: $0))?.contains { $0 != containerMarker } ?? true }
+            if !left.isEmpty { out.info(beforeTahoe, String(left.count)) }
+            return
+        }
         let files = Cleanup.openFiles(run.shell)
         // one line for all: without Full Disk Access every run would say each again
-        let unread = gone.filter { !owned(basename($0), ids) }.filter {
+        let unread = gone.filter {
             !offerContainer(run, $0, files, task: appContainersTask, label: "Container of an app that is gone: %s (changed %s)", key: "appc:")
         }
         if !unread.isEmpty { out.info(unreadable, unread.map(basename).joined(separator: ", ")) }
     }
+
+    static let beforeTahoe = "App containers: %s may be left by apps that are gone; to list them, give your terminal Full Disk Access (System Settings → Privacy & Security): before macOS 26, looking into them can make macOS ask about other apps' data"
 
     static func appContainer(_ run: Run, _ path: String) -> Bool {
         containerName(run, path) != nil && Run.isDirectory(path) && !Run.isSymlink(path) && !devContainer(run, path)

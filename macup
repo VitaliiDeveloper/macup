@@ -6,7 +6,7 @@
 # rename, points the schedule at it and runs the command that was asked for. A Mac older than macOS 13, where the binary
 # cannot start, gets the last 2.9 script instead. Until the binary is published, a run uses the last 2.9 from a temporary
 # copy and replaces nothing.
-MACUP_VERSION="3.5.1"
+MACUP_VERSION="3.6.0"
 LEGACY_VERSION="2.9.2"   # the last 2.9.x, for Macs older than macOS 13
 
 REPO="${MACUP_REPO:-VitaliiDeveloper/macup}"

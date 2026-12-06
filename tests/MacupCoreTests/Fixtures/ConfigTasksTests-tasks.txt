@@ -96,5 +96,6 @@ clean.brew_autoremove|off|Homebrew packages installed only as dependencies that 
 clean.trash|off|Empty the Trash (opt-in)
 clean.orphan_agents|off|Background programs of deleted apps and their folders (only when you pick them)
 clean.orphan_data|off|Data of deleted apps: settings, history, saved passwords (only when you pick them)
+clean.app_containers|on|Containers in ~/Library/Containers of apps that are no longer installed (only when you pick them, to the Trash; Apple's never)
 clean.dev_containers|off|Containers in ~/Library/Containers named by dev_container_prefixes whose app is gone (only when you pick them)
 clean.stray_processes|off|Programs left running after what started them quit: scripts, test runs, dev servers (only when you pick them; stopped, never automatically)

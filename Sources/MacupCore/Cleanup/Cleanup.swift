@@ -7,6 +7,7 @@ public enum Cleanup {
         guard run.wantsCleanup else { return }
         Cleaners.register(run)
         Leftovers.registerCandidates(run)
+        Leftovers.registerAppContainers(run)
         Strays.register(run)
         run.settle()
         if run.arguments.dry {
@@ -88,7 +89,14 @@ public enum Cleanup {
         guard let files = snapshot ?? openFiles(shell) else { return true }
         return Bash.lines(folders).contains { folder in
             !folder.isEmpty && Set([folder, PythonPath.realpath(folder)]).contains { name in
-                files.contains { $0.utf8.firstRange(of: "n\(name)/".utf8) != nil || $0.utf8.elementsEqual("n\(name)".utf8) }
+                let inside = Array("n\(name)/".utf8), itself = Array("n\(name)".utf8)
+                return files.contains { file in
+                    // memmem: firstRange walked 40,000 lsof lines byte by byte, seconds for each of 40 containers
+                    var file = file
+                    return file.withUTF8 { bytes in
+                        bytes.elementsEqual(itself) || (bytes.count >= inside.count && memmem(bytes.baseAddress, bytes.count, inside, inside.count) != nil)
+                    }
+                }
             }
         }
     }

@@ -1887,6 +1887,26 @@
     "uk": "Контейнери в ~/Library/Containers з назвами з dev_container_prefixes, чиєї програми вже немає (лише коли вибереш)",
     "ru": "Контейнеры в ~/Library/Containers с именами из dev_container_prefixes, чьего приложения уже нет (только когда выберете)"
   },
+  "Containers in ~/Library/Containers of apps that are no longer installed (only when you pick them, to the Trash; Apple's never)": {
+    "uk": "Контейнери в ~/Library/Containers програм, яких уже не встановлено (лише коли вибереш, у Кошик; Apple — ніколи)",
+    "ru": "Контейнеры в ~/Library/Containers приложений, которых уже нет (только когда выберете, в Корзину; Apple — никогда)"
+  },
+  "Looking for containers of apps that are gone": {
+    "uk": "Шукаю контейнери програм, яких уже немає",
+    "ru": "Ищу контейнеры приложений, которых уже нет"
+  },
+  "App containers: Spotlight does not answer, so macup cannot tell which apps are gone; nothing offered": {
+    "uk": "Контейнери програм: Spotlight не відповідає, тож macup не може визначити, яких програм уже немає; нічого не запропоновано",
+    "ru": "Контейнеры приложений: Spotlight не отвечает, поэтому macup не может определить, каких приложений уже нет; ничего не предложено"
+  },
+  "App containers: an app folder could not be read, so macup cannot tell which apps are gone; nothing offered": {
+    "uk": "Контейнери програм: не вдалося прочитати теку з програмами, тож macup не може визначити, яких програм уже немає; нічого не запропоновано",
+    "ru": "Контейнеры приложений: не удалось прочитать папку с приложениями, поэтому macup не может определить, каких приложений уже нет; ничего не предложено"
+  },
+  "Container of an app that is gone: %s (changed %s)": {
+    "uk": "Контейнер програми, якої вже немає: %s (змінено %s)",
+    "ru": "Контейнер приложения, которого уже нет: %s (изменён %s)"
+  },
   "%s: cannot be read — give your terminal Full Disk Access (System Settings → Privacy & Security)": {
     "uk": "%s: не вдається прочитати — дай терміналу Full Disk Access (System Settings → Privacy & Security)",
     "ru": "%s: не удаётся прочитать — дайте терминалу Full Disk Access (System Settings → Privacy & Security)"

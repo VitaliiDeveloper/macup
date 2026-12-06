@@ -18,7 +18,7 @@ enum Pick {
         if chosen.contains(where: { list[$0].task == Strays.task }) {
             Terminal.say(i18n.translate("The picked programs are stopped: what they have not saved is lost.") + "\n")
         }
-        if chosen.contains(where: { list[$0].task == "clean.dev_containers" }) {
+        if chosen.contains(where: { ["clean.dev_containers", Leftovers.appContainersTask].contains(list[$0].task) }) {
             Terminal.say(i18n.translate("The picked containers hold app data (documents, settings, databases): it goes to the Trash.") + "\n")
         }
         if chosen.contains(where: { list[$0].level == 3 || !list[$0].auto }) {
@@ -69,7 +69,7 @@ enum Pick {
             guard first <= last else { continue }
             for number in first...last where number >= 1 && number <= visible.count {
                 let index = visible[number - 1], task = list[index].task
-                let numberOnly = task == Strays.task || task.hasPrefix("clean.ai_chats_") || task == "clean.editor_workspaces", guarded = task.hasPrefix("clean.orphan_") || task == "clean.dev_containers" || task == Cleaners.worktreeTask
+                let numberOnly = task == Strays.task || task.hasPrefix("clean.ai_chats_") || task == "clean.editor_workspaces", guarded = task.hasPrefix("clean.orphan_") || task == "clean.dev_containers" || task == Leftovers.appContainersTask || task == Cleaners.worktreeTask
                 if numberOnly ? single : (own || !guarded) {
                     chosen.insert(index)
                 }

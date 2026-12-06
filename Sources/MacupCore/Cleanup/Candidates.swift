@@ -24,7 +24,7 @@ public struct Candidate {
 
     /// Picked leftovers go to the Trash too.
     public var movesToTrash: Bool {
-        kind == .trash || (kind == .cmd && ["orph:", "odata:", "devc:", "wt:"].contains(where: paths.hasPrefix))
+        kind == .trash || (kind == .cmd && ["orph:", "odata:", "devc:", "appc:", "wt:"].contains(where: paths.hasPrefix))
     }
 
     public enum Action: String { case delete, trash, stop }
@@ -34,7 +34,7 @@ public struct Candidate {
 
     public var visible: Bool {
         if ["clean.ai_tools", "clean.editor_workspaces", "clean.ai_chats_gone", "clean.ai_chats_old"].contains(task) { return true }
-        return (kb ?? 0) >= 1024 || (kind == .cmd && !auto) || task == "clean.profiles" || task == "clean.dev_containers"
+        return (kb ?? 0) >= 1024 || (kind == .cmd && !auto) || task == "clean.profiles" || task == "clean.dev_containers" || task == Leftovers.appContainersTask
     }
 }
 

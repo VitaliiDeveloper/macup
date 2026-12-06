@@ -13,23 +13,38 @@ extension Leftovers {
         }
         let files = Cleanup.openFiles(run.shell)
         for container in Names.glob(run.env.home + "/Library/Containers", "*") {
-            let name = basename(container)
-            guard Run.isDirectory(container), !Run.isSymlink(container), devContainer(run, container), !appFor(run, name) else { continue }
-            // lsof that cannot tell: in use, without asking it again
-            if files.map({ Cleanup.openIn(run.shell, container, snapshot: $0) }) ?? true {
-                out.info("%s: %s — skipped while the app is open", name, Size.hum(run.kb(container)))
-                continue
+            guard Run.isDirectory(container), !Run.isSymlink(container), devContainer(run, container), !appFor(run, basename(container)) else { continue }
+            if !offerContainer(run, container, files, task: "clean.dev_containers", label: "Container of a dev build whose app is gone: %s (changed %s)", key: "devc:") {
+                out.info(unreadable, basename(container))
             }
-            guard (try? FileManager.default.contentsOfDirectory(atPath: container)) != nil else {
-                out.info("%s: cannot be read — give your terminal Full Disk Access (System Settings → Privacy & Security)", name)
-                continue
-            }
-            let items = Bash.substitution(run.shell.capture(["find", container, "-mindepth", "1", "-maxdepth", "1", "!", "-name", containerMarker]).output)
-            guard !items.isEmpty else { continue }   // emptied before: only the marker macOS keeps is left
-            run.register(task: "clean.dev_containers", level: 3,
-                         label: out.i18n.format("Container of a dev build whose app is gone: %s (changed %s)", args: [name, newest(run, container)]),
-                         kb: run.kbl(items), kind: .cmd, paths: "devc:\(container)", open: container, manual: true)
         }
+    }
+
+    static let unreadable = "%s: cannot be read — give your terminal Full Disk Access (System Settings → Privacy & Security)"
+
+    /// A container no app owns, as one pick-only item: unless something has a file open in it, only macOS's marker is left,
+    /// or the terminal cannot read it (macOS keeps another app's Data from a terminal without Full Disk Access): false then,
+    /// for the caller to say.
+    @discardableResult
+    static func offerContainer(_ run: Run, _ container: String, _ files: [String]?, task: String, label: String, key: String) -> Bool {
+        let name = basename(container), out = run.out
+        // lsof that cannot tell: in use, without asking it again
+        if files.map({ Cleanup.openIn(run.shell, container, snapshot: $0) }) ?? true {
+            out.info("%s: %s — skipped while the app is open", name, Size.hum(run.kb(container)))
+            return true
+        }
+        guard readable(container) else { return false }
+        let items = Bash.substitution(run.shell.capture(["find", container, "-mindepth", "1", "-maxdepth", "1", "!", "-name", containerMarker]).output)
+        guard !items.isEmpty else { return true }   // emptied before: only the marker macOS keeps is left
+        run.register(task: task, level: 3, label: out.i18n.format(label, args: [name, newest(run, container)]),
+                     kb: run.kbl(items), kind: .cmd, paths: key + container, open: container, manual: true)
+        return true
+    }
+
+    /// The container and each folder right inside it can be listed.
+    static func readable(_ container: String) -> Bool {
+        guard let entries = try? FileManager.default.contentsOfDirectory(atPath: container) else { return false }
+        return entries.map { container + "/" + $0 }.allSatisfy { !Run.isDirectory($0) || Run.isSymlink($0) || (try? FileManager.default.contentsOfDirectory(atPath: $0)) != nil }
     }
 
     /// `[ -n "$(mdfind "$query" | head -1)" ]`
@@ -40,14 +55,19 @@ extension Leftovers {
     /// `app_for`: Spotlight does not index extensions and helpers inside an app, so a container stays while any parent id
     /// has an app: dev.app for dev.app.share, and for dev.app-LaunchAtLoginHelper.
     static func appFor(_ run: Run, _ id: String) -> Bool {
-        var id = id
-        while true {
-            if spotlightFinds(run, "kMDItemCFBundleIdentifier == '\(id)'c") { return true }
-            guard let cut = id.unicodeScalars.lastIndex(where: { $0 == "." || $0 == "-" }) else { return false }
+        parents(id).contains { spotlightFinds(run, "kMDItemCFBundleIdentifier == '\($0)'c") }
+    }
+
+    /// The id, then each id above it, cut at the last "." or "-", while it still has a ".".
+    static func parents(_ id: String) -> [String] {
+        var list = [id], id = id
+        while let cut = id.unicodeScalars.lastIndex(where: { $0 == "." || $0 == "-" }) {
             let up = String(id.unicodeScalars[..<cut])
-            guard up.contains(".") else { return false }
+            guard up.contains(".") else { break }
+            list.append(up)
             id = up
         }
+        return list
     }
 
     /// `newest`: the date of the container's newest file; the folder's own date and macOS's marker say when it was made.
@@ -71,10 +91,16 @@ extension Leftovers {
     }
 
     static func devContainer(_ run: Run, _ path: String) -> Bool {
+        guard let name = containerName(run, path) else { return false }
+        return devPrefixes(run).contains { name == $0 || name.hasPrefix($0 + ".") }
+    }
+
+    /// A folder right in ~/Library/Containers named like a bundle id, never Apple's.
+    static func containerName(_ run: Run, _ path: String) -> String? {
         let name = basename(path)
         guard path == "\(run.env.home)/Library/Containers/\(name)",
               name.unicodeScalars.allSatisfy({ ("A"..."Z").contains($0) || ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "." || $0 == "-" }),
-              !name.lowercased().hasPrefix("com.apple.") else { return false }
-        return devPrefixes(run).contains { name == $0 || name.hasPrefix($0 + ".") }
+              !name.lowercased().hasPrefix("com.apple.") else { return nil }
+        return name
     }
 }

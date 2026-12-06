@@ -119,6 +119,10 @@ echo "$out" | grep -q 'dev build whose app is gone: dev.acme.shots' && ! echo "$
 ach ''; acpick '' ''; pick_number=$(tr -d '\r' <"$work/ac.out" | grep -E '^ +[0-9]+ .*gone: com.gone.app \(' | awk '{print $1}')
 ach ''; acpick "$pick_number" y
 [ "$(acgone)" = "./Library/Containers/com.gone.app/Data/blob" ] && [ -f "$work/ac/.Trash/com.gone.app/Data/blob" ] && grep -q 'hold app data' "$work/ac.out" && pass "app containers: a pick and a yes move that container's contents to the Trash; the folder and the macOS marker stay" || { fail "app containers: pick"; acgone; tr -d '\r' <"$work/ac.out" | tail -20; }
+out=$(tr -d '\r' <"$work/ac.out"); moved=$(echo "$out" | sed -n 's/.*com\.gone\.app.*: moved \(.*\) to the Trash$/\1/p')
+[ -n "$moved" ] && [ "$moved" != "0 KB" ] && echo "$out" | grep -qF "Moved to the Trash: $moved (freed when you empty it)" && ! echo "$out" | grep -q 'Freed: ' \
+  && grep -qF -- "- **Moved to the Trash: $moved (freed when you empty it)**" "$work/ac/Library/Logs/macup/"macup_*.md && ! grep -q 'Freed: ' "$work/ac/Library/Logs/macup/"macup_*.md \
+  && pass "app containers: after a pick that only moved to the Trash, the summary and the report say what went to the Trash, not \"Freed: 0 KB\"" || { fail "app containers: Trash in the summary"; echo "$out" | sed -n '/Summary/,$p'; }
 ach ''; FAKE_NO_SPOTLIGHT=1 acpick '' ''
 grep -q 'Spotlight does not answer' "$work/ac.out" && ! grep -q 'gone: ' "$work/ac.out" && pass "app containers: nothing offered when Spotlight is off" || { fail "app containers: Spotlight off"; cat "$work/ac.out"; }
 if [ "$(id -u)" != 0 ]; then

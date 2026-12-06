@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+Fixed:
+
+- **After a pick that moves things to the Trash, the summary says how much went there:** "Moved to the Trash: 9 MB (freed when you empty it)", in the terminal and in the report. Before, it said "Freed: 0 KB" and nothing about the Trash, although each item said what it moved (containers, leftovers of deleted apps, worktrees, AI chats). When nothing was freed and something went to the Trash, `Freed:` is left out.
+
 ## 3.6.0 — 2026-12-06
 
 Added:

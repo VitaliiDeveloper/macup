@@ -42,6 +42,7 @@ cat >"$work/bin/mdfind" <<'FAKE'
 #!/bin/bash
 id=$(printf '%s' "$*" | sed -n "s/.*== '\([^']*\)'.*/\1/p")
 [ -n "$FAKE_NO_SPOTLIGHT" ] && exit 0
+if [ "$1" = -attr ]; then for id in com.apple.finder $FAKE_APPS; do printf '/Applications/%s.app   kMDItemCFBundleIdentifier = %s\n' "$id" "$id"; done; exit 0; fi
 case " com.apple.finder $FAKE_APPS " in *" $id "*) echo "/Applications/$id.app" ;; esac
 FAKE
 chmod +x "$work/bin/mdfind"
@@ -86,5 +87,45 @@ dch ''; dcpick '' ''
 grep -q 'Report: ' "$work/dc.out" && ! grep -q 'dev build' "$work/dc.out" && pass "dev containers: nothing without prefixes" || { fail "dev containers: no prefixes"; cat "$work/dc.out"; }
 dch "$prefixes"; FAKE_NO_SPOTLIGHT=1 dcpick '' ''
 grep -q 'Spotlight does not answer' "$work/dc.out" && ! grep -q 'gone: ' "$work/dc.out" && pass "dev containers: nothing offered when Spotlight is off" || { fail "dev containers: Spotlight off"; cat "$work/dc.out"; }
+unset FAKE_APPS
+
+# --- app containers (on, no setting): containers of apps that are gone, judged by every bundle id an installed app carries
+infoplist(){ mkdir -p "$(dirname "$1")"; printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>%s</string></dict></plist>\n' "$2" >"$1"; }
+ach(){ # config → a fake home: an app whose XPC service has an id of its own, a build Spotlight knows, containers of them and of gone apps
+  home="$work/ac"; rm -rf "$home"; mkdir -p "$home/.config/macup"; printf 'language = en\n%s\n' "$1" >"$home/.config/macup/config"
+  infoplist "$home/Apps/Chat.app/Contents/Info.plist" org.chat.app
+  infoplist "$home/Apps/Chat.app/Contents/XPCServices/Calls.xpc/Contents/Info.plist" net.calls.video
+  infoplist "$home/Apps/Chat.app/Contents/PlugIns/Share.appex/Contents/Info.plist" org.chat.app.share
+  for container in org.chat.app net.calls.video org.chat.app.share ABCDE12345.org.chat.app.helper dev.live.app.qa com.gone.app com.gone.app.widget dev.acme.shots com.apple.Notes; do mkdir -p "$home/Library/Containers/$container/Data"; dd if=/dev/zero of="$home/Library/Containers/$container/Data/blob" bs=1024 count=64 2>/dev/null; echo m >"$home/Library/Containers/$container/.com.apple.containermanagerd.metadata.plist"; done
+  mkdir -p "$home/Library/Containers/com.gone.shell"; echo m >"$home/Library/Containers/com.gone.shell/.com.apple.containermanagerd.metadata.plist"
+  (cd "$home" && find . -type f | sort) >"$home.b"
+}
+acgone(){ (cd "$work/ac" && find . -type f | sort) | comm -23 "$work/ac.b" - | grep -v 'macup/'; }
+acrun(){ env HOME="$work/ac" MACUP_APPS="$work/ac/Apps" macup_run "$@" --no-color </dev/null >"$work/ac.out" 2>&1; }
+acpick(){ # answer confirm — an interactive check
+  (sleep 2; printf '%s\n' "$1"; sleep 1; printf '%s\n' "$2" 2>/dev/null; until_done "$work/ac.out") | script -q /dev/null env HOME="$work/ac" MACUP_APPS="$work/ac/Apps" macup_run check --no-color --only clean.app_containers,clean.dev_containers >"$work/ac.out" 2>&1
+}
+export FAKE_APPS='dev.live.app'
+ach ''; (sleep 1; until_done "$work/ac.out") | script -q /dev/null env HOME="$work/ac" MACUP_APPS="$work/ac/Apps" macup_run clean --level aggressive --no-color --only clean.app_containers >"$work/ac.out" 2>&1
+[ -z "$(acgone)" ] && tr -d '\r' <"$work/ac.out" | grep -q 'by picking: ~[1-9]' && pass "app containers: a clean in a terminal finds them and deletes none without a pick" || { fail "app containers: auto"; acgone; tr -d '\r' <"$work/ac.out" | tail -8; }
+ach ''; acrun check --only clean.app_containers
+grep -q 'Report: ' "$work/ac.out" && ! grep -q 'gone: ' "$work/ac.out" && pass "app containers: unattended runs never read or offer containers" || { fail "app containers: unattended"; cat "$work/ac.out"; }
+ach ''; acpick '' ''; out=$(tr -d '\r' <"$work/ac.out")
+echo "$out" | grep -q 'app that is gone: com.gone.app (changed [0-9-]*).*only if you pick it' && echo "$out" | grep -q 'app that is gone: com.gone.app.widget' && echo "$out" | grep -q 'app that is gone: dev.acme.shots' \
+  && ! echo "$out" | grep -qE 'gone: (org.chat|net.calls|ABCDE|dev.live|com.apple|com.gone.shell)' && [ -z "$(acgone)" ] \
+  && pass "app containers: offered without any setting; an installed app's own, its extension's, its XPC service's, a team-prefixed helper's, a Spotlight-found build's, Apple's and emptied ones are not" || { fail "app containers: check"; echo "$out"; }
+ach 'dev_container_prefixes = dev.acme'; acpick '' ''; out=$(tr -d '\r' <"$work/ac.out")
+echo "$out" | grep -q 'dev build whose app is gone: dev.acme.shots' && ! echo "$out" | grep -q 'app that is gone: dev.acme.shots' && pass "app containers: a container dev_container_prefixes names is offered once, as a dev build" || { fail "app containers: offered twice"; echo "$out"; }
+ach ''; acpick '' ''; pick_number=$(tr -d '\r' <"$work/ac.out" | grep -E '^ +[0-9]+ .*gone: com.gone.app \(' | awk '{print $1}')
+ach ''; acpick "$pick_number" y
+[ "$(acgone)" = "./Library/Containers/com.gone.app/Data/blob" ] && [ -f "$work/ac/.Trash/com.gone.app/Data/blob" ] && grep -q 'hold app data' "$work/ac.out" && pass "app containers: a pick and a yes move that container's contents to the Trash; the folder and the macOS marker stay" || { fail "app containers: pick"; acgone; tr -d '\r' <"$work/ac.out" | tail -20; }
+ach ''; FAKE_NO_SPOTLIGHT=1 acpick '' ''
+grep -q 'Spotlight does not answer' "$work/ac.out" && ! grep -q 'gone: ' "$work/ac.out" && pass "app containers: nothing offered when Spotlight is off" || { fail "app containers: Spotlight off"; cat "$work/ac.out"; }
+if [ "$(id -u)" != 0 ]; then
+  ach ''; mkdir -p "$work/ac/Apps/Locked"; chmod 000 "$work/ac/Apps/Locked"; acpick '' ''; chmod 700 "$work/ac/Apps/Locked"
+  grep -q 'an app folder could not be read' "$work/ac.out" && ! grep -q 'gone: ' "$work/ac.out" && pass "app containers: nothing offered while an app folder cannot be read" || { fail "app containers: unread apps"; cat "$work/ac.out"; }
+  ach ''; chmod 000 "$work/ac/Library/Containers/com.gone.app/Data"; acpick '' ''; chmod 700 "$work/ac/Library/Containers/com.gone.app/Data"
+  grep -q 'com.gone.app: cannot be read' "$work/ac.out" && ! grep -q 'gone: com.gone.app (' "$work/ac.out" && grep -q 'gone: com.gone.app.widget' "$work/ac.out" && pass "app containers: one whose data macOS keeps from the terminal is said, not offered" || { fail "app containers: protected data"; cat "$work/ac.out"; }
+fi
 unset FAKE_APPS
 

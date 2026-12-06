@@ -109,6 +109,7 @@ public enum Tasks {
         Task(id: "clean.trash", on: false, text: "Empty the Trash (opt-in)"),
         Task(id: "clean.orphan_agents", on: false, text: "Background programs of deleted apps and their folders (only when you pick them)"),
         Task(id: "clean.orphan_data", on: false, text: "Data of deleted apps: settings, history, saved passwords (only when you pick them)"),
+        Task(id: "clean.app_containers", on: true, text: "Containers in ~/Library/Containers of apps that are no longer installed (only when you pick them, to the Trash; Apple's never)"),
         Task(id: "clean.dev_containers", on: false, text: "Containers in ~/Library/Containers named by dev_container_prefixes whose app is gone (only when you pick them)"),
         Task(id: "clean.stray_processes", on: false,
              text: "Programs left running after what started them quit: scripts, test runs, dev servers (only when you pick them; stopped, never automatically)"),

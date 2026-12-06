@@ -123,15 +123,15 @@ extension Leftovers {
         return (Cleanup.partly, freed)
     }
 
-    /// `run_devc`: what is inside goes to ~/.Trash/<bundle id>, while it is still a dev container, no app has its id and
-    /// nothing in it is open.
-    static func removeContainer(_ run: Run, _ container: String) -> Cleanup.KeyResult {
+    /// `run_devc`: what is inside goes to ~/.Trash/<bundle id>, while it is still a dev container (or, for clean.app_containers,
+    /// an app container), no app has its id and nothing in it is open.
+    static func removeContainer(_ run: Run, _ container: String, dev: Bool = true) -> Cleanup.KeyResult {
         let name = basename(container)
-        guard devContainer(run, container), Run.isDirectory(container), !Run.isSymlink(container) else {
+        guard dev ? devContainer(run, container) : appContainer(run, container), Run.isDirectory(container), !Run.isSymlink(container) else {
             run.log.append("macup refused container: \(container)\n")
             return (1, nil)
         }
-        if appFor(run, name) || Cleanup.openIn(run.shell, container) {
+        if (dev ? appFor(run, name) : appInstalled(run, name)) || Cleanup.openIn(run.shell, container) {
             run.out.info("%s: still in use, skipped", name)
             return (2, nil)
         }

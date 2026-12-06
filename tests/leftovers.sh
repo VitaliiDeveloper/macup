@@ -59,6 +59,13 @@ cat >"$work/bin/osascript" <<'FAKE'
 #!/bin/bash
 exit 0
 FAKE
+# Spotlight knows Finder only, so containers are judged by the fake /Applications alone
+cat >"$work/bin/mdfind" <<'FAKE'
+#!/bin/bash
+[ "$1" = -attr ] && echo '/System/Library/CoreServices/Finder.app   kMDItemCFBundleIdentifier = com.apple.finder'
+case "$*" in *"'com.apple.finder'"*) echo /System/Library/CoreServices/Finder.app ;; esac
+exit 0
+FAKE
 chmod +x "$work/bin/"*; export PATH="$work/bin:$PATH" MACUP_PATH=keep   # the fakes above win over Homebrew's tools
 ln -s "$PWD/tests/macup_run" "$work/bin/macup_run"   # the binary under test (MACUP_BIN from tests/run.sh)
 
@@ -292,6 +299,13 @@ PK_ONLY=clean.orphan_data pk "$home" "$nd" y; chmod 755 "$home/Library/Container
 home="$work/dv"; data_home "$home"; printf 'language = en\ndev_container_prefixes = ai.perplexity.mac\n' >"$home/.config/macup/config"
 PK_ONLY=clean.orphan_data pk "$home" '' ''; report=$(ls "$home"/Library/Logs/macup/*.md | tail -1)
 grep -q 'Group Containers/group.ai.perplexity.app' "$report" && ! grep -q 'Containers/ai.perplexity.mac.Notif' "$report" && pass "dev containers: a dev build's container is not also app data" || { fail "dev containers: offered twice"; grep -n Containers "$report"; }
+
+# --- a deleted app's container goes with the rest of its data, never also offered by clean.app_containers
+home="$work/ad"; data_home "$home"; PK_ONLY=clean.app_containers pk "$home" '' ''
+tr -d '\r' <"$home.out" | grep -q 'app that is gone: ai.perplexity.mac.Notif' || fail "app containers: the container is not offered on its own, so the next case proves nothing"
+data_home "$home"; PK_ONLY=clean.orphan_data,clean.app_containers pk "$home" '' ''; output=$(tr -d '\r' <"$home.out")
+printf '%s\n' "$output" | grep -q 'Perplexity AI · data of a deleted app' && ! printf '%s\n' "$output" | grep -q 'gone: ai.perplexity.mac.Notif' \
+  && pass "app containers: a deleted app's container is offered once, with its data" || { fail "app containers: offered twice"; printf '%s\n' "$output" | grep -n 'gone\|deleted app'; }
 
 # --- plutil on macOS 15 prints "Could not extract value" to stdout for a missing key: never read as a value
 mkdir -p "$work/bin15"; cat >"$work/bin15/plutil" <<'FAKE'

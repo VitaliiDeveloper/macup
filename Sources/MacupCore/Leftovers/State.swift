@@ -37,6 +37,9 @@ extension Leftovers {
         var scanned = false
         /// LO_RESCANNED: the apps are looked at again once, before the first picked agent is judged again.
         var rescanned = false
+        /// The ids clean.app_containers judges a picked container by, once per run; nil when macup could not tell.
+        var containersRechecked = false
+        var containerIDs: Set<String>?
         public internal(set) var orphans: [Orphan] = []
         public internal(set) var data: [AppData] = []
         /// O_ALLOW: the only paths a picked leftover may move to the Trash.

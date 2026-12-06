@@ -199,6 +199,41 @@ final class AIChatsScanTests: AIChatsTestCase {
         XCTAssertEqual(Cleaners.workspaceGone(.string("file://" + home + "/Library/gone"), home: home), false)
     }
 
+    /// Turning Desktop & Documents in iCloud off, or signing out, leaves new empty folders while the files stay in iCloud Drive.
+    func testDocumentsLeftInICloudDriveAreNotGone() {
+        folder("Documents")
+        XCTAssertTrue(Cleaners.folderGone(home + "/Documents/Projects/app", home: home), "Documents on this Mac only")
+        folder("Library/Mobile Documents/com~apple~CloudDocs/Documents/Projects")
+        XCTAssertFalse(Cleaners.folderGone(home + "/Documents/Projects/app", home: home))
+        folder("Desktop")
+        XCTAssertTrue(Cleaners.folderGone(home + "/Desktop/app", home: home), "only Documents is in iCloud Drive")
+    }
+
+    func testDesktopSyncedWithICloudIsNotGone() throws {
+        folder("Desktop")
+        folder("Library/Mobile Documents/com~apple~CloudDocs")
+        try FileManager.default.createSymbolicLink(atPath: home + "/Library/Mobile Documents/com~apple~CloudDocs/Desktop", withDestinationPath: home + "/Desktop")
+        XCTAssertFalse(Cleaners.folderGone(home + "/Desktop/app", home: home))
+    }
+
+    func testUnreadableICloudDriveKeepsDocuments() {
+        folder("Documents")
+        folder("Library/Mobile Documents/com~apple~CloudDocs")
+        chmod(home + "/Library/Mobile Documents", 0)
+        defer { chmod(home + "/Library/Mobile Documents", 0o755) }
+        XCTAssertFalse(Cleaners.folderGone(home + "/Documents/app", home: home))
+    }
+
+    func testFinderSettingKeepsDocumentsInICloud() throws {
+        folder("Documents")
+        folder("Library/Preferences")
+        let finder = try PropertyListSerialization.data(fromPropertyList: ["FXICloudDriveDocuments": true, "FXICloudDriveDesktop": false], format: .binary, options: 0)
+        FileManager.default.createFile(atPath: home + "/Library/Preferences/com.apple.finder.plist", contents: finder)
+        XCTAssertFalse(Cleaners.folderGone(home + "/Documents/app", home: home))
+        folder("Desktop")
+        XCTAssertTrue(Cleaners.folderGone(home + "/Desktop/app", home: home))
+    }
+
     /// my-app and my_app share a dir: each session takes its own transcript's folder, so the live one's chats are never "gone".
     func testMixedCwdsInOneDir() {
         folder("Projects/my-app")

@@ -138,10 +138,11 @@ home="$work/nm"; got=$(tests/fixture.sh "$home"; printf 'enable = clean.stale_no
   env HOME="$home" macup_run clean --level standard --only clean.stale_node_modules --no-color </dev/null >"$home.out" 2>&1; (cd "$home" && find . -type f | sort) | comm -23 "$home.b" - | grep -v 'macup/')
 [ "$got" = "./Code/old/node_modules/a/blob" ] && grep -q 'Stale node_modules.*freed' "$home.out" && pass "stale node_modules: only the stale project's folder is deleted" || { fail "stale node_modules"; echo "$got"; cat "$home.out"; }
 
-# --- other big caches: a folder with virtualenvs inside (Poetry) is never offered
+# --- other big caches: a folder with virtualenvs inside (Poetry) and macOS's own CloudKit cache are never offered
 home="$work/ac"; tests/fixture.sh "$home"; dd if=/dev/zero of="$home/Library/Caches/pypoetry/virtualenvs/proj-Ab12-py3.12/lib/big" bs=1024 count=103424 2>/dev/null
+mkdir -p "$home/Library/Caches/CloudKit"; dd if=/dev/zero of="$home/Library/Caches/CloudKit/big" bs=1024 count=103424 2>/dev/null
 env HOME="$home" macup_run check --only clean.app_caches --no-color </dev/null >"$work/ac.out" 2>&1
-grep -q 'App cache: BigApp' "$work/ac.out" && ! grep -q pypoetry "$work/ac.out" && pass "big caches: Poetry's virtualenvs are not offered" || { fail "big caches"; grep 'App cache' "$work/ac.out"; }
+grep -q 'App cache: BigApp' "$work/ac.out" && ! grep -q pypoetry "$work/ac.out" && ! grep -q CloudKit "$work/ac.out" && pass "big caches: Poetry's virtualenvs and CloudKit are not offered" || { fail "big caches"; grep 'App cache' "$work/ac.out"; }
 
 # --- DerivedData is left alone while an xcodebuild started from a terminal runs
 home="$work/xb"; tests/fixture.sh "$home"

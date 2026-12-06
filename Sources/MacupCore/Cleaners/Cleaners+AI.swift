@@ -116,10 +116,11 @@ extension Cleaners {
         return folderGone(percentDecoded(String(rest)), home: home)
     }
 
-    /// A folder in the home folder that is no longer there, with no symlink on the way and its deepest existing folder on the
-    /// home folder's disk: what `workspaceGone` and the AI chats call gone.
+    /// A folder in the home folder that is no longer there, with no symlink on the way, its deepest existing folder on the
+    /// home folder's disk and not in a Desktop or Documents kept in iCloud Drive: what `workspaceGone` and the AI chats call gone.
     static func folderGone(_ path: String, home: String) -> Bool {
-        guard Bash.starts(path, home + "/"), !Bash.holds(path, "/../"), !Checks.exists(path), !Bash.starts(path, home + "/Library/") else { return false }
+        guard Bash.starts(path, home + "/"), !Bash.holds(path, "/../"), !Checks.exists(path), !Bash.starts(path, home + "/Library/"),
+              !inICloudDesktopOrDocuments(path, home: home) else { return false }
         var current = home
         for part in after(home + "/", path).unicodeScalars.split(separator: "/", omittingEmptySubsequences: false).map({ String(String.UnicodeScalarView($0)) }) {
             let next = Bash.ends(current, "/") ? current + part : current + "/" + part
@@ -129,6 +130,19 @@ extension Cleaners {
         }
         var deepest = stat(), homeInfo = stat()
         return stat(current, &deepest) == 0 && stat(home, &homeInfo) == 0 && deepest.st_dev == homeInfo.st_dev
+    }
+
+    /// Turning Desktop & Documents in iCloud off, or signing out, leaves new, empty folders in the home folder while the files
+    /// stay in iCloud Drive's own Desktop and Documents. An entry macup may not look at counts as there.
+    static func inICloudDesktopOrDocuments(_ path: String, home: String) -> Bool {
+        for (folder, setting) in [("Desktop", "FXICloudDriveDesktop"), ("Documents", "FXICloudDriveDocuments")] where Bash.starts(path, "\(home)/\(folder)/") {
+            var entry = stat()
+            if lstat("\(home)/Library/Mobile Documents/com~apple~CloudDocs/\(folder)", &entry) == 0 || (errno != ENOENT && errno != ENOTDIR) { return true }
+            let finder = (try? Data(contentsOf: URL(fileURLWithPath: home + "/Library/Preferences/com.apple.finder.plist")))
+                .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
+            return (finder?[setting] as? NSNumber)?.boolValue == true
+        }
+        return false
     }
 
     /// urllib.parse.unquote: %XX as bytes, read as UTF-8 with a replacement character for what is not.

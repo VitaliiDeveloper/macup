@@ -120,6 +120,12 @@ enum Cleaners {
         if own, run.candidates.list.count > before { run.candidates.list[before].auto = false }
     }
 
+    /// macOS's own folders in ~/Library/Caches: com.apple.*, and those of iCloud (CloudKit, Family Sharing), Game Center, Maps
+    /// and Wallet, whose names do not say so.
+    static func macOSCache(_ name: String) -> Bool {
+        Bash.starts(name, "com.apple.") || ["CloudKit", "FamilyCircle", "familycircled", "GameKit", "GeoServices", "PassKit"].contains(name)
+    }
+
     /// Other big folders in ~/Library/Caches (100 MB+), except macOS's own and what is already listed.
     static func appCaches(_ run: Run) {
         guard run.taskAllowed("clean.app_caches") else { return }
@@ -136,7 +142,7 @@ enum Cleaners {
             guard let size = Int64(fields[0]), size >= 102_400 else { break }
             let path = fields[1], name = base(path)
             guard realFolder(path) else { continue }
-            if Bash.starts(name, "com.apple.") || Bash.starts(name, "Adobe Camera Raw") || Bash.ends(name, ".ShipIt") { continue }
+            if macOSCache(name) || Bash.starts(name, "Adobe Camera Raw") || Bash.ends(name, ".ShipIt") { continue }
             if covered.contains(where: { same($0, path) || $0.utf8.firstRange(of: (path + "/").utf8) != nil }) { continue }
             // not a cache whatever the folder is called: Poetry keeps its virtualenvs in ~/Library/Caches/pypoetry
             if !find(run, [path, "-maxdepth", "3", "-name", "pyvenv.cfg", "-print", "-quit"]).isEmpty { continue }

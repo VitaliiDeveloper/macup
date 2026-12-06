@@ -9,7 +9,8 @@ extension Leftovers {
     /// After the leftovers of deleted apps: a container clean.orphan_data offers goes with the rest of that app's data.
     static func registerAppContainers(_ run: Run) {
         let state = state(run)
-        guard run.taskAllowed(appContainersTask), state.interactive else { return }
+        // only a check lists them and only a pick takes them: a clean would look for nothing it can use
+        guard run.taskAllowed(appContainersTask), state.interactive, run.arguments.dry || !run.arguments.pick.isEmpty else { return }
         let out = run.out
         out.step("Looking for containers of apps that are gone")
         let taken = Set(Bash.lines(state.allow))
@@ -34,7 +35,6 @@ extension Leftovers {
         if !unread.isEmpty { out.info(unreadable, unread.map(basename).joined(separator: ", ")) }
     }
 
-    /// A container in ~/Library/Containers, not Apple's and not one dev_container_prefixes gives to clean.dev_containers.
     static func appContainer(_ run: Run, _ path: String) -> Bool {
         containerName(run, path) != nil && Run.isDirectory(path) && !Run.isSymlink(path) && !devContainer(run, path)
     }
@@ -60,7 +60,8 @@ extension Leftovers {
         var ids = Set(state.apps.map(\.id))
         let roots = state.apps.filter { !Bash.starts($0.id, "com.apple.") }.map(\.path)
         guard !roots.isEmpty else { return ids }
-        let found = find(run, roots + ["(", "-name", "*.bundle", "-o", "-name", "*.lproj", ")", "-prune", "-o",
+        // -H: an app linked into an app folder is looked into where it is
+        let found = find(run, ["-H"] + roots + ["(", "-name", "*.bundle", "-o", "-name", "*.lproj", ")", "-prune", "-o",
                                        "(", "-path", "*/Contents/Info.plist", "-o", "-path", "*.appex/Info.plist", "-o", "-path", "*.xpc/Info.plist",
                                        "-o", "-path", "*.app/Info.plist", ")", "-print"])
         guard found.status == 0 else { return nil }
@@ -81,13 +82,13 @@ extension Leftovers {
         return names.contains { parents(lc($0)).contains(where: ids.contains) }
     }
 
-    /// Judged again once, before the first picked container moves; when macup cannot tell, every app counts as installed.
-    static func appInstalled(_ run: Run, _ name: String) -> Bool {
+    /// Judged again once, before the first picked container moves; nil when macup cannot tell.
+    static func appInstalled(_ run: Run, _ name: String) -> Bool? {
         let state = state(run)
         if !state.containersRechecked {
             state.containersRechecked = true
             if let spotlight = spotlightIDs(run), let bundled = bundledIDs(run, state) { state.containerIDs = spotlight.union(bundled) }
         }
-        return state.containerIDs.map { owned(name, $0) } ?? true
+        return state.containerIDs.map { owned(name, $0) }
     }
 }

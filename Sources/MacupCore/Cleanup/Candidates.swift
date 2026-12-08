@@ -32,6 +32,13 @@ public struct Candidate {
     /// What a clean does with the item, for --json.
     public var action: Action { task == Strays.task ? .stop : movesToTrash ? .trash : .delete }
 
+    /// Taken only by its own number (Pick): data or a running program, not a cache. Such rows keep their own order below
+    /// the caches in a check's list.
+    public var numberOnly: Bool { task == Strays.task || task.hasPrefix("clean.ai_chats_") || task == "clean.editor_workspaces" }
+    public var guarded: Bool {
+        task.hasPrefix("clean.orphan_") || task == "clean.dev_containers" || task == Leftovers.appContainersTask || task == Cleaners.worktreeTask
+    }
+
     public var visible: Bool {
         if ["clean.ai_tools", "clean.editor_workspaces", "clean.ai_chats_gone", "clean.ai_chats_old"].contains(task) { return true }
         return (kb ?? 0) >= 1024 || (kind == .cmd && !auto) || task == "clean.profiles" || task == "clean.dev_containers" || task == Leftovers.appContainersTask
@@ -43,6 +50,14 @@ public final class Candidates {
     public private(set) var covered = ""
 
     public func cover(_ paths: String) { covered += paths + "\n" }
+
+    /// The indexes of `list` in the order a check shows them, numbers, pick and --json alike: caches safe, standard, aggressive,
+    /// then those only a pick takes, then the data rows as they were found. A clean keeps the order the cleaners gave: the Trash
+    /// is emptied before what later rows move to it.
+    static func shown(_ list: [Candidate]) -> [Int] {
+        func rank(_ candidate: Candidate) -> Int { candidate.numberOnly || candidate.guarded ? 5 : candidate.auto ? candidate.level : 4 }
+        return list.indices.sorted { (rank(list[$0]), $0) < (rank(list[$1]), $1) }
+    }
 
     /// The same item gets the same key on the next run, so --pick can name it.
     static func key(task: String, source: String) -> String {

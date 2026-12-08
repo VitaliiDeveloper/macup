@@ -194,14 +194,14 @@ final class ProcessesTests: XCTestCase {
     }
 
     func testRangesNeverTakeAProgramLeftRunning() {
-        let list = ["clean.a", Strays.task, "clean.b"].map {
+        let list = ["clean.a", "clean.b", Strays.task].map {
             Candidate(task: $0, level: 3, auto: false, label: $0, kb: $0 == Strays.task ? 0 : 2048, kind: .cmd, paths: "", proc: "", measureDir: "", open: "", info: "", key: "")
         }
         let i18n = I18n(lang: .en, translations: [:])
-        XCTAssertTrue(list[1].visible)
-        XCTAssertEqual(Pick.choose("1-3", list, i18n), [0, 2])
-        XCTAssertEqual(Pick.choose("2", list, i18n), [1])
-        XCTAssertEqual(Pick.choose("2-2", list, i18n), [], "range-shaped, even of one")
+        XCTAssertTrue(list[2].visible)
+        XCTAssertEqual(Pick.choose("1-3", list, i18n), [0, 1])
+        XCTAssertEqual(Pick.choose("3", list, i18n), [2])
+        XCTAssertEqual(Pick.choose("3-3", list, i18n), [], "range-shaped, even of one")
         XCTAssertEqual(Pick.choose("aggressive", list, i18n), [], "a level takes only what a clean would")
     }
 }

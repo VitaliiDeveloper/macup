@@ -25,7 +25,7 @@ Building needs Xcode 16 or later, or its Command Line Tools.
 ## Architecture
 
 - **Swift, one universal binary** (arm64 and x86_64) for macOS 13 and later, with no dependencies beyond the system. It runs the tools it updates and measures (`brew`, `npm`, `du`, `find`, …) as programs, found through `PATH`.
-- **Swift package:** `Sources/macup` is the command line; `Sources/MacupCore` holds everything else, one folder per area (`Foundation`, `Run`, `Checks`, `Updates`, `Tools`, `Cleaners`, `Cleanup`, `Leftovers`, `Commands`). The translations live in `src/i18n/translations.json`; `build.sh` embeds them in the binary.
+- **Swift package:** `Sources/macup` is the command line; `Sources/MacupCore` holds everything else, one folder per area (`Foundation`, `Run`, `Checks`, `Updates`, `Tools`, `Cleaners`, `Cleanup`, `Leftovers`, `AIChats`, `Processes`, `Commands`). The translations live in `src/i18n/translations.json`; `build.sh` embeds them in the binary.
 - **Task registry:** every step has an id (`check.*`, `update.*`, `clean.*`) in one table, `Tasks.all` in `Foundation/Tasks.swift`. `--skip`, `--only`, `skip` and `enable` all use these ids.
 - **Cleaners as data:** cache folders are rows in `Cleanup/CacheTables.swift`. A new cache is usually one line.
 - **Two-phase cleanup:** cleaners first register candidates with a size and level, then the chosen ones run. Every path is checked against an allow-list again right before it is deleted.

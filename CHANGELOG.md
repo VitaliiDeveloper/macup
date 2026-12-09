@@ -1,10 +1,11 @@
 # Changelog
 
-## Unreleased
+## 3.6.2 — 2026-12-09
 
 Changed:
 
 - **`macup check` lists caches by level: all `safe`, then `standard`, then `aggressive`, then those taken only when you pick them (the Trash).** Before, they came in the order the cleaners ran, so the levels were mixed. Inside one level the order is as before. Leftovers of deleted apps, containers, worktrees, AI chats and editor workspace data, and programs left running, stay below the caches in their own order. The numbers, ranges and level words of the pick and `--json` `cleanable` follow the order shown; `--pick` keys are unchanged. A clean still runs in the cleaners' order, so the Trash is emptied before later rows move things to it.
+- **The README is short; the details are in [docs/](docs/):** installation, usage and the pick, what it cleans, safety, configuration, scripting.
 
 ## 3.6.1 — 2026-12-06
 

@@ -50,6 +50,8 @@ Add `--events` to either command to get the run as it goes, one JSON object per 
 | `busy` | In use right now: the cleanup skips it |
 | `action` | `delete`; `trash`: moved to the Trash, freed when you empty it; or `stop`: a program left running is stopped |
 
+`cleanable` comes in the order of the terminal list, items under 1 MB included: caches `safe`, `standard`, `aggressive`, then those taken only when picked, then leftovers, containers, worktrees, AI chats, editor workspace data and programs left running.
+
 A key stays the same from run to run while the item holds the same things. When it changes (another old version, a new stale build folder), so does the key; AI tool leftovers keep theirs.
 
 ## What a pick returns

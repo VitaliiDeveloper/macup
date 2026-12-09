@@ -2,7 +2,7 @@
 
 [← README](../README.md) · [What it cleans](what-it-cleans.md) · [Configuration](configuration.md) · [Scripting](scripting.md)
 
-Start with `macup check`. It lists what can be cleaned, then lets you pick (Enter = nothing).
+Start with `macup check`. It lists what can be cleaned: caches by level, `safe` first, then `standard` and `aggressive`, then caches cleaned only when you pick them (the Trash, simulator runtimes, …), then leftovers of deleted apps, containers, worktrees, AI chats, editor workspace data and programs left running. Then it lets you pick: numbers (`1,3` or `2-5`), a level (`standard` takes what `macup clean --level standard` would), or Enter for nothing. Leftovers, containers, worktrees, AI chats, editor workspace data and programs left running are taken only by their own number ([details](what-it-cleans.md#only-after-macup-check-never-with-enable)).
 
 Every run ends with a summary and saves a report to `~/Library/Logs/macup/`:
 

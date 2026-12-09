@@ -37,6 +37,8 @@ A sandboxed app leaves a container in `~/Library/Containers`, and it stays after
 - while something has a file open in it;
 - while macOS keeps its data from your terminal (give it Full Disk Access to see those).
 
+Before macOS 26, without Full Disk Access, macup does not look into these containers at all, because that can make macOS ask about other apps' data; it only says how many there are.
+
 What is inside goes. macOS keeps the empty folder and its `.com.apple.containermanagerd.metadata.plist` and refuses to remove them, so macup leaves them and does not offer them again. `com.apple.*` is never offered, and nothing is when Spotlight is off or an app folder cannot be read.
 
 **Your own dev builds:** `dev_container_prefixes` names your own bundle ids (`dev.myapp` also covers `dev.myapp.demo`). Their containers are listed as dev builds (`clean.dev_containers`) instead.

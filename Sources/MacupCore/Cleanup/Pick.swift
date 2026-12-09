@@ -52,7 +52,7 @@ enum Pick {
     /// as 2-2), never a longer range; AI chats, editor workspace data (which holds an editor's AI chats) and a program left running
     /// only their own number, never anything range-shaped.
     static func choose(_ answer: String, _ list: [Candidate], _ i18n: I18n) -> [Int] {
-        let visible = list.indices.filter { list[$0].visible }
+        let visible = Candidates.shown(list).filter { list[$0].visible }
         var chosen = Set<Int>()
         // $(echo "$ans" | tr ',' ' '), split as an unquoted expansion
         let words = Bash.echoed(answer).unicodeScalars.map { $0 == "," ? " " : $0 }.split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "\n" })
@@ -68,10 +68,9 @@ enum Pick {
             let last = min(given, list.count), own = ends[0] == ends[ends.count - 1], single = ends.count == 1
             guard first <= last else { continue }
             for number in first...last where number >= 1 && number <= visible.count {
-                let index = visible[number - 1], task = list[index].task
-                let numberOnly = task == Strays.task || task.hasPrefix("clean.ai_chats_") || task == "clean.editor_workspaces", guarded = task.hasPrefix("clean.orphan_") || task == "clean.dev_containers" || task == Leftovers.appContainersTask || task == Cleaners.worktreeTask
-                if numberOnly ? single : (own || !guarded) {
-                    chosen.insert(index)
+                let candidate = list[visible[number - 1]]
+                if candidate.numberOnly ? single : (own || !candidate.guarded) {
+                    chosen.insert(visible[number - 1])
                 }
             }
         }

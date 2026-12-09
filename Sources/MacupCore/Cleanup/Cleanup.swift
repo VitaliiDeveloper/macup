@@ -13,7 +13,7 @@ public enum Cleanup {
         if run.arguments.dry {
             markBusy(run)
             // only now are sizes and busy final: each item once, as the result lists it
-            for candidate in run.candidates.list { run.events?.send("{\"event\":\"found\"," + json(run, candidate).dropFirst()) }
+            for index in Candidates.shown(run.candidates.list) { run.events?.send("{\"event\":\"found\"," + json(run, run.candidates.list[index]).dropFirst()) }
         }
         for candidate in run.candidates.list where candidate.visible && !candidate.busy && !candidate.task.hasPrefix("clean.orphan_") {
             let size = candidate.kb ?? 0
@@ -120,7 +120,7 @@ public enum Cleanup {
     static func list(_ run: Run) {
         let out = run.out, colors = out.colors
         var number = 0, headed = Set<String>()
-        for candidate in run.candidates.list where candidate.visible {
+        for candidate in Candidates.shown(run.candidates.list).map({ run.candidates.list[$0] }) where candidate.visible {
             let group = candidate.task.hasPrefix("clean.orphan_") ? "clean.orphan_" : candidate.task
             if headed.insert(group).inserted, let header = header(run, candidate.task) {
                 out.flush()
@@ -163,7 +163,7 @@ public enum Cleanup {
 
     static func json(_ run: Run) -> String {
         guard run.arguments.dry else { return "[]" }
-        return "[" + run.candidates.list.map { json(run, $0) }.joined(separator: ",") + "]"
+        return "[" + Candidates.shown(run.candidates.list).map { json(run, run.candidates.list[$0]) }.joined(separator: ",") + "]"
     }
 
     /// One item of `cleanable`; --events adds the app it belongs to.

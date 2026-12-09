@@ -19,7 +19,7 @@ public enum TasksCommand {
         return out
     }
 
-    /// For a program (a GUI); see "For scripts and other programs" in the README.
+    /// For a program (a GUI); see docs/scripting.md.
     public static func json(selection: Selection, i18n: I18n, confPath: String) -> String {
         let tasks = Tasks.all.map { task in
             "{\"id\":\"\(task.id)\",\"group\":\"\(task.group)\",\"default\":\"\(task.on ? "on" : "off")\",\"on\":\(selection.runs(task.id)),\"text\":\"\(JSON.str(i18n.translate(task.text)))\"}"

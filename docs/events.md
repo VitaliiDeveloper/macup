@@ -60,7 +60,7 @@ In a clean, `gone` means nothing had this key any more (it went after the check)
 - **App Store versions without `mas`:** Apple's public lookup by bundle id, in the store of the Mac's region (the US one when the region is unknown), and only with `--events`. It does not know every app (on 2026-12-03 it answered for WhatsApp and not for `com.apple.iWork.Pages`), so an app without an answer goes to `not_compared`. It is never called up to date.
 - **Who holds the lock:** a file `run` next to `lock/pid` with the mode, the start and `MACUP_BY`; `refused` with `busy` carries it as `run`. When an older macup holds the lock, its fields are empty strings.
 - **Leftovers that need an administrator** are offered only in an interactive terminal, so `--json` never lists them and no password is asked.
-- `found` lines come together, after the last `measuring` of the cleanup part: an item is final only once the sizes measured in the background are in and items in use are marked. A running total of what was found stays at zero until then.
+- `found` lines come together, after the last `measuring` of the cleanup part: an item is final only once the sizes measured in the background are in and items in use are marked. A running total of what was found stays at zero until then. They come in the order of `cleanable`.
 - `measuring` comes once per cleaner step and per app, not per item, and not twice in a row with the same line. Steps without a size of their own send none.
 - A clean has `part` `cleanup` `started` and `done` around its items; its `start.parts` is `["cleanup"]`.
 - An `item` `done` for a `gone` key has no `started` line before it.

@@ -26,7 +26,7 @@ It changes nothing until you pick. macOS 13 or later, Apple silicon or Intel, on
 
 ## What it does
 
-**🔄 Updates everything in one command.** Homebrew, the App Store, npm, pnpm, Bun, pipx, uv, rustup, cargo, mise, asdf, Claude Code and its plugins, VS Code and Cursor extensions, and [more](docs/what-it-cleans.md#updates). Tools you don't have are skipped. macOS updates are reported, never installed.
+**🔄 Updates everything in one command.** Homebrew, the App Store, npm, pnpm, Bun, pipx, uv, rustup, cargo, mise, asdf, Claude Code and its plugins, VS Code and Cursor extensions, and [more](docs/updates.md). Tools you don't have are skipped. macOS updates are reported, never installed.
 
 **🧹 Cleans in three levels.**
 
@@ -44,7 +44,7 @@ It changes nothing until you pick. macOS 13 or later, Apple silicon or Intel, on
 
 **📈 Remembers.** Every run saves a Markdown report; `macup history` shows free space, swap and battery across runs. `macup schedule weekly` runs a check on its own and notifies you only when something needs a look.
 
-[Everything it updates, cleans and checks](docs/what-it-cleans.md)
+Everything it [updates](docs/updates.md), [cleans](docs/what-it-cleans.md) and [checks](docs/checks.md), task by task
 
 ## Safe by design
 
@@ -73,7 +73,9 @@ It changes nothing until you pick. macOS 13 or later, Apple silicon or Intel, on
 
 - [Installation](docs/install.md): installer, Homebrew, from source, update, remove, moving from 2.9
 - [Usage](docs/usage.md): commands, options, exit status, schedule
-- [What it cleans](docs/what-it-cleans.md): every level, opt-in item and check
+- [What it updates](docs/updates.md): every tool, the command macup runs, when it is skipped
+- [What it cleans](docs/what-it-cleans.md): every level and opt-in item: what goes, why, what stays
+- [Checks](docs/checks.md): what each check looks at, why, when it warns
 - [Safety](docs/safety.md): what macup never does
 - [Configuration](docs/configuration.md): the config file, app containers, files macup makes
 - [For scripts and other programs](docs/scripting.md): `--json`, `--pick`, [live events](docs/events.md)

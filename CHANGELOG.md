@@ -10,6 +10,10 @@ Added:
 
 - **`check.creative` measures more (still never deletes):** Final Cut Pro's proxies and optimized media (`Transcoded Media`) together with its render files, which the same File → Delete Generated Library Files clears; the CapCut cache (`~/Movies/CapCut/User Data/Cache`); HyperFrames caches (`~/.cache/hyperframes` and its extract cache in the temporary folder), with `npx hyperframes clean --global --dry-run`, which lists what HyperFrames itself would remove. Final Cut Pro is found in `~/Applications` too.
 
+Changed:
+
+- **The docs list every task in a table:** [what it updates](docs/updates.md) (the tool, the command, when it is skipped), [what it cleans](docs/what-it-cleans.md) (what goes, why it can go, what stays) and [what it checks](docs/checks.md) (what it looks at, why, when it warns). A test keeps the tables in step with `macup tasks`.
+
 ## 3.6.2 — 2026-12-09
 
 Changed:

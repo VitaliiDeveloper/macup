@@ -38,7 +38,7 @@ Tools you don't have are skipped.
 
 - Gradle, Android Studio, JetBrains IDEs, Maven, Cargo registry and git downloads, the Go module cache, the npx cache.
 - Docker build cache and dangling images.
-- Old Playwright, Puppeteer and Cypress builds.
+- Playwright browsers that no installed Playwright uses: every install is listed in `~/Library/Caches/ms-playwright/.links`, and while one of them cannot be read (a project on a disk that is not connected, a folder macOS asks before opening) none is offered. Older Puppeteer and Cypress builds: the newest of each stays.
 - Older patch versions in nvm, fnm, Volta, rbenv, pyenv, mise and asdf ([pinned versions stay](safety.md#pinned-versions)).
 - Codex plugin catalogs of accounts unused for 30 days.
 
@@ -122,7 +122,7 @@ When you pick it, it is asked to quit and stopped after 5 seconds if it does not
 
 **AI memory** (`check.ai_memory`): how long Claude Code keeps chats, sessions Claude.app still shows that are older than `ai_chat_days`, the memory of a project folder that is gone (renamed or moved?), memory that names paths or index entries that no longer exist, big memory indexes, Codex memory.
 
-**Measured, never deleted:** Xcode Archives, simulator devices, Flutter pub-cache, Codex chats, Codex generated images and logs, Claude's Cowork virtual machine, AI models, Android SDK and emulators, iPhone and iPad backups, Docker Desktop's disk image, Docker volumes, virtual machines (Colima, Lima, Podman, minikube, Parallels, VMware); render caches of Final Cut Pro, Premiere/After Effects, DaVinci Resolve, Lightroom Classic and Camera Raw (with the app's own menu item to clear them).
+**Measured, never deleted:** Xcode Archives, simulator devices, Flutter pub-cache, Codex chats, Codex generated images and logs, Claude's Cowork virtual machine, AI models, Android SDK and emulators, iPhone and iPad backups, Docker Desktop's disk image, Docker volumes, virtual machines (Colima, Lima, Podman, minikube, Parallels, VMware); render caches of Final Cut Pro (with its proxies and optimized media), Premiere/After Effects, DaVinci Resolve, Lightroom Classic and Camera Raw (with the app's own menu item to clear them); the CapCut cache; HyperFrames caches (`npx hyperframes clean --global --dry-run` lists what HyperFrames itself would remove).
 
 ## Health and security checks
 

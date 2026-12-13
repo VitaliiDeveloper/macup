@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+Fixed:
+
+- **`clean.playwright` no longer removes the browsers a project still uses.** It kept the newest build of each browser and offered the older ones, but a project pinned to an older Playwright uses an older build, so its tests failed until `npx playwright install` downloaded it again. macup now follows Playwright's own rule: every install is listed in `~/Library/Caches/ms-playwright/.links`, and a build that no live install's `browsers.json` names is unused. A link to a folder that is gone names nothing. While any install cannot be read (a project on a disk that is not connected, a folder macOS asks before opening, a `browsers.json` that does not parse), or without `.links`, no Playwright build is offered. Puppeteer and Cypress keep no such list: the newest of each still stays.
+
+Added:
+
+- **`check.creative` measures more (still never deletes):** Final Cut Pro's proxies and optimized media (`Transcoded Media`) together with its render files, which the same File → Delete Generated Library Files clears; the CapCut cache (`~/Movies/CapCut/User Data/Cache`); HyperFrames caches (`~/.cache/hyperframes` and its extract cache in the temporary folder), with `npx hyperframes clean --global --dry-run`, which lists what HyperFrames itself would remove. Final Cut Pro is found in `~/Applications` too.
+
 ## 3.6.2 — 2026-12-09
 
 Changed:

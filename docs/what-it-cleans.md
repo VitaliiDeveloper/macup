@@ -1,26 +1,10 @@
-# What macup updates and cleans
+# What macup cleans
 
-[← README](../README.md) · [Safety](safety.md) · [Usage](usage.md) · [Configuration](configuration.md)
+[← README](../README.md) · [What it updates](updates.md) · [Checks](checks.md) · [Safety](safety.md) · [Usage](usage.md) · [Configuration](configuration.md)
 
-Run `macup tasks` for every task id and whether it is on.
+Run `macup tasks` for every task id and whether it is on. Turn one off with `skip = clean.docker` in the config or `--skip clean.docker` for one run.
 
-## Updates
-
-| Group | Tools |
-|---|---|
-| System and apps | Homebrew, App Store apps (with [`mas`](https://github.com/mas-cli/mas)) |
-| AI tools | Claude Code and its plugins, agent skills in `~/.agents`, Grok CLI, Antigravity CLI |
-| JavaScript | global npm, pnpm packages, Bun, Deno |
-| Python | pipx, uv tools |
-| Rust | rustup, `cargo install` programs (with [`cargo-update`](https://github.com/nabijaczleweli/cargo-update)) |
-| Version managers | mise tools, asdf plugins |
-| Editors | VS Code, Cursor, Windsurf and VSCodium extensions |
-| Other | Oh My Zsh, GitHub CLI extensions, Google Cloud SDK components, .NET global tools, Composer global packages, Ruby gems (opt-in) |
-
-Tools you don't have are skipped.
-
-- **Apps that update themselves** (installed from a download: Cursor, VS Code, Postman, …) are compared with the Homebrew catalog and listed when they fall behind. macup installs nothing for them.
-- **macOS updates** are reported, never installed.
+What is cleaned is deleted, unless its row says the Trash. A cache folder under 5 MB is not offered.
 
 ## Cleanup levels
 
@@ -28,38 +12,91 @@ Tools you don't have are skipped.
 
 ### 🟢 safe: rebuilds itself (the default)
 
-- **Xcode:** DerivedData, SwiftUI previews, old DeviceSupport, old device logs, simulator caches, unavailable simulators (also Xcode's test clones), expired provisioning profiles.
-- **Package managers:** SwiftPM, CocoaPods, Carthage, Homebrew, npm, pnpm, Yarn, Bun, Deno (its `localStorage` and KV data stay), pip, Poetry (its virtualenvs stay), uv and Go build caches.
-- **Electron apps:** caches of VS Code, Cursor, Claude, Slack, Discord and others, found by folder layout.
-- **AI coding tools:** Codex temporary files, unfinished downloads and plugin backups; old Grok and Antigravity CLI versions; unfinished Claude Code settings writes (`~/.claude.json.tmp.*`); edit backups of deleted Claude Code sessions. Backups and unfinished writes go to the Trash.
-- **Logs:** logs and crash reports older than 30 days, npm and Gradle daemon logs too; the Quick Look cache.
+| Task | What goes | Why it can go | What stays |
+|---|---|---|---|
+| `clean.derived_data` | Xcode DerivedData | Xcode builds it again on the next build | everything, while Xcode or `xcodebuild` runs |
+| `clean.xcode_previews` | SwiftUI previews cache | Xcode makes the previews again | everything, while Xcode or `xcodebuild` runs |
+| `clean.device_support` | Xcode's DeviceSupport folders (iOS, watchOS and others) older than `device_support_days` (90) | Xcode copies a device's files again when you connect it | newer folders |
+| `clean.device_logs` | iOS device logs older than 90 days | Logs that old are not read any more | newer logs |
+| `clean.sim_unavailable` | Simulators whose runtime is gone, Xcode's test clones too | They cannot start without their runtime | simulators that can run; everything, while Xcode or `xcodebuild` runs |
+| `clean.sim_caches` | CoreSimulator caches | The Simulator makes them again | |
+| `clean.spm` | SwiftPM cache | SwiftPM downloads the packages again | |
+| `clean.cocoapods` | CocoaPods cache | `pod install` downloads the pods again | |
+| `clean.carthage` | Carthage cache | Carthage downloads again | |
+| `clean.brew` | Old Homebrew versions and downloads (`brew cleanup -s --prune=7`) | Homebrew's own cleanup | the versions installed now |
+| `clean.npm` | npm cache garbage (`npm cache verify`), node-gyp headers; at `standard` also the npx cache | npm drops what it no longer needs; node-gyp and npx download again | the npx cache, while anything started with `npx` runs (MCP servers) |
+| `clean.yarn` | Yarn cache | Yarn downloads again | |
+| `clean.pnpm` | pnpm store: packages no project uses (`pnpm store prune`); pnpm's metadata cache | No project uses them | packages a project uses |
+| `clean.pip` | pip cache (`pip3 cache purge`) | pip downloads again | |
+| `clean.poetry` | Poetry cache and downloads | Poetry downloads again | its virtualenvs; everything, while `poetry` runs |
+| `clean.uv` | uv cache: unused entries (`uv cache prune`) | uv's own cleanup | entries in use |
+| `clean.go` | Go build cache (`go clean -cache`) | go builds it again | |
+| `clean.bun` | Bun install cache | Bun downloads again | |
+| `clean.deno` | Deno cache | Deno downloads again | its `localStorage` and KV data; everything, while `deno` runs |
+| `clean.logs` | Logs and crash reports older than 30 days, npm and Gradle daemon logs too | Nobody reads them a month later | newer logs; macup's own reports |
+| `clean.quicklook` | Quick Look thumbnail cache (`qlmanage -r cache`) | macOS makes the thumbnails again | |
+| `clean.profiles` | Expired provisioning profiles | Past their date they sign nothing; Xcode downloads the ones it manages again | profiles still valid |
+| `clean.ai_tools` | Leftovers of AI coding tools: Codex temporary files, unfinished downloads, unfinished state writes and plugin backups; old Grok and Antigravity CLI versions; unfinished Claude Code settings writes (`~/.claude.json.tmp.*`); edit backups of deleted Claude Code sessions. At `standard` also Codex plugin catalogs of accounts unused for 30 days | Unfinished writes were never finished, a replaced CLI version is not used, an edit backup is useless without its session, and a catalog is fetched again | chat history. Backups and unfinished writes go to the Trash. Everything, while the tool runs (Codex or ChatGPT.app, Claude Code or Claude.app, Grok) |
+| `clean.editors` | Caches of Electron apps: VS Code, Cursor, Claude, Slack, Discord and others, found by folder layout | The app makes them again | settings, backups and databases; everything, while the app runs |
 
 ### 🟡 standard: downloaded again
 
-- Gradle, Android Studio, JetBrains IDEs, Maven, Cargo registry and git downloads, the Go module cache, the npx cache.
-- Docker build cache and dangling images.
-- Old Playwright, Puppeteer and Cypress builds.
-- Older patch versions in nvm, fnm, Volta, rbenv, pyenv, mise and asdf ([pinned versions stay](safety.md#pinned-versions)).
-- Codex plugin catalogs of accounts unused for 30 days.
+| Task | What goes | Why it can go | What stays |
+|---|---|---|---|
+| `clean.go_mod` | Go module cache (`go clean -modcache`) | go downloads the modules again | |
+| `clean.gradle` | Gradle caches, Gradle wrappers older than 30 days | The next build downloads them again | `gradle.properties`; the caches, while a Gradle daemon runs |
+| `clean.android` | Android and Android Studio caches | The next build downloads them again | the SDK, emulators and keys; the Android Studio caches, while Android Studio runs |
+| `clean.maven` | Maven repository `~/.m2/repository` | The next build downloads it again | `settings.xml`; everything, while Maven runs. When it holds your own `mvn install` builds, it goes only when you pick it: those exist nowhere else |
+| `clean.cargo` | Cargo registry and git downloads | cargo downloads them again | everything, while `cargo` or `rustc` runs |
+| `clean.jetbrains` | JetBrains IDE caches | The IDE indexes again | a cache the IDE has open |
+| `clean.docker` | Docker build cache and dangling images | The next build makes them again | volumes, images in use; nothing is cleaned unless Docker runs |
+| `clean.old_versions` | Older patch versions in nvm, fnm, Volta, rbenv, pyenv, mise and asdf | Only the newest patch of each version is needed | the newest patch of each version, [pinned versions](safety.md#pinned-versions), versions in use |
+| `clean.playwright` | Old Playwright, Puppeteer and Cypress builds | The tool downloads the build a project asks for | the newest of each |
 
 ### 🔴 aggressive: apps may sign you out
 
-- Browser caches: Chrome, Arc, Edge, Brave, Firefox, Opera, Vivaldi and other Chromium or Firefox-based browsers. Profiles, passwords and history are never touched.
+| Task | What goes | Why it can go | What stays |
+|---|---|---|---|
+| `clean.browsers` | Browser caches: Chrome, Arc, Edge, Brave, Firefox, Opera, Vivaldi and other Chromium or Firefox-based browsers | The browser downloads pages again; some sites may sign you out | profiles, passwords and history are never touched; Safari's cache; everything, while the browser runs |
+
+## Every run
+
+| Task | What goes | Why it can go | What stays |
+|---|---|---|---|
+| `clean.reports` | macup's reports older than `keep_reports_days` (30), and the oldest when there are more than `keep_reports` (20) runs; its history and leftover temp files are trimmed | They are macup's own files | reports of the last 30 days, at most 20 runs. This runs with `macup check` too; `skip = clean.reports` stops it |
 
 ## Only when you pick them
 
-These never run with a plain `clean`. Pick them after `macup check`, or turn them on with `--enable` / `enable`:
+These never run with a plain `clean`. Pick them after `macup check`, or turn them on with `--enable` / `enable`. A task turned on runs only at its level: `--enable clean.trash` empties the Trash with `--level aggressive`.
 
-- simulator runtimes, erasing a simulator, simulators unused for `simulator_days` (30);
-- other big folders in `~/Library/Caches` (never macOS's own: `com.apple.*`, `CloudKit`, `FamilyCircle`, `familycircled`, `GameKit`, `GeoServices`, `PassKit`);
-- stale `node_modules` and other stale build folders: `Pods`, `.build`, `.dart_tool`, `.next`, Rust and Maven `target`, Gradle `build` ([rules](safety.md#build-folders-in-projects));
-- Docker images no container uses, stopped Docker containers;
-- Homebrew packages nothing needs any more;
-- the Trash.
+| Task | What goes | Level | Why it can go | What stays |
+|---|---|---|---|---|
+| `clean.sim_runtimes` | Simulator runtimes you no longer need | standard | Xcode downloads them again (Settings → Components) | a runtime a running simulator uses |
+| `clean.sim_erase` | The apps and data of a simulator (100 MB or more) | aggressive | The simulator stays and starts empty | running simulators |
+| `clean.sim_unused` | Simulators unused for `simulator_days` (30) | standard | Add them again in Xcode → Devices and Simulators | running simulators |
+| `clean.app_caches` | Other folders of 100 MB or more in `~/Library/Caches` | aggressive | Apps make their caches again; some may sign you out | macOS's own: `com.apple.*`, `CloudKit`, `FamilyCircle`, `familycircled`, `GameKit`, `GeoServices`, `PassKit` |
+| `clean.stale_node_modules` | `node_modules` in projects untouched for `stale_project_days` (90) | standard | `npm install` brings them back | [the rules](safety.md#build-folders-in-projects) |
+| `clean.stale_artifacts` | Build folders in such projects: `Pods`, `.build`, `.dart_tool`, `.next`, Rust and Maven `target`, Gradle `build` | standard | The next build makes them again | [the rules](safety.md#build-folders-in-projects) |
+| `clean.docker_images` | Docker images no container uses | standard | docker pulls or builds them again | images a container uses |
+| `clean.docker_containers` | Stopped Docker containers | aggressive | They are stopped; files saved inside them are lost | volumes |
+| `clean.brew_autoremove` | Homebrew packages installed only as dependencies that nothing needs any more (`brew autoremove`) | standard | Nothing installed uses them | packages you installed yourself |
+| `clean.trash` | Everything in the Trash | aggressive | You threw it away | without Full Disk Access the Trash cannot be read, and macup says so |
 
 ## Only after `macup check`, never with `enable`
 
-Everything here goes to the Trash, so you can put it back.
+Each of these is taken only by its own number (leftovers, containers and worktrees also by a range of one, `2-2`). They go to the Trash, so you can put them back; programs left running are stopped.
+
+| Task | What goes | Why it can go | How it goes |
+|---|---|---|---|
+| `clean.orphan_agents` | [Background programs of deleted apps](#leftovers-of-deleted-apps) and their folders | The app is gone, its program was deleted, or the file does nothing | stopped (`launchctl bootout`), then to the Trash. System ones ask for your Mac password once |
+| `clean.orphan_data` | [Data of deleted apps](#leftovers-of-deleted-apps): settings, history, saved passwords | No app of that maker is installed | to the Trash |
+| `clean.app_containers` | What is inside a [container of an app that is no longer installed](#app-containers-cleanapp_containers) | No installed app has its id | to the Trash; macOS keeps the empty folder |
+| `clean.dev_containers` | Containers of your own dev builds whose app is gone ([`dev_container_prefixes`](configuration.md)) | No app has its id | to the Trash |
+| `clean.editor_workspaces` | [What VS Code, Cursor and similar editors keep](#editor-workspaces) for a workspace whose folder is gone, AI chats included | The project folder is gone | to the Trash |
+| `clean.ai_chats_gone` | [Claude Code chats](#claude-code-chats) of folders that are gone (deleted worktrees, temporary folders, deleted projects), and session folders left without their chat | The folder the chat belongs to is gone | to the Trash; memory stays |
+| `clean.ai_chats_old` | [Claude Code chats](#claude-code-chats) older than `ai_chat_days` (14) that are archived in Claude.app or were never opened in it | Claude.app no longer shows them | to the Trash; memory stays |
+| `clean.ai_worktrees` | [Claude Code worktrees](#claude-code-worktrees-cleanai_worktrees) that are merged, clean and idle for 7 days | Their work is already in another branch | to the Trash; the branch stays |
+| `clean.stray_processes` | [Programs left running](#programs-left-running-cleanstray_processes) after what started them quit | Neither macOS nor an app looks after them | stopped, with everything they started |
 
 ### Leftovers of deleted apps
 
@@ -79,12 +116,7 @@ What VS Code, Cursor and similar editors keep for a workspace whose folder in yo
 
 ### Claude Code chats
 
-| Task | What is offered |
-|---|---|
-| `clean.ai_chats_gone` | Chats of folders that are gone (deleted worktrees, temporary folders, deleted projects) and session folders left without their chat |
-| `clean.ai_chats_old` | Chats older than `ai_chat_days` (14) that are archived in Claude.app or were never opened in it |
-
-Picked only by their own number. What stays:
+`clean.ai_chats_gone` and `clean.ai_chats_old` are picked only by their own number. What stays:
 
 - a session in use (its `claude` still running, from `~/.claude/sessions`), changed in the last day, or shown in Claude.app again by the time it would go;
 - memory (`memory/`, `MEMORY.md`, `~/.codex/memories`), `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, and chats Claude.app still shows in its sidebar: never offered;
@@ -120,14 +152,4 @@ When you pick it, it is asked to quit and stopped after 5 seconds if it does not
 
 ## Reported, never changed
 
-**AI memory** (`check.ai_memory`): how long Claude Code keeps chats, sessions Claude.app still shows that are older than `ai_chat_days`, the memory of a project folder that is gone (renamed or moved?), memory that names paths or index entries that no longer exist, big memory indexes, Codex memory.
-
-**Measured, never deleted:** Xcode Archives, simulator devices, Flutter pub-cache, Codex chats, Codex generated images and logs, Claude's Cowork virtual machine, AI models, Android SDK and emulators, iPhone and iPad backups, Docker Desktop's disk image, Docker volumes, virtual machines (Colima, Lima, Podman, minikube, Parallels, VMware); render caches of Final Cut Pro, Premiere/After Effects, DaVinci Resolve, Lightroom Classic and Camera Raw (with the app's own menu item to clear them).
-
-## Health and security checks
-
-- **Hardware:** disk space and SMART, memory (and Claude Code sessions left open in the Claude app for a day or more), CPU, battery.
-- **Security:** FileVault, Firewall, SIP, Gatekeeper, Time Machine, Remote Login, Screen Sharing and Remote Management.
-- **Dev setup:** launch agents, Claude Code MCP servers, `brew doctor`, commands that cannot start, a GitHub CLI login that stopped working, signing certificates about to expire, apps that keep crashing, core dumps, folders in `PATH` that do not exist.
-
-`--deep` also lists the largest folders, old and big files in Downloads, and project build artifacts.
+What macup only measures or reports is in [Checks](checks.md): [AI memory](checks.md#ai-memory) and [what is measured, never deleted](checks.md#measured-never-deleted).

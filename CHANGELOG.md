@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+Changed:
+
+- **The docs list every task in a table:** [what it updates](docs/updates.md) (the tool, the command, when it is skipped), [what it cleans](docs/what-it-cleans.md) (what goes, why it can go, what stays) and [what it checks](docs/checks.md) (what it looks at, why, when it warns). A test keeps the tables in step with `macup tasks`.
+
 ## 3.6.2 — 2026-12-09
 
 Changed:

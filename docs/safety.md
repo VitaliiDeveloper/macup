@@ -6,7 +6,7 @@
 
 Only `all`, `update`, `clean`, the menu, or your pick after a check change anything.
 
-`macup check` installs and deletes nothing on your Mac. It tidies only macup's own old reports. It does go online: it asks Homebrew, npm, the App Store, Apple and GitHub for versions, and briefly starts your MCP servers to test them.
+`macup check` installs and deletes nothing on your Mac. It tidies only macup's own old reports. It does go online: it asks Homebrew, npm, the App Store, Apple, GitHub and Grok for versions, and briefly starts your MCP servers to test them.
 
 `clean` and `all` stop at `safe` unless you set `--level` or `clean_level`. Aggressive and opt-in picks ask for a yes.
 
@@ -14,7 +14,7 @@ Only `all`, `update`, `clean`, the menu, or your pick after a check change anyth
 
 Settings, chat history, keys, `gradle.properties`, Maven's `settings.xml`, browser profiles and pending app updates are never touched. Symlinks are never followed. Every path is checked against an allow-list again right before it is deleted.
 
-The exceptions go to the Trash, and only when you pick them: the data of a deleted app, the containers of your own dev builds whose app is gone, the data of an editor workspace whose folder is gone, and a merged Claude Code worktree.
+The exceptions go to the Trash, and only when you pick them by their number: what a deleted app left (its background programs, their folders and its data), the containers of apps that are no longer installed (your own dev builds too), the data of an editor workspace whose folder is gone, Claude Code chats of folders that are gone, or old ones archived in Claude.app or never opened there, and a merged Claude Code worktree. Backups and unfinished writes of AI coding tools go to the Trash as well, in a plain `clean` too. The full list: [What it cleans](what-it-cleans.md#only-after-macup-check-never-with-enable).
 
 ## Pinned versions
 
@@ -26,11 +26,19 @@ The summary lists them. Also left alone while they run:
 
 | Caches of | While this runs |
 |---|---|
-| Xcode | an `xcodebuild` |
-| Cargo | `cargo` |
+| Xcode | Xcode or an `xcodebuild` |
+| Cargo | `cargo` or `rustc` |
+| Gradle | a Gradle daemon |
+| Maven | `mvn` or `mvnd` |
+| Android Studio | Android Studio |
+| Poetry | `poetry` |
+| Deno | `deno` |
 | npx | anything started with `npx` (MCP servers) |
 | Claude Code | Claude Code or Claude.app |
 | Codex | Codex or ChatGPT.app |
+| Grok CLI | Grok |
+
+A JetBrains IDE cache, an old Node, Ruby or Python version, a container and a Claude Code worktree also stay while a program has a file open in them.
 
 A check already marks such items in its list and leaves them out of what could be freed.
 

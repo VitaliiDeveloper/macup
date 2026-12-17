@@ -14,14 +14,14 @@ public struct InstalledApp: Equatable {
     public var build = ""
     /// SUFeedURL.
     public var feed = ""
-    /// It has electron-updater's app-update.yml.
-    public var electron = false
+    /// From app-update.yml, when the app has one.
+    var electron: ElectronFeed?
     public var origin = Origin.own
 
     /// "1.62.1 (93741)" is shown and compared as 1.62.1.
     var number: String { version.split(separator: " ").first.map(String.init) ?? "" }
 
-    var hasSecureFeed: Bool { feed.lowercased().hasPrefix("https://") }
+    static func isSecure(_ url: String) -> Bool { url.lowercased().hasPrefix("https://") }
 }
 
 extension Updates {
@@ -46,7 +46,7 @@ extension Updates {
             : id.hasPrefix("com.apple.") ? .apple : .own
         return InstalledApp(name: String(file.dropLast(4)), path: path, id: id,
                             version: bundleVersion(info, ["CFBundleShortVersionString", "CFBundleVersion"]), build: bundleVersion(info, ["CFBundleVersion"]),
-                            feed: info["SUFeedURL"] as? String ?? "", electron: isFile(contents + "/Resources/app-update.yml"), origin: origin)
+                            feed: info["SUFeedURL"] as? String ?? "", electron: (try? String(contentsOfFile: contents + "/Resources/app-update.yml", encoding: .utf8)).map { ElectronFeed($0) }, origin: origin)
     }
 
     /// The first of these keys with a value, as Python's `str()` prints it: a version may be a number in the plist.

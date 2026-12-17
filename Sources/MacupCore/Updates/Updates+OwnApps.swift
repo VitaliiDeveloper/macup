@@ -5,15 +5,21 @@ import Foundation
 public enum AppAnswer: Equatable {
     /// Where the newest version was read.
     public enum Source: String {
-        case sparkle, cask
+        case sparkle, electron, github, cask
 
-        var text: String { self == .sparkle ? "its own update feed" : "Homebrew catalog" }
+        var text: String {
+            switch self {
+            case .sparkle, .electron: "its own update feed"
+            case .github: "GitHub releases"
+            case .cask: "Homebrew catalog"
+            }
+        }
     }
 
     /// Why there is no answer: `rawValue` for --json, `text` for people.
     public enum Reason: String {
         case noVersion = "no_version", notInCatalog = "not_in_catalog", severalCasks = "several_casks", noCatalogVersion = "no_catalog_version", olderSource = "older_source"
-        case noCatalog = "no_catalog", feedNotHTTPS = "feed_not_https", noFeed = "feed_unavailable", noFeedVersion = "no_feed_version", olderFeed = "older_feed"
+        case noCatalog = "no_catalog", feedNotHTTPS = "feed_not_https", noFeed = "feed_unavailable", noFeedVersion = "no_feed_version", olderFeed = "older_feed", otherFeed = "feed_unsupported"
 
         var text: String {
             switch self {
@@ -27,6 +33,7 @@ public enum AppAnswer: Equatable {
             case .noFeed: "its update feed could not be read"
             case .noFeedVersion: "its update feed has no version for this Mac"
             case .olderFeed: "its update feed is behind the installed version"
+            case .otherFeed: "macup can't read its kind of update source"
             }
         }
     }
@@ -76,7 +83,7 @@ extension Updates {
             if behind.isEmpty, !current.isEmpty { out.ok("Apps outside Homebrew and the App Store: up to date (%s checked)", String(current.count)) }
             return
         }
-        let plain = run.apps.filter { $0.answer != nil && !$0.app.feed.isEmpty && !$0.app.hasSecureFeed }.map(\.app.name)
+        let plain = run.apps.filter { $0.answer != nil && [$0.app.feed, $0.app.electron?.url ?? ""].contains { !$0.isEmpty && !InstalledApp.isSecure($0) } }.map(\.app.name)
         if !plain.isEmpty { out.info("Update feeds skipped, not https: %s", plain.joined(separator: ", ")) }
         if !current.isEmpty {
             out.ok("Up to date: %s", String(current.count))
@@ -90,18 +97,30 @@ extension Updates {
         out.info("App Store apps: %s, Homebrew: %s, Apple: %s — macup check looks at these", count(.appStore), count(.homebrew), count(.apple))
     }
 
-    /// The app's own feed knows best; the catalog answers when the feed cannot.
+    /// The app's own feed knows best; the catalog answers when no feed can. Without any answer, the first source says why.
     private static func answer(_ run: Run, _ app: InstalledApp, _ catalog: CaskCatalog?) -> AppAnswer {
-        var own: AppAnswer.Reason?
+        var sources: [() -> AppAnswer] = []
         if !app.feed.isEmpty {
-            let answer = !app.hasSecureFeed ? .unknown(.feedNotHTTPS)
-                : Appcast.fetch(run, app.feed)?.answer(app, system: systemVersion, arm: isAppleSilicon) ?? .unknown(.noFeed)
-            guard case .unknown(let reason) = answer else { return answer }
-            own = reason
+            sources.append {
+                guard InstalledApp.isSecure(app.feed) else { return .unknown(.feedNotHTTPS) }
+                return feed(run, app.feed, Appcast.parse)?.answer(app, system: systemVersion, arm: isAppleSilicon) ?? .unknown(.noFeed)
+            }
         }
-        let listed = catalog?.answer(app) ?? .unknown(.noCatalog)
-        if let own, case .unknown = listed { return .unknown(own) }
-        return listed
+        if let electron = app.electron {
+            sources.append {
+                guard !electron.url.isEmpty else { return .unknown(.otherFeed) }
+                guard InstalledApp.isSecure(electron.url) else { return .unknown(.feedNotHTTPS) }
+                return feed(run, electron.url, ElectronFeed.version).map { electron.answer(app, newest: $0) } ?? .unknown(.noFeed)
+            }
+        }
+        sources.append { catalog?.answer(app) ?? .unknown(.noCatalog) }
+        var reasons: [AppAnswer.Reason] = []
+        for source in sources {
+            let answer = source()
+            guard case .unknown(let reason) = answer else { return answer }
+            reasons.append(reason)
+        }
+        return .unknown(reasons[0])
     }
 
     private static var systemVersion: String {

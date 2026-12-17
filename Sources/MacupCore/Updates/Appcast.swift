@@ -43,28 +43,34 @@ struct Appcast {
 
     /// As Sparkle's SUStandardVersionComparator: nothing after a dash counts, and 1.0b2 comes before 1.0.
     static func isNewer(_ version: String, than other: String) -> Bool {
-        func parts(_ text: String) -> (number: String, rest: String) {
+        func parts(_ text: String) -> (String, String) {
             let counted = text.prefix { $0 != "-" }, number = counted.prefix { !$0.isLetter }
             return (String(number), String(counted.dropFirst(number.count)))
         }
-        let new = parts(version), old = parts(other)
-        if Updates.isNewer(new.number, than: old.number) { return true }
-        if Updates.isNewer(old.number, than: new.number) { return false }
-        if new.rest.isEmpty || old.rest.isEmpty { return new.rest.isEmpty && !old.rest.isEmpty }
-        return new.rest.compare(old.rest, options: .numeric) == .orderedDescending
+        return Updates.isNewer(parts(version), than: parts(other))
     }
 }
 
-extension Appcast {
-    static let cacheSeconds = 3 * 60 * 60.0
+extension Updates {
+    /// Versions as their numbers and what makes them a beta: of the same numbers, the one without a beta part is the newest.
+    static func isNewer(_ new: (number: String, beta: String), than old: (number: String, beta: String)) -> Bool {
+        if isNewer(new.number, than: old.number) { return true }
+        if isNewer(old.number, than: new.number) { return false }
+        if new.beta.isEmpty || old.beta.isEmpty { return new.beta.isEmpty && !old.beta.isEmpty }
+        return new.beta.compare(old.beta, options: .numeric) == .orderedDescending
+    }
 
-    /// The feed of an app, from the cache while it is fresh; nil when it cannot be fetched or read. Only a feed that can be read is cached.
-    static func fetch(_ run: Run, _ url: String) -> Appcast? {
+    static let feedCacheSeconds = 3 * 60 * 60.0
+
+    /// What an app's feed says, from the cache while it is fresh; nil when it cannot be fetched or `parse` cannot read it. Only
+    /// what can be read is cached.
+    static func feed<Feed>(_ run: Run, _ url: String, _ parse: (Data) -> Feed?) -> Feed? {
+        func read(_ path: String) -> Feed? { FileManager.default.contents(atPath: path).flatMap(parse) }
         let folder = run.env.cacheDir + "/feeds"
         let name = url.addingPercentEncoding(withAllowedCharacters: .alphanumerics)?.suffix(200) ?? ""   // a file name has at most 255 bytes
         let cached = "\(folder)/\(name)", fresh = cached + ".new"
         if let changed = (try? FileManager.default.attributesOfItem(atPath: cached))?[.modificationDate] as? Date,
-           (0..<cacheSeconds).contains(Date().timeIntervalSince(changed)), let feed = read(cached) { return feed }
+           (0..<feedCacheSeconds).contains(Date().timeIntervalSince(changed)), let feed = read(cached) { return feed }
         try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         defer { unlink(fresh) }
         // the url comes from the app: -g takes its brackets as they are, =https refuses a redirect to http
@@ -73,8 +79,6 @@ extension Appcast {
         rename(fresh, cached)
         return feed
     }
-
-    private static func read(_ path: String) -> Appcast? { FileManager.default.contents(atPath: path).flatMap(parse) }
 }
 
 private final class AppcastReader: NSObject, XMLParserDelegate {

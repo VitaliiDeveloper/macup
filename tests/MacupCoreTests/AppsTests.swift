@@ -46,11 +46,12 @@ final class AppsTests: XCTestCase {
         try app("Full", version("1.2") + "<key>CFBundleVersion</key><string>345</string><key>CFBundleIdentifier</key><string>com.example.full</string>"
                 + "<key>SUFeedURL</key><string>https://example.com/appcast.xml</string>")
         try app("Electron", "<key>CFBundleVersion</key><integer>7</integer>", in: "Applications/Suite")
-        try write("provider: github\n", "Applications/Suite/Electron.app/Contents/Resources/app-update.yml")
+        try write("owner: example\nrepo: app\nprovider: github\n", "Applications/Suite/Electron.app/Contents/Resources/app-update.yml")
         try FileManager.default.createDirectory(atPath: home + "/Applications/Empty.app", withIntermediateDirectories: true)
         let found = Updates.installedApps(try makeRun(), brewed: [])
         XCTAssertEqual(found.apps, [
-            InstalledApp(name: "Electron", path: home + "/Applications/Suite/Electron.app", version: "7", build: "7", electron: true),
+            InstalledApp(name: "Electron", path: home + "/Applications/Suite/Electron.app", version: "7", build: "7",
+                         electron: ElectronFeed(url: "https://github.com/example/app/releases/latest/download/latest-mac.yml", source: .github)),
             InstalledApp(name: "Empty", path: home + "/Applications/Empty.app"),
             InstalledApp(name: "Full", path: home + "/Applications/Full.app", id: "com.example.full", version: "1.2", build: "345", feed: "https://example.com/appcast.xml"),
         ])
@@ -185,6 +186,31 @@ final class AppsTests: XCTestCase {
         for (one, other) in [("1.0", "1.0.0"), ("1.0-5", "1.0"), ("1.0b2", "1.0.0b2")] {
             XCTAssertFalse(Appcast.isNewer(one, than: other) || Appcast.isNewer(other, than: one), "\(one) is \(other)")
         }
+    }
+
+    func testWhereAnElectronAppLooksForUpdates() {
+        func url(_ text: String) -> String { ElectronFeed(text).url }
+        XCTAssertEqual(ElectronFeed("provider: generic\nurl: https://example.com/app\nchannel: latest\n"), ElectronFeed(url: "https://example.com/app/latest-mac.yml", source: .electron))
+        XCTAssertEqual(url("provider: 'generic'\r\nurl: \"https://example.com/app/\"\r\nchannel: beta\r\n"), "https://example.com/app/beta-mac.yml")
+        XCTAssertEqual(url("provider: generic\nurl: http://example.com\n"), "http://example.com/latest-mac.yml", "refused later, and said")
+        XCTAssertEqual(ElectronFeed("owner: some-one\nrepo: my.app_2\nprovider: github\n").source, .github)
+        for other in ["", "provider: s3\nbucket: example\n", "provider: github\nowner: example\n", "provider: github\nowner: ../a\nrepo: b?c\n",
+                      "provider: github\nhost: git.example.com\nowner: a\nrepo: b\n", "provider: generic\n", "nested:\n  provider: generic\n  url: https://example.com\n"] {
+            XCTAssertEqual(url(other), "", other)
+        }
+    }
+
+    func testTheVersionAnElectronFeedGives() {
+        let feed = ElectronFeed(url: "", source: .github)
+        func answer(_ newest: String, _ version: String) -> AppAnswer { feed.answer(InstalledApp(name: "App", path: "", version: version), newest: newest) }
+        XCTAssertEqual(ElectronFeed.version(Data(Checkout.fixture("AppsTests-latest-mac.yml").utf8)), "2.0.0")
+        for broken in ["", "<html>version: 1</html>", "files:\n  - version: 2.0\n", "version: latest\n"] { XCTAssertNil(ElectronFeed.version(Data(broken.utf8)), broken) }
+        XCTAssertEqual(answer("2.0.0", "1.9.9"), .outdated(to: "2.0.0", via: .github))
+        XCTAssertEqual(answer("2.0.0", "2.0.0 (77)"), .current(via: .github))
+        XCTAssertEqual(answer("2.0.0", "2.0.0-beta.3"), .outdated(to: "2.0.0", via: .github), "a beta comes before its release")
+        XCTAssertEqual(answer("2.0.0-beta.10", "2.0.0-beta.9"), .outdated(to: "2.0.0-beta.10", via: .github))
+        XCTAssertEqual(answer("2.0.0", "2.1.0-beta.1"), .unknown(.olderFeed))
+        XCTAssertEqual(answer("2.0.0", ""), .unknown(.noVersion))
     }
 
     func testABrokenCatalogIsNoAnswer() throws {

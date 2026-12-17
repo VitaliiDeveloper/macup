@@ -69,6 +69,16 @@ grep -q 'http://' "$home/calls.log" && fail "apps: an http feed was fetched" || 
 if ! grep -q 'normal.xml' "$home/calls.log" && grep -q 'broken.xml' "$home/calls.log"; then pass "apps: a good feed is cached, a broken one is not"; else fail "apps: feed cache"; cat "$home/calls.log"; fi
 touch -t 202001010000 "$home/Library/Caches/macup/feeds/"*; : >"$home/calls.log"; apps_run apps --no-color >/dev/null
 grep -q 'normal.xml' "$home/calls.log" && pass "apps: an old feed is fetched again" || fail "apps: old feed"
+
+# --- app-update.yml of Electron apps: the file in the latest GitHub release, or the developer's server
+electron_app(){ own_app "$1" 1.0; mkdir -p "$home/Applications/$1.app/Contents/Resources"; printf '%b' "$2" >"$home/Applications/$1.app/Contents/Resources/app-update.yml"; }
+electron_app Hub 'owner: example\nrepo: hub\nprovider: github\n'; electron_app Server 'provider: generic\nurl: https://example.com/server/\n'
+electron_app Bucket 'provider: s3\nbucket: example\n'; electron_app Unsafe 'provider: generic\nurl: http://example.com/unsafe\n'
+for name in github.com_example_hub_releases_latest_download example.com_server; do cp "$PWD/tests/MacupCoreTests/Fixtures/AppsTests-latest-mac.yml" "$home/.fake/urls/${name}_latest-mac.yml"; done
+: >"$home/calls.log"; out=$(apps_run apps --no-color)
+if echo "$out" | grep -q 'Hub 1.0 → 2.0.0 (GitHub releases)' && echo "$out" | grep -q 'Server 1.0 → 2.0.0 (its own update feed)' \
+  && echo "$out" | grep -q "Bucket — macup can't read its kind of update source" && echo "$out" | grep -q 'Unsafe — its update feed is not https' \
+  && echo "$out" | grep -q 'not https: Plain, Unsafe$' && ! grep -q 'http://' "$home/calls.log"; then pass "apps: Electron apps by their app-update.yml"; else fail "apps: Electron"; echo "$out"; fi
 rm -f "$home/.fake/urls/formulae.brew.sh_api_cask.json" "$home/Library/Caches/macup/cask.json"
 out=$(apps_run apps --no-color)
 if echo "$out" | grep -q 'Normal 1.0 → 2.0' && echo "$out" | grep -q 'Gone — the Homebrew catalog could not be read' && echo "$out" | grep -q "Homebrew's catalog could not be read"; then

@@ -51,7 +51,7 @@ What a check shows about the tools macup updates: [What `macup check` shows](upd
 |---|---|---|---|
 | `check.sizes` | Sizes of things macup never deletes ([the list](#measured-never-deleted)) | Big folders you clear yourself, with where to do it | Xcode Archives are over 5 GB, core dumps in `/cores` over 100 MB, or the Trash over 2 GB (while `clean.trash` is off) |
 | `check.ai_memory` | What Claude Code and Codex keep ([the list](#ai-memory)) | Old chats and memory that points at things that are gone | never: report only |
-| `check.creative` | Render and preview caches of Final Cut Pro, Premiere/After Effects, DaVinci Resolve, Lightroom Classic and Camera Raw | They can be large; each app clears its own, and macup names the menu item | never: caches of 100 MB or more are listed |
+| `check.creative` | Render and preview caches of Final Cut Pro (with its proxies and optimized media), Premiere/After Effects, DaVinci Resolve, Lightroom Classic and Camera Raw; the CapCut cache; HyperFrames caches | They can be large; each app clears its own, and macup names the menu item, or for HyperFrames `npx hyperframes clean --global --dry-run` | never: caches of 100 MB or more are listed |
 | `check.trends` | This run compared with the last one: free space, swap, battery | Shows whether something keeps filling the disk | free space fell by more than 20 GB since the last run, swap growth not counted. It suggests `macup check --deep` |
 
 ### Measured, never deleted

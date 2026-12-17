@@ -189,14 +189,15 @@ extension Cleaners {
         return older
     }
 
-    /// Old browser builds left by Playwright and Puppeteer, and Cypress versions (about 600 MB each); the newest of each stays.
+    /// Playwright browsers no install of Playwright uses, old Puppeteer builds and Cypress versions (about 600 MB each).
     static func playwright(_ run: Run) {
         guard run.taskAllowed("clean.playwright") else { return }
         let caches = run.env.home + "/Library/Caches", cypress = caches + "/Cypress"
         run.candidates.cover(caches + "/ms-playwright")   // browsers in use stay
         run.candidates.cover(caches + "/ms-playwright-go")
-        var found = ""
-        for folder in [caches + "/ms-playwright"] + Names.glob(run.env.home + "/.cache/puppeteer", "*") where Run.isDirectory(folder) {
+        var found = (unusedPlaywrightBuilds(caches + "/ms-playwright") ?? []).map { $0 + "\n" }.joined()
+        // Puppeteer keeps no list of who uses a build: the newest of each stays
+        for folder in Names.glob(run.env.home + "/.cache/puppeteer", "*") where Run.isDirectory(folder) {
             let rows = Names.glob(folder, "*").filter(Run.isDirectory).map(base).compactMap { name -> String? in
                 let string = name as NSString
                 guard let match = buildFolder.firstMatch(in: name, range: NSRange(location: 0, length: string.length)) else { return nil }
@@ -213,7 +214,40 @@ extension Cleaners {
         }
         let builds = Bash.lines(found).filter { !$0.isEmpty }.joined(separator: "\n")
         guard !builds.isEmpty else { return }
-        run.register(task: "clean.playwright", level: 2, label: format(run, "Old Playwright, Puppeteer and Cypress builds (%s)", String(Run.count(builds))),
+        run.register(task: "clean.playwright", level: 2, label: format(run, "Unused Playwright browsers, old Puppeteer and Cypress builds (%s)", String(Run.count(builds))),
                      kb: run.kbl(builds), kind: .rm, paths: builds, keySource: itemsKey("browsers", builds))
+    }
+
+    /// Playwright's own rule (the registry's `_validateInstallationCache`): every install writes a link to its package into
+    /// `.links`, and a build no live install's browsers.json names is unused. A link to a folder that is gone names nothing.
+    /// nil when any install cannot be read, so nothing is offered: a project on a disk that is not connected, or in a folder
+    /// macOS asks before opening, still uses its builds.
+    static func unusedPlaywrightBuilds(_ registry: String) -> [String]? {
+        let files = FileManager.default
+        guard let links = try? files.contentsOfDirectory(atPath: registry + "/.links") else { return nil }
+        var used: Set<String> = []
+        for link in links {
+            guard let data = files.contents(atPath: registry + "/.links/" + link) else { return nil }
+            let package = String(decoding: data, as: UTF8.self)
+            var info = stat()
+            if stat(package, &info) != 0 {
+                guard errno == ENOENT || errno == ENOTDIR else { return nil }
+                let parts = package.split(separator: "/", omittingEmptySubsequences: false)
+                if parts.count > 2, parts[1] == "Volumes", !Run.isDirectory("/Volumes/" + parts[2]) { return nil }
+                continue
+            }
+            guard case .array(let browsers)? = JSONValue.parse(file: package + "/browsers.json")?["browsers"] else { return nil }
+            for browser in browsers {
+                guard let name = browser["name"]?.string, let revision = browser["revision"]?.string else { return nil }
+                used.insert(name.replacingOccurrences(of: "-", with: "_") + "-" + revision)
+            }
+        }
+        // Playwright's isBrowserDirectory: a revision override's <name>_<platform>_special-<revision> is never one.
+        // shortcut: its allDownloadableDirectoriesThatEverExisted as of 1.62; a browser added later is never offered
+        let kinds = ["android", "chromium", "firefox", "webkit", "ffmpeg", "firefox_beta", "chromium_tip_of_tree", "chromium_headless_shell",
+                     "chromium_tip_of_tree_headless_shell", "winldd"]
+        return ((try? files.contentsOfDirectory(atPath: registry)) ?? []).sorted().filter { name in
+            kinds.contains { name.hasPrefix($0 + "-") } && !used.contains(name) && realFolder(registry + "/" + name)
+        }.map { registry + "/" + $0 }
     }
 }

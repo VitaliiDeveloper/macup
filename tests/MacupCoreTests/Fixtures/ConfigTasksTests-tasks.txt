@@ -18,7 +18,7 @@ check.certs|on|Code signing certificates that expire within 30 days
 check.crashes|on|Apps that crashed several times in the last 7 days
 check.sizes|on|Sizes of things macup never deletes: Archives, Trash, caches, pub-cache
 check.ai_memory|on|AI tools: retention advice and memory that looks stale (report only)
-check.creative|on|Render and preview caches of Final Cut, Premiere, DaVinci, Lightroom, Camera Raw (measured only)
+check.creative|on|Render, proxy and preview caches of Final Cut, Premiere, DaVinci, CapCut, HyperFrames, Lightroom, Camera Raw (measured only)
 check.trends|on|Compare with the previous run: free space, swap, battery capacity
 check.self_update|on|Tell when a newer macup is on GitHub (once a week)
 update.claude|on|Claude Code CLI, plugin marketplaces, plugins
@@ -80,7 +80,7 @@ clean.docker|on|Docker build cache and dangling images (standard); never volumes
 clean.docker_images|off|Docker images no container uses (only when you pick them)
 clean.docker_containers|off|Stopped Docker containers (only when you pick them)
 clean.old_versions|on|Older patch versions in nvm, fnm, Volta, rbenv, pyenv, mise, asdf (standard); pinned ones stay
-clean.playwright|on|Old Playwright, Puppeteer and Cypress builds (standard); the newest of each stays
+clean.playwright|on|Playwright browsers no installed Playwright uses, older Puppeteer and Cypress builds (standard)
 clean.profiles|on|Expired provisioning profiles
 clean.ai_tools|on|Leftovers of AI coding tools: Codex temporary files, backups and unfinished downloads, old Grok and Antigravity CLI versions, unfinished Claude Code settings writes, edit backups of deleted Claude Code sessions; chat history is never touched
 clean.editor_workspaces|on|Data VS Code, Cursor and similar editors keep for a workspace whose folder is gone, AI chats included (only when you pick it, to the Trash)

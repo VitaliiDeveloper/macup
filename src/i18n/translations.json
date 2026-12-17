@@ -1151,9 +1151,17 @@
     "uk": "Docker: %s",
     "ru": "Docker: %s"
   },
-  "Final Cut Pro render files: %s — Final Cut: File → Delete Generated Library Files": {
-    "uk": "Файли рендеру Final Cut Pro: %s — Final Cut: File → Delete Generated Library Files",
-    "ru": "Файлы рендера Final Cut Pro: %s — Final Cut: File → Delete Generated Library Files"
+  "Final Cut Pro render files and proxies: %s — Final Cut: File → Delete Generated Library Files": {
+    "uk": "Файли рендеру й проксі Final Cut Pro: %s — Final Cut: File → Delete Generated Library Files",
+    "ru": "Файлы рендера и прокси Final Cut Pro: %s — Final Cut: File → Delete Generated Library Files"
+  },
+  "CapCut cache: %s": {
+    "uk": "Кеш CapCut: %s",
+    "ru": "Кэш CapCut: %s"
+  },
+  "HyperFrames caches: %s — see what it can remove: npx hyperframes clean --global --dry-run": {
+    "uk": "Кеші HyperFrames: %s — що можна прибрати, покаже: npx hyperframes clean --global --dry-run",
+    "ru": "Кэши HyperFrames: %s — что можно убрать, покажет: npx hyperframes clean --global --dry-run"
   },
   "Gradle caches": {
     "uk": "Кеші Gradle",
@@ -1199,9 +1207,9 @@
     "uk": "Кеш Quick Look",
     "ru": "Кэш Quick Look"
   },
-  "Render and preview caches of Final Cut, Premiere, DaVinci, Lightroom, Camera Raw (measured only)": {
-    "uk": "Кеші рендеру й прев'ю Final Cut, Premiere, DaVinci, Lightroom, Camera Raw (лише вимірюються)",
-    "ru": "Кэши рендера и превью Final Cut, Premiere, DaVinci, Lightroom, Camera Raw (только измеряются)"
+  "Render, proxy and preview caches of Final Cut, Premiere, DaVinci, CapCut, HyperFrames, Lightroom, Camera Raw (measured only)": {
+    "uk": "Кеші рендеру, проксі й прев'ю Final Cut, Premiere, DaVinci, CapCut, HyperFrames, Lightroom, Camera Raw (лише вимірюються)",
+    "ru": "Кэши рендера, прокси и превью Final Cut, Premiere, DaVinci, CapCut, HyperFrames, Lightroom, Camera Raw (только измеряются)"
   },
   "This includes aggressive or opt-in items: apps may sign you out or rebuild caches slowly. Quit those apps first. Continue? [y/N] ": {
     "uk": "Тут є агресивні або ручні пункти: програми можуть вийти з акаунта чи повільно відновлювати кеш. Спершу закрий ці програми. Продовжити? [y/N] ",
@@ -1611,13 +1619,13 @@
     "uk": "Шукаю застарілі папки збірки",
     "ru": "Ищу устаревшие папки сборки"
   },
-  "Old Playwright, Puppeteer and Cypress builds (%s)": {
-    "uk": "Старі збірки Playwright, Puppeteer і Cypress (%s)",
-    "ru": "Старые сборки Playwright, Puppeteer и Cypress (%s)"
+  "Unused Playwright browsers, old Puppeteer and Cypress builds (%s)": {
+    "uk": "Невикористані браузери Playwright, старі збірки Puppeteer і Cypress (%s)",
+    "ru": "Неиспользуемые браузеры Playwright, старые сборки Puppeteer и Cypress (%s)"
   },
-  "Old Playwright, Puppeteer and Cypress builds (standard); the newest of each stays": {
-    "uk": "Старі збірки Playwright, Puppeteer і Cypress (standard); найновіша кожної лишається",
-    "ru": "Старые сборки Playwright, Puppeteer и Cypress (standard); самая новая каждой остаётся"
+  "Playwright browsers no installed Playwright uses, older Puppeteer and Cypress builds (standard)": {
+    "uk": "Браузери Playwright, якими не користується жоден встановлений Playwright, старіші збірки Puppeteer і Cypress (standard)",
+    "ru": "Браузеры Playwright, которыми не пользуется ни один установленный Playwright, более старые сборки Puppeteer и Cypress (standard)"
   },
   "Old macup reports (keep_reports_days, keep_reports), on every run; its history and leftover temp files are trimmed too": {
     "uk": "Старі звіти macup (keep_reports_days, keep_reports), під час кожного запуску; його історія та залишені тимчасові файли теж скорочуються",

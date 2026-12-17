@@ -51,7 +51,7 @@ What is cleaned is deleted, unless its row says the Trash. A cache folder under 
 | `clean.jetbrains` | JetBrains IDE caches | The IDE indexes again | a cache the IDE has open |
 | `clean.docker` | Docker build cache and dangling images | The next build makes them again | volumes, images in use; nothing is cleaned unless Docker runs |
 | `clean.old_versions` | Older patch versions in nvm, fnm, Volta, rbenv, pyenv, mise and asdf | Only the newest patch of each version is needed | the newest patch of each version, [pinned versions](safety.md#pinned-versions), versions in use |
-| `clean.playwright` | Old Playwright, Puppeteer and Cypress builds | The tool downloads the build a project asks for | the newest of each |
+| `clean.playwright` | Playwright browsers no installed Playwright uses; older Puppeteer and Cypress builds | Every install of Playwright is listed in `~/Library/Caches/ms-playwright/.links`, with the builds it uses; the tool downloads the build a project asks for | the builds a live install uses; every Playwright build, while an install cannot be read (a disk that is not connected, a folder macOS asks before opening); the newest Puppeteer and Cypress build |
 
 ### 🔴 aggressive: apps may sign you out
 

@@ -55,25 +55,34 @@ extension Checks {
 
     /// Their caches are rebuilt only by re-rendering, which can take hours, so macup only shows where the space is and the
     /// app's own button to clear it. Folders are read only if the app is installed.
-    static func creative(_ run: Run) {
+    static func creative(_ run: Run, atLeast: Int64 = 102_400) {
         let home = run.env.home
         func found(_ argv: [String]) -> Int64 { run.kbl(output(run, ["find"] + argv)) }
         run.out.beginSection("Video & photo")
-        if Run.isDirectory("/Applications/Final Cut Pro.app"), Run.isDirectory(home + "/Movies") {
-            mention(run, found([home + "/Movies", "-maxdepth", "4", "-type", "d", "-name", "Render Files", "-path", "*.fcpbundle/*", "-prune"]), atLeast: 102_400,
-                    "Final Cut Pro render files: %s — Final Cut: File → Delete Generated Library Files")
+        if Updates.appBundle(run, "Final Cut Pro") != nil, Run.isDirectory(home + "/Movies") {
+            // Transcoded Media holds the proxies and optimized media, often more than the render files
+            mention(run, found([home + "/Movies", "-maxdepth", "4", "-type", "d", "(", "-name", "Render Files", "-o", "-name", "Transcoded Media", ")",
+                                "-path", "*.fcpbundle/*", "-prune"]), atLeast: atLeast,
+                    "Final Cut Pro render files and proxies: %s — Final Cut: File → Delete Generated Library Files")
         }
+        if Updates.appBundle(run, "CapCut") != nil {
+            mention(run, run.kb(home + "/Movies/CapCut/User Data/Cache"), atLeast: atLeast, "CapCut cache: %s")
+        }
+        // a command-line tool, run with npx: no app to look for
+        let tmp = run.env.tmpDir.hasSuffix("/") ? run.env.tmpDir : run.env.tmpDir + "/"
+        mention(run, run.kbl(home + "/.cache/hyperframes\n" + tmp + "hyperframes-extract-cache-\(getuid())"), atLeast: atLeast,
+                "HyperFrames caches: %s — see what it can remove: npx hyperframes clean --global --dry-run")
         let common = home + "/Library/Application Support/Adobe/Common"
-        mention(run, run.kbl(common + "/Media Cache Files\n" + common + "/Media Cache"), atLeast: 102_400,
+        mention(run, run.kbl(common + "/Media Cache Files\n" + common + "/Media Cache"), atLeast: atLeast,
                 "Adobe media cache (Premiere, After Effects): %s — Premiere: Settings → Media Cache → Delete")
         if Run.isDirectory("/Applications/DaVinci Resolve") {
-            mention(run, run.kb(home + "/Movies/CacheClip"), atLeast: 102_400, "DaVinci Resolve render cache: %s — Resolve: Playback → Delete Render Cache")
+            mention(run, run.kb(home + "/Movies/CacheClip"), atLeast: atLeast, "DaVinci Resolve render cache: %s — Resolve: Playback → Delete Render Cache")
         }
         if !Names.glob("/Applications", "Adobe Lightroom Classic*").isEmpty, Run.isDirectory(home + "/Pictures") {
-            mention(run, found([home + "/Pictures", "-maxdepth", "4", "-type", "d", "-name", "*Previews.lrdata", "-prune"]), atLeast: 102_400,
+            mention(run, found([home + "/Pictures", "-maxdepth", "4", "-type", "d", "-name", "*Previews.lrdata", "-prune"]), atLeast: atLeast,
                     "Lightroom Classic previews: %s — Lightroom: Library → Previews → Discard 1:1 Previews")
         }
-        mention(run, run.kbl(Names.glob(home + "/Library/Caches", "Adobe Camera Raw*").joined(separator: "\n")), atLeast: 102_400,
+        mention(run, run.kbl(Names.glob(home + "/Library/Caches", "Adobe Camera Raw*").joined(separator: "\n")), atLeast: atLeast,
                 "Camera Raw cache: %s — Photoshop: Settings → Camera Raw → Performance → Purge Cache")
     }
 

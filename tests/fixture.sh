@@ -34,6 +34,10 @@ mkdir -p "$home/Code/pinned"; echo "18.1.0" >"$home/Code/pinned/.nvmrc"  # pinne
 for version in 3.2.1 3.2.4; do blob "$home/.rbenv/versions/$version" 1024; done
 for version in 3.11.1 3.11.9; do blob "$home/.pyenv/versions/$version" 1024; done; blob "$home/.pyenv/versions/3.11.1/envs/myenv" 64   # has a virtualenv: stays
 blob "$library/Caches/ms-playwright/chromium-1100"; blob "$library/Caches/ms-playwright/chromium-1234"; blob "$library/Caches/ms-playwright/ffmpeg-1011" 64
+# Playwright lists its installs in .links: the builds a live one names stay, the older chromium-1100 too, a link to a folder that is gone names nothing
+mkdir -p "$home/pw/node_modules/playwright-core" "$library/Caches/ms-playwright/.links"
+echo '{"browsers": [{"name": "chromium", "revision": "1100"}, {"name": "ffmpeg", "revision": "1011"}]}' >"$home/pw/node_modules/playwright-core/browsers.json"
+printf %s "$home/pw/node_modules/playwright-core" >"$library/Caches/ms-playwright/.links/live"; printf %s "$home/gone/node_modules/playwright-core" >"$library/Caches/ms-playwright/.links/gone"
 blob "$home/.codex/.tmp/git-abc"; old "$home/.codex/.tmp/git-abc"; blob "$home/.codex/.tmp/git-new" 64
 mkdir -p "$home/.local/bin"; dd if=/dev/zero of="$home/.local/bin/agy.1790781307826422000.old" bs=1024 count=6144 2>/dev/null; echo keep >"$home/.local/bin/agy.notes"
 blob "$home/.cache/codex-runtimes/codex-primary-runtime" 1024; blob "$home/.cache/codex-runtimes/codex-runtime-install-XYZ"; old "$home/.cache/codex-runtimes/codex-runtime-install-XYZ"

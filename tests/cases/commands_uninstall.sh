@@ -119,7 +119,7 @@ grok_check '{"currentVersion":"1.0.70","latestVersion":null,"installer":"interna
 # --- apps outside Homebrew: compared with the cached cask catalog (the download fails here, so the cache is used)
 printf '#!/bin/bash\nexit 1\n' >"$work/gbin/curl"; chmod +x "$work/gbin/curl"; fakes "$work/gbin" brew   # brew list --cask: never the real one
 home="$work/apps"; mkdir -p "$home/.config/macup" "$home/Library/Caches/macup"; printf 'language = en\n' >"$home/.config/macup/config"
-apps_check(){ env MACUP_PATH=keep HOME="$home" PATH="$work/gbin:$PATH" macup_run check --only update.apps --no-color </dev/null 2>&1; }
+apps_check(){ env MACUP_PATH=keep MACUP_APPS="$home/Applications" HOME="$home" PATH="$work/gbin:$PATH" macup_run check --only update.apps --no-color </dev/null 2>&1; }
 apps_check | grep -q 'Apps outside Homebrew and the App Store: could not check' && pass "apps: no catalog is said" || fail "apps: no catalog"
 for app in MacupOld:1.0 MacupNew:2.0 MacupMas:1.0 MacupTwin:1.0; do
   mkdir -p "$home/Applications/${app%:*}.app/Contents"

@@ -70,6 +70,22 @@ final class ArgumentsTests: XCTestCase {
         XCTAssertEqual(asked("check --only chek.disk"), "check", "an unknown id: the run says so")
     }
 
+    /// `macup apps` only looks: whatever else is on the line, it never becomes an update, a cleanup or another command.
+    func testAppsAlwaysWinsAndOnlyChecks() throws {
+        for line in ["apps", "apps update", "update apps", "all apps", "apps clean --deep", "apps --pick clean.derived_data:1", "apps --only clean.trash",
+                     "apps self-update", "uninstall apps --yes"] {
+            let arguments = try Arguments.parse(line.split(separator: " ").map(String.init))
+            XCTAssertTrue(arguments.apps && arguments.dry, line)
+            XCTAssertNil(arguments.command, line)
+            XCTAssertEqual(arguments.action, "check", line)
+            XCTAssertEqual(arguments.cliOnly, "update.apps", line)
+            XCTAssertEqual(arguments.pick, "", line)
+            XCTAssertFalse(arguments.deep, line)
+        }
+        XCTAssertEqual(try Arguments.parse(["apps", "--help"]).command, .help)
+        XCTAssertFalse(try Arguments.parse(["check"]).apps)
+    }
+
     /// step_timeout_minutes with leading zeros is decimal: bash read 010 as octal 8 and gave up on 09 (intended difference).
     func testLeadingZerosAreDecimal() throws {
         let environment = try env()

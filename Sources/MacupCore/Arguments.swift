@@ -20,6 +20,8 @@ public struct Arguments: Equatable {
     public var json = false
     /// --events: --json, and one JSON object per line while the run goes (docs/events.md).
     public var events = false
+    /// `macup apps`: a check of the apps that update themselves, and nothing else.
+    public var apps = false
     public var notify = false
     public var noColor = false
     /// As given: ",a,b" for --skip a,b (spaces are taken out when the config is loaded).
@@ -60,6 +62,7 @@ public struct Arguments: Equatable {
             case "all", "run": result.action = "all"
             case "update", "--no-clean": result.doClean = false; result.action = "update"
             case "clean", "--no-update": result.doUpdate = false; result.action = "clean"
+            case "apps": result.apps = true
             case "deep", "--deep": result.deep = true
             case "--skip": result.cliSkip += "," + next(); index += 1
             case "--only": result.cliOnly += "," + next(); index += 1
@@ -104,6 +107,7 @@ public struct Arguments: Equatable {
             index += 1
         }
         result.applyPick()
+        result.applyApps()
         if result.action == nil, result.deep { result.dry = true }   // `macup --deep` alone is a deep check
         return result
     }
@@ -115,6 +119,13 @@ public struct Arguments: Equatable {
         pick = "," + Bash.echoWithoutSpaces(pick) + ","
         dry = false; doUpdate = false; doClean = true; action = "clean"
         if cliOnly.isEmpty { cliOnly = "clean.*" }
+    }
+
+    /// `macup apps` is read-only, so it wins over every other word but help and version: `macup apps update` must not update.
+    mutating func applyApps() {
+        guard apps else { return }
+        if command != .help, command != .version { command = nil }
+        dry = true; action = "check"; deep = false; pick = ""; cliOnly = "update.apps"
     }
 
     /// help, version and uninstall run under sudo; anything else refuses to.

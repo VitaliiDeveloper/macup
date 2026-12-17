@@ -1,0 +1,52 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2154  # work and the helpers come from tests/run.sh
+# Sourced by tests/run.sh: macup apps, the apps that update themselves. curl, brew and the apps folder are fakes.
+AB="$work/appsbin"; fakes "$AB" brew df
+# serves the files in ~/.fake/urls, named by the URL without https:// and with "/" as "_"; anything else is offline
+cat >"$AB/curl" <<'FAKE'
+#!/bin/bash
+echo "curl $*" >>"$HOME/calls.log"
+while [ $# -gt 0 ]; do case "$1" in -o) target=$2; shift ;; https://*) url=${1#https://} ;; esac; shift; done
+served="$HOME/.fake/urls/${url//\//_}"; [ -f "$served" ] || exit 6
+if [ -n "$target" ]; then cp "$served" "$target"; else cat "$served"; fi
+FAKE
+chmod +x "$AB/curl"
+home="$work/ownapps"; mkdir -p "$home/.config/macup" "$home/.fake/urls"; printf 'language = en\nskip = update.apps\n' >"$home/.config/macup/config"
+apps_env=(HOME="$home" MACUP_PATH=keep MACUP_APPS="$home/Applications" PATH="$AB:$work/bin:/usr/bin:/bin:/usr/sbin:/sbin")
+fake_first "$AB" curl "${apps_env[@]}" || return 1
+fake_first "$AB" brew "${apps_env[@]}" || return 1
+apps_run(){ env "${apps_env[@]}" macup_run "$@" </dev/null 2>&1; }
+own_app(){ # NAME VERSION [bundle id]
+  mkdir -p "$home/Applications/$1.app/Contents"
+  printf '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>%s</string><key>CFBundleIdentifier</key><string>%s</string></dict></plist>' \
+    "$2" "${3:-com.example.$1}" >"$home/Applications/$1.app/Contents/Info.plist"
+}
+own_app Old 1.0; own_app New 2.0; own_app Gone 1.0; own_app Brewed 1.0; own_app Store 1.0; own_app Safari 27.0 com.apple.Safari
+mkdir -p "$home/Applications/Store.app/Contents/_MASReceipt"; echo brewed >"$home/.fake/brew-list"
+apps_run apps --no-color | grep -q 'Apps outside Homebrew and the App Store: could not check' && pass "apps: without a catalog it says so" || fail "apps: no catalog"
+printf '[%s,%s,%s]' '{"token":"old","version":"2.0","artifacts":[{"app":["Old.app"]}]}' '{"token":"new","version":"2.0","artifacts":[{"app":["New.app"]}]}' \
+  '{"token":"brewed","version":"9.0","artifacts":[{"app":["Brewed.app"]}]}' >"$home/.fake/urls/formulae.brew.sh_api_cask.json"
+
+# --- three groups, and nothing else of a check; "update" on the same line changes nothing
+(cd "$home" && find Applications -type f -exec shasum {} + | sort) >"$work/apps.before"; rm -f "$home/brew.log"
+out=$(apps_run apps update --no-color)
+if echo "$out" | grep -q 'Old 1.0 → 2.0 (Homebrew catalog)' && echo "$out" | grep -q 'Up to date: 1$' && echo "$out" | grep -A1 'Unknown: 1$' | grep -q 'Gone — not in the Homebrew catalog' \
+  && echo "$out" | grep -q 'App Store apps: 1, Homebrew: 1, Apple: 1' && ! echo "$out" | grep -qE 'Brewed|Safari|New 2.0'; then pass "apps: outdated, up to date and unknown"; else fail "apps: groups"; echo "$out"; fi
+grep -v '^brew list --cask ' "$home/brew.log" | grep -q . && { fail "apps: brew was asked for more than its list"; cat "$home/brew.log"; } || pass "apps: brew is only asked for its list"
+(cd "$home" && find Applications -type f -exec shasum {} + | sort) | cmp -s - "$work/apps.before" && pass "apps: the apps are untouched" || fail "apps: changed an app"
+grep -q 'New 2.0' "$home/Library/Logs/macup/"*.md && pass "apps: the report names the apps that are up to date" || fail "apps: report"
+
+# --- a plain check keeps its own lines, and still honours skip = update.apps
+apps_run check --only update.apps --no-color | grep -q 'Old' && fail "apps: check ignores skip = update.apps" || pass "apps: check honours skip = update.apps"
+
+# --- --json
+env "${apps_env[@]}" macup_run apps --json </dev/null >"$work/apps.json" 2>/dev/null
+jq "$work/apps.json" '
+updates = data["updates"]; apps = {app["name"]: app for app in updates["apps"]}
+assert data["schema"] == 1 and data["mode"] == "check" and data["cleanable"] == []
+assert [item["name"] for item in updates["items"]] == ["Old"], updates["items"]
+assert {"source": "app", "state": "ok"} in updates["sources"], updates["sources"]
+assert {name: app.get("state") for name, app in apps.items()} == {"Old": "outdated", "New": "current", "Gone": "unknown", "Brewed": None, "Store": None, "Safari": None}, apps
+assert apps["Old"]["to"] == "2.0" and apps["Old"]["via"] == "cask" and apps["Gone"]["reason"] == "not_in_catalog"
+assert [apps[name]["origin"] for name in ("Old", "Brewed", "Store", "Safari")] == ["own", "homebrew", "app_store", "apple"]' \
+  && pass "apps --json: every app with its state" || { fail "apps --json"; cat "$work/apps.json"; }

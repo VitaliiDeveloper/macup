@@ -71,7 +71,12 @@ extension Run {
 
     /// The fields --events adds to the result.
     var eventFieldsJSON: String {
-        ",\"health\":[" + health.map(\.json).joined(separator: ",") + "],\"updates\":{\"items\":[" + updateItems.map(\.json).joined(separator: ",")
-            + "],\"sources\":\(sourcesJSON),\"not_compared\":\(JSON.texts(notCompared))},\"unseen\":\(JSON.texts(unseen.map(\.what)))"
+        ",\"health\":[" + health.map(\.json).joined(separator: ",") + "],\"updates\":\(updatesJSON),\"unseen\":\(JSON.texts(unseen.map(\.what)))"
+    }
+
+    /// Also in `macup apps --json`, without --events.
+    var updatesJSON: String {
+        "{\"items\":[" + updateItems.map(\.json).joined(separator: ",") + "],\"sources\":\(sourcesJSON),\"not_compared\":\(JSON.texts(notCompared)),"
+            + "\"apps\":[" + apps.map { $0.app.json($0.answer) }.joined(separator: ",") + "]}"
     }
 }

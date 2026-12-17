@@ -22,7 +22,8 @@ public enum MainPass {
             // under sudo the config, the reports and the history would become root's, and the next plain run could not write them
             refuse("sudo", i18n.translate("macup does not need sudo: run it as yourself."), status: 1)
         }
-        let settings = Settings(config: config, env: env, cliSkip: arguments.cliSkip, cliOnly: arguments.cliOnly, cliEnable: arguments.cliEnable, cliLevel: arguments.level)
+        var settings = Settings(config: config, env: env, cliSkip: arguments.cliSkip, cliOnly: arguments.cliOnly, cliEnable: arguments.cliEnable, cliLevel: arguments.level)
+        if arguments.apps { settings.skip = "" }   // asked for by name: `skip = update.apps` is about the other runs
         // a mistyped id used to match nothing without a word: `--only chek.disk` ran no task and said all was fine
         let unknown = Tasks.unknown("\(settings.only),\(arguments.cliSkip),\(arguments.cliEnable)")
         if !unknown.isEmpty { refuse("unknown_task", i18n.format("Unknown task: %s (see every id with: macup tasks)", args: [unknown]), status: 2) }
@@ -59,9 +60,9 @@ public enum MainPass {
         if arguments.events {
             // its own descriptor: the summary gives the saved stdout back to fd 1 and closes it
             run.events = Events(fd: dup(run.quietDescriptor ?? 1))
-            run.parts = run.plannedParts()
-            run.startEvent()
         }
+        if arguments.events || arguments.apps { run.parts = run.plannedParts() }
+        run.startEvent()
 
         let colorsNow = out.colors
         let note = arguments.dry ? " · " + i18n.translate("nothing is installed or deleted unless you pick it") : ""

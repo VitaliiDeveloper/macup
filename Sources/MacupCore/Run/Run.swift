@@ -38,6 +38,8 @@ public final class Run {
     public var updateSources: [String: String] = [:]
     /// App Store apps whose newest version could not be found out.
     public var notCompared: [String] = []
+    /// The apps in the apps folders and, for those that update themselves, whether each is up to date.
+    public var apps: [(app: InstalledApp, answer: AppAnswer?)] = []
     public var unseen: [(part: String, what: String)] = []
     var lastMeasuring = ""
     public var potAuto: Int64 = 0

@@ -63,58 +63,6 @@ final class UpdatesTests: XCTestCase {
         XCTAssertEqual(Updates.npmOutdated(mixed, root: ""), "zlib 1.0.0 1.1.0\naaa 2.0.0 3.0.0-beta.1\nlinked 1.0.0 2.0.0\n@scope/pkg 10.20.30x 10.20.31")
     }
 
-    func testAppsBehindAsPythonFindsThem() throws {
-        try "#!/bin/bash\n[ \"$1 $2\" = 'list --cask' ] && echo 'macup-brewed other'\n".write(toFile: home + "/bin/brew", atomically: true, encoding: .utf8)
-        chmod(home + "/bin/brew", 0o755)
-        func app(_ name: String, _ plist: String) throws {
-            _ = try write(plist, "Applications/\(name).app/Contents/Info.plist")
-        }
-        func version(_ key: String, _ value: String) -> String {
-            "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict><key>\(key)</key>\(value)</dict></plist>"
-        }
-        try app("MacupOld", version("CFBundleShortVersionString", "<string>1.0</string>"))
-        try app("MacupNew", version("CFBundleShortVersionString", "<string>2.0</string>"))
-        try app("MacupMas", version("CFBundleShortVersionString", "<string>1.0</string>"))
-        try FileManager.default.createDirectory(atPath: home + "/Applications/MacupMas.app/Contents/_MASReceipt", withIntermediateDirectories: true)
-        try app("MacupTwin", version("CFBundleShortVersionString", "<string>1.0</string>"))
-        try app("Macup Café", version("CFBundleVersion", "<string>1.9 (7)</string>"))
-        try app("MacupNumber", version("CFBundleVersion", "<integer>3</integer>"))
-        try app("MacupBrewed", version("CFBundleShortVersionString", "<string>1.0</string>"))
-        try app("MacupLong", version("CFBundleShortVersionString", "<string>99999999999999999999.1</string>"))
-        try app("MacupLatest", version("CFBundleShortVersionString", "<string>1.0</string>"))
-        try app("MacupBroken", "not a plist")
-        try app("MacupBool", version("CFBundleShortVersionString", "<true/>"))
-        try app("MacupReal", version("CFBundleShortVersionString", "<real>2.0</real>"))
-        func cask(_ token: String, _ version: String, _ app: String) -> String {
-            #"{"token":"\#(token)","version":\#(version),"artifacts":[{"zap":["x"]},{"app":\#(app)}]}"#
-        }
-        let catalog = try write("[" + [
-            cask("macup-old", #""2.0,abc""#, #"["MacupOld.app"]"#), cask("macup-old@beta", #""3.0""#, #"["MacupOld.app"]"#),
-            cask("macup-new", #""2.0""#, #"["MacupNew.app"]"#), cask("macup-mas", #""2.0""#, #"["MacupMas.app"]"#),
-            cask("macup-twin", #""2.0""#, #"["MacupTwin.app"]"#), cask("macup-twin-two", #""7.0""#, #"["MacupTwin.app"]"#),
-            cask("macup-cafe", #""1.10""#, #"["Macup Café.app"]"#), cask("macup-number", "4", #"["MacupNumber.app"]"#),
-            cask("macup-brewed", #""9.0""#, #"["MacupBrewed.app"]"#), cask("macup-long", #""100000000000000000000.0""#, #"["MacupLong.app"]"#),
-            cask("macup-latest", #""latest""#, #"["MacupLatest.app"]"#), cask("macup-broken", #""2.0""#, #"["MacupBroken.app"]"#),
-            cask("macup-string", #""2.0""#, #""Xylophone.app""#), cask("macup-none", "null", "null"),
-            cask("macup-bool", #""True.1""#, #"["MacupBool.app"]"#), cask("macup-real", #""2.0.1""#, #"["MacupReal.app"]"#),
-        ].joined(separator: ",") + "]", "cask.json")
-        let run = try makeRun()
-        let found = try XCTUnwrap(Updates.appsBehind(run, catalog))
-        XCTAssertEqual(([String(found.checked)] + found.behind).joined(separator: "\n"),
-                       "6\nMacupBool True → True.1\nMacupLong 99999999999999999999.1 → 100000000000000000000.0\nMacupNumber 3 → 4\nMacupOld 1.0 → 2.0\nMacupReal 2.0 → 2.0.1")
-        XCTAssertTrue(found.behind.contains("MacupOld 1.0 → 2.0"), "the case the suite relies on is there")
-
-        for broken in [#"{"a":1}"#, #"[{"version":"1"}]"#, #"[{"token":"x","artifacts":[["app"]]}]"#, #"[{"token":"x","artifacts":[{"app":{"a":1}}]}]"#, "["] {
-            let path = try write(broken, "broken.json")
-            XCTAssertNil(Updates.appsBehind(run, path), broken)
-        }
-        for empty in ["{}", "\"\""] {
-            let path = try write(empty, "empty.json")
-            let found = try XCTUnwrap(Updates.appsBehind(run, path), empty)
-            XCTAssertEqual(([String(found.checked)] + found.behind).joined(separator: "\n"), "0", empty)
-        }
-    }
-
     func makeRun() throws -> Run {
         let env = try Env(["HOME": home, "PATH": "\(home)/bin:/usr/bin:/bin", "MACUP_PATH": "keep"])
         let arguments = try Arguments.parse(["check"])

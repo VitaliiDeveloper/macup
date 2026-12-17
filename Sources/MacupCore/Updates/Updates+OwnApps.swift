@@ -1,17 +1,19 @@
+import Darwin
 import Foundation
 
 /// What is known about the newest version of an app that updates itself.
 public enum AppAnswer: Equatable {
     /// Where the newest version was read.
     public enum Source: String {
-        case cask
+        case sparkle, cask
 
-        var text: String { "Homebrew catalog" }
+        var text: String { self == .sparkle ? "its own update feed" : "Homebrew catalog" }
     }
 
     /// Why there is no answer: `rawValue` for --json, `text` for people.
     public enum Reason: String {
         case noVersion = "no_version", notInCatalog = "not_in_catalog", severalCasks = "several_casks", noCatalogVersion = "no_catalog_version", olderSource = "older_source"
+        case noCatalog = "no_catalog", feedNotHTTPS = "feed_not_https", noFeed = "feed_unavailable", noFeedVersion = "no_feed_version", olderFeed = "older_feed"
 
         var text: String {
             switch self {
@@ -20,6 +22,11 @@ public enum AppAnswer: Equatable {
             case .severalCasks: "the Homebrew catalog has several apps with this name"
             case .noCatalogVersion: "the Homebrew catalog gives no version for it"
             case .olderSource: "the Homebrew catalog is behind the installed version"
+            case .noCatalog: "the Homebrew catalog could not be read"
+            case .feedNotHTTPS: "its update feed is not https"
+            case .noFeed: "its update feed could not be read"
+            case .noFeedVersion: "its update feed has no version for this Mac"
+            case .olderFeed: "its update feed is behind the installed version"
             }
         }
     }
@@ -34,14 +41,18 @@ extension Updates {
     static func apps(_ run: Run) {
         let out = run.out, label = "Apps outside Homebrew and the App Store"
         out.step(label)
-        guard let catalog = CaskCatalog.download(run) else {
-            run.source("app", Files.hasContent(CaskCatalog.path(run)) ? "unavailable" : "offline")
-            out.warn("%s: could not check for updates", out.i18n.translate(label))
-            return
+        let catalog = CaskCatalog.download(run), found = installedApps(run, brewed: catalog?.brewed ?? [])
+        run.apps = found.apps.map { ($0, $0.origin == .own ? answer(run, $0, catalog) : nil) }
+        if catalog == nil {
+            let answered = run.apps.contains { if case .unknown? = $0.answer { false } else { $0.answer != nil } }
+            guard answered else {
+                run.source("app", Files.hasContent(CaskCatalog.path(run)) ? "unavailable" : "offline")
+                out.warn("%s: could not check for updates", out.i18n.translate(label))
+                return
+            }
+            out.info("Homebrew's catalog could not be read: only apps with their own update feed are checked")
         }
         run.source("app", "ok")
-        let found = installedApps(run, brewed: catalog.brewed)
-        run.apps = found.apps.map { ($0, $0.origin == .own ? catalog.answer($0) : nil) }
         for folder in found.unreadable { out.info("Part of %s can't be read: some apps may be missing here", run.env.paths.tildify(folder)) }
 
         var behind: [(update: UpdateItem, via: AppAnswer.Source)] = [], current: [String] = [], unknown: [String] = []
@@ -65,6 +76,8 @@ extension Updates {
             if behind.isEmpty, !current.isEmpty { out.ok("Apps outside Homebrew and the App Store: up to date (%s checked)", String(current.count)) }
             return
         }
+        let plain = run.apps.filter { $0.answer != nil && !$0.app.feed.isEmpty && !$0.app.hasSecureFeed }.map(\.app.name)
+        if !plain.isEmpty { out.info("Update feeds skipped, not https: %s", plain.joined(separator: ", ")) }
         if !current.isEmpty {
             out.ok("Up to date: %s", String(current.count))
             for app in current { out.mdonly(app) }
@@ -75,5 +88,30 @@ extension Updates {
         }
         func count(_ origin: InstalledApp.Origin) -> String { String(run.apps.filter { $0.app.origin == origin }.count) }
         out.info("App Store apps: %s, Homebrew: %s, Apple: %s — macup check looks at these", count(.appStore), count(.homebrew), count(.apple))
+    }
+
+    /// The app's own feed knows best; the catalog answers when the feed cannot.
+    private static func answer(_ run: Run, _ app: InstalledApp, _ catalog: CaskCatalog?) -> AppAnswer {
+        var own: AppAnswer.Reason?
+        if !app.feed.isEmpty {
+            let answer = !app.hasSecureFeed ? .unknown(.feedNotHTTPS)
+                : Appcast.fetch(run, app.feed)?.answer(app, system: systemVersion, arm: isAppleSilicon) ?? .unknown(.noFeed)
+            guard case .unknown(let reason) = answer else { return answer }
+            own = reason
+        }
+        let listed = catalog?.answer(app) ?? .unknown(.noCatalog)
+        if let own, case .unknown = listed { return .unknown(own) }
+        return listed
+    }
+
+    private static var systemVersion: String {
+        let system = ProcessInfo.processInfo.operatingSystemVersion
+        return "\(system.majorVersion).\(system.minorVersion).\(system.patchVersion)"
+    }
+
+    /// The Mac's chip, also when macup itself runs under Rosetta.
+    private static var isAppleSilicon: Bool {
+        var value: Int32 = 0, size = MemoryLayout<Int32>.size
+        return sysctlbyname("hw.optional.arm64", &value, &size, nil, 0) == 0 && value == 1
     }
 }

@@ -121,6 +121,72 @@ final class AppsTests: XCTestCase {
         XCTAssertEqual(answer("MacupNew", ""), .unknown(.noVersion))
     }
 
+    /// A bundle id counts only with the cask's own name: some casks quit other apps too.
+    func testACaskIsAlsoFoundByItsNameAndBundleID() throws {
+        func quitting(_ token: String, _ version: String, _ artifact: String, _ quit: String) -> String {
+            #"{"token":"\#(token)","name":["\#(token)"],"version":"\#(version)","artifacts":[{"uninstall":[{"launchctl":"x"},{"quit":\#(quit)}]},\#(artifact)]}"#
+        }
+        let path = try catalog([
+            quitting("Installer", "2.0", #"{"pkg":["Installer.pkg"]}"#, #"["com.example.helper","com.example.installer"]"#),
+            quitting("Driver", "9.0", #"{"pkg":["Driver.pkg"]}"#, #""com.example.other""#),
+            quitting("twin", "3.0", #"{"app":["Twin.app"]}"#, #""com.example.twin""#), quitting("twin-two", "7.0", #"{"app":["Twin.app"]}"#, #""com.example.two""#),
+        ])
+        let catalog = try XCTUnwrap(CaskCatalog.read(makeRun(), path))
+        func answer(_ name: String, _ id: String) -> AppAnswer { catalog.answer(InstalledApp(name: name, path: "", id: id, version: "1.0")) }
+        XCTAssertEqual(answer("Installer", "com.example.installer"), .outdated(to: "2.0", via: .cask))
+        XCTAssertEqual(answer("Installer", "com.example.another"), .unknown(.notInCatalog))
+        XCTAssertEqual(answer("Other", "com.example.other"), .unknown(.notInCatalog))
+        XCTAssertEqual(answer("Twin", "com.example.twin"), .outdated(to: "3.0", via: .cask))
+        XCTAssertEqual(answer("Twin", "com.example.none"), .unknown(.severalCasks))
+    }
+
+    func feed(_ name: String) throws -> Appcast { try XCTUnwrap(Appcast.parse(Data(Checkout.fixture("AppsTests-appcast-\(name).xml").utf8))) }
+
+    func answer(_ feed: Appcast, _ build: String, _ version: String = "1.0", system: String = "14.5", arm: Bool = true) -> AppAnswer {
+        feed.answer(InstalledApp(name: "App", path: "", version: version, build: build), system: system, arm: arm)
+    }
+
+    func testTheNewestItemOfAFeedWhereverItStands() throws {
+        let feed = try feed("normal")
+        XCTAssertEqual(answer(feed, "100"), .outdated(to: "2.0", via: .sparkle))
+        XCTAssertEqual(answer(feed, "200", "2.0"), .current(via: .sparkle))
+        XCTAssertEqual(answer(feed, "201", "2.0.1"), .unknown(.olderFeed))
+        XCTAssertEqual(answer(feed, "199", "2.0 (199)"), .outdated(to: "2.0 (200)", via: .sparkle), "the same version rebuilt")
+        XCTAssertEqual(answer(feed, ""), .unknown(.noVersion))
+    }
+
+    func testBetasAreForThoseWhoHaveOne() throws {
+        let feed = try feed("beta")
+        XCTAssertEqual(answer(feed, "100"), .outdated(to: "2.0", via: .sparkle))
+        XCTAssertEqual(answer(feed, "200", "2.0"), .current(via: .sparkle))
+        XCTAssertEqual(answer(feed, "250", "2.5"), .outdated(to: "3.0", via: .sparkle))
+    }
+
+    func testItemsForAnotherMacAreSkipped() throws {
+        let feed = try feed("newer-macos")
+        XCTAssertEqual(answer(feed, "100"), .outdated(to: "3.0", via: .sparkle))
+        XCTAssertEqual(answer(feed, "100", arm: false), .outdated(to: "2.0", via: .sparkle))
+        XCTAssertEqual(answer(feed, "100", system: "99.0.0"), .outdated(to: "4.0", via: .sparkle))
+        XCTAssertEqual(answer(feed, "100", system: "12.6", arm: false), .unknown(.noFeedVersion))
+    }
+
+    func testABrokenFeedIsNoFeed() {
+        XCTAssertNil(Appcast.parse(Data(Checkout.fixture("AppsTests-appcast-broken.xml").utf8)))
+        XCTAssertNil(Appcast.parse(Data("<html><body>Sign in to this Wi-Fi</body></html>".utf8)), "a page without items")
+        XCTAssertNil(Appcast.parse(Data()))
+    }
+
+    /// The order of SUStandardVersionComparator.
+    func testBuildsAreComparedAsSparkleDoes() {
+        for (new, old) in [("1.10", "1.9"), ("1.0", "1.0b2"), ("1.0b10", "1.0b2"), ("1.0.1", "1.0"), ("2.0b1", "1.0"), ("1.0rc1", "1.0b1")] {
+            XCTAssertTrue(Appcast.isNewer(new, than: old), "\(new) after \(old)")
+            XCTAssertFalse(Appcast.isNewer(old, than: new), "\(old) before \(new)")
+        }
+        for (one, other) in [("1.0", "1.0.0"), ("1.0-5", "1.0"), ("1.0b2", "1.0.0b2")] {
+            XCTAssertFalse(Appcast.isNewer(one, than: other) || Appcast.isNewer(other, than: one), "\(one) is \(other)")
+        }
+    }
+
     func testABrokenCatalogIsNoAnswer() throws {
         for broken in [#"{"a":1}"#, #"[{"version":"1"}]"#, #"[{"token":"x","artifacts":[["app"]]}]"#, #"[{"token":"x","artifacts":[{"app":{"a":1}}]}]"#, "["] {
             XCTAssertNil(CaskCatalog.read(try makeRun(), try write(broken, "cask.json")), broken)

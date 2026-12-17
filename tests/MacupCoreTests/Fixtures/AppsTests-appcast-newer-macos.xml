@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel>
+<item><sparkle:version>400</sparkle:version><sparkle:shortVersionString>4.0</sparkle:shortVersionString><sparkle:minimumSystemVersion>99.0</sparkle:minimumSystemVersion></item>
+<item><sparkle:version>300</sparkle:version><sparkle:shortVersionString>3.0</sparkle:shortVersionString><sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements></item>
+<item><sparkle:version>250</sparkle:version><sparkle:shortVersionString>2.5</sparkle:shortVersionString><sparkle:maximumSystemVersion>11.99</sparkle:maximumSystemVersion></item>
+<item><sparkle:version>200</sparkle:version><sparkle:shortVersionString>2.0</sparkle:shortVersionString><sparkle:minimumSystemVersion>13</sparkle:minimumSystemVersion></item>
+</channel></rss>

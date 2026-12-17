@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><title>Normal</title>
+<item><title>1.0</title><enclosure url="https://example.com/1.0.zip" sparkle:version="100" sparkle:shortVersionString="1.0" length="1"/></item>
+<item><title>2.0</title><sparkle:version><![CDATA[200]]></sparkle:version><sparkle:shortVersionString>2.0 (200)</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>12.0</sparkle:minimumSystemVersion><description><![CDATA[<b>New</b>]]></description>
+<enclosure url="https://example.com/2.0.zip" length="1"/>
+<sparkle:deltas><enclosure url="https://example.com/2.0.delta" sparkle:version="999" sparkle:shortVersionString="9.9" sparkle:deltaFrom="100" length="1"/></sparkle:deltas></item>
+<item><title>3.0 for Windows</title><enclosure url="https://example.com/3.0.exe" sparkle:os="windows" sparkle:version="300" sparkle:shortVersionString="3.0" length="1"/></item>
+<item><title>1.5</title><enclosure url="https://example.com/1.5.zip" sparkle:version="150" sparkle:shortVersionString="1.5" length="1"/></item>
+</channel></rss>

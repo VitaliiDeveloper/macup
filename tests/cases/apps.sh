@@ -16,10 +16,10 @@ apps_env=(HOME="$home" MACUP_PATH=keep MACUP_APPS="$home/Applications" PATH="$AB
 fake_first "$AB" curl "${apps_env[@]}" || return 1
 fake_first "$AB" brew "${apps_env[@]}" || return 1
 apps_run(){ env "${apps_env[@]}" macup_run "$@" </dev/null 2>&1; }
-own_app(){ # NAME VERSION [bundle id]
+own_app(){ # NAME VERSION [bundle id] [feed, for build 100]
   mkdir -p "$home/Applications/$1.app/Contents"
-  printf '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>%s</string><key>CFBundleIdentifier</key><string>%s</string></dict></plist>' \
-    "$2" "${3:-com.example.$1}" >"$home/Applications/$1.app/Contents/Info.plist"
+  printf '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>%s</string><key>CFBundleIdentifier</key><string>%s</string>%s</dict></plist>' \
+    "$2" "${3:-com.example.$1}" "${4:+<key>CFBundleVersion</key><string>100</string><key>SUFeedURL</key><string>$4</string>}" >"$home/Applications/$1.app/Contents/Info.plist"
 }
 own_app Old 1.0; own_app New 2.0; own_app Gone 1.0; own_app Brewed 1.0; own_app Store 1.0; own_app Safari 27.0 com.apple.Safari
 mkdir -p "$home/Applications/Store.app/Contents/_MASReceipt"; echo brewed >"$home/.fake/brew-list"
@@ -50,3 +50,26 @@ assert {name: app.get("state") for name, app in apps.items()} == {"Old": "outdat
 assert apps["Old"]["to"] == "2.0" and apps["Old"]["via"] == "cask" and apps["Gone"]["reason"] == "not_in_catalog"
 assert [apps[name]["origin"] for name in ("Old", "Brewed", "Store", "Safari")] == ["own", "homebrew", "app_store", "apple"]' \
   && pass "apps --json: every app with its state" || { fail "apps --json"; cat "$work/apps.json"; }
+
+# --- Sparkle feeds: before the catalog, and without it; each is asked for once in three hours
+feeds="$PWD/tests/MacupCoreTests/Fixtures/AppsTests-appcast"
+for name in normal beta newer-macos broken; do cp "$feeds-$name.xml" "$home/.fake/urls/example.com_$name.xml"; done
+own_app Normal 1.0 "" https://example.com/normal.xml; own_app Beta 1.0 "" https://example.com/beta.xml; own_app Newer 1.0 "" https://example.com/newer-macos.xml
+own_app Broken 1.0 "" https://example.com/broken.xml; own_app Offline 1.0 "" https://example.com/none.xml; own_app Plain 1.0 "" http://example.com/plain.xml
+own_app Fallback 1.0 "" https://example.com/broken.xml
+printf '[%s,%s]' '{"token":"normal","version":"1.0","artifacts":[{"app":["Normal.app"]}]}' '{"token":"fallback","version":"5.0","artifacts":[{"app":["Fallback.app"]}]}' \
+  >"$home/.fake/urls/formulae.brew.sh_api_cask.json"
+: >"$home/calls.log"; out=$(apps_run apps --no-color)
+if echo "$out" | grep -q 'Normal 1.0 → 2.0 (its own update feed)' && echo "$out" | grep -q 'Beta 1.0 → 2.0 (its' && echo "$out" | grep -qE 'Newer 1.0 → [23].0 \(its' \
+  && echo "$out" | grep -q 'Fallback 1.0 → 5.0 (Homebrew catalog)'; then pass "apps: the feed answers first, the catalog when it cannot"; else fail "apps: feeds"; echo "$out"; fi
+if echo "$out" | grep -q 'Broken — its update feed could not be read' && echo "$out" | grep -q 'Offline — its update feed could not be read' \
+  && echo "$out" | grep -q 'Plain — its update feed is not https' && echo "$out" | grep -q 'Update feeds skipped, not https: Plain$'; then pass "apps: a feed that cannot be used is said"; else fail "apps: bad feeds"; echo "$out"; fi
+grep -q 'http://' "$home/calls.log" && fail "apps: an http feed was fetched" || pass "apps: an http feed is never fetched"
+: >"$home/calls.log"; apps_run apps --no-color >/dev/null
+if ! grep -q 'normal.xml' "$home/calls.log" && grep -q 'broken.xml' "$home/calls.log"; then pass "apps: a good feed is cached, a broken one is not"; else fail "apps: feed cache"; cat "$home/calls.log"; fi
+touch -t 202001010000 "$home/Library/Caches/macup/feeds/"*; : >"$home/calls.log"; apps_run apps --no-color >/dev/null
+grep -q 'normal.xml' "$home/calls.log" && pass "apps: an old feed is fetched again" || fail "apps: old feed"
+rm -f "$home/.fake/urls/formulae.brew.sh_api_cask.json" "$home/Library/Caches/macup/cask.json"
+out=$(apps_run apps --no-color)
+if echo "$out" | grep -q 'Normal 1.0 → 2.0' && echo "$out" | grep -q 'Gone — the Homebrew catalog could not be read' && echo "$out" | grep -q "Homebrew's catalog could not be read"; then
+  pass "apps: without the catalog the feeds still answer"; else fail "apps: no catalog, feeds"; echo "$out"; fi

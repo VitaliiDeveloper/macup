@@ -20,6 +20,8 @@ public struct InstalledApp: Equatable {
 
     /// "1.62.1 (93741)" is shown and compared as 1.62.1.
     var number: String { version.split(separator: " ").first.map(String.init) ?? "" }
+
+    var hasSecureFeed: Bool { feed.lowercased().hasPrefix("https://") }
 }
 
 extension Updates {

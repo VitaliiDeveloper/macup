@@ -14,7 +14,20 @@ macOS updates are reported, never installed ([`check.macos_updates`](checks.md#u
 |---|---|---|---|
 | `update.brew` | Homebrew formulae and casks | `brew update`, then `brew upgrade` | no `brew`. Casks that update themselves are listed, not upgraded |
 | `update.mas` | App Store apps | `mas upgrade <id>` for each outdated app | no [`mas`](https://github.com/mas-cli/mas), or no Mac password: it is asked once, in a terminal, and [forgotten right after](safety.md#no-sudo-with-two-exceptions) |
-| `update.apps` | Apps outside Homebrew and the App Store that update themselves (Cursor, VS Code, Postman, …) | nothing: their versions are compared with the Homebrew cask catalog and the ones behind are listed, to open or restart | no `curl`, or the catalog cannot be read. Apps Homebrew installed and App Store apps are left to their own steps |
+| `update.apps` | Apps outside Homebrew and the App Store that update themselves (OBS, VS Code, Postman, …) | nothing: [their own update feeds and the Homebrew cask catalog](#apps-that-update-themselves) say which are behind, to open or restart | no `curl`, or no source can be read. Apps Homebrew installed and App Store apps are left to their own steps |
+
+### Apps that update themselves
+
+`macup apps` shows only these, with the reason for each app it cannot compare; `macup check` only counts those, their names and the reasons are in its report. Both only look. An app gets its answer from the first of these that has one:
+
+1. **Its Sparkle feed** (`SUFeedURL`). Versions for another macOS, another chip or Windows are skipped, and so are betas, unless the installed build is one: then the next beta counts.
+2. **Its `app-update.yml`** (Electron): `latest-mac.yml` on the developer's server, or in the latest GitHub release. Other services (Amazon S3, …) are not read.
+3. **The Homebrew cask catalog**, by the app's name, or by the cask's name together with the bundle id.
+
+- **What goes out:** requests to the addresses the apps themselves name, only over https; an `http` feed is skipped. Feeds are kept for 3 hours in `~/Library/Caches/macup/feeds`.
+- **No guessing:** when every source is older than the installed app, cannot be read or does not know the app, the app is listed as one macup cannot compare, never as up to date.
+- **Homebrew can take an app over.** When a cask has an outdated app, `macup apps` prints `brew install --cask --adopt <cask>` next to it and never runs it. Update the app first: Homebrew refuses an app of another version, or takes it over without updating it.
+- **Without the Homebrew catalog** macup cannot tell which apps Homebrew installed, so those are compared too.
 
 ## AI tools
 
@@ -80,7 +93,7 @@ macOS updates are reported, never installed ([`check.macos_updates`](checks.md#u
 - npm what is outdated globally (`npm outdated -g`);
 - the App Store (`mas outdated`);
 - Grok whether a newer version is out;
-- the Homebrew cask catalog about apps outside Homebrew;
+- the update feeds of apps outside Homebrew and the App Store, and the Homebrew cask catalog ([how](#apps-that-update-themselves));
 - npm whether a newer Claude Code is out;
 - Apple about macOS updates (`softwareupdate -l`).
 

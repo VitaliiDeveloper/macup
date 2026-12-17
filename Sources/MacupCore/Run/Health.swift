@@ -55,12 +55,15 @@ public struct UpdateItem: Equatable {
     public var to = ""
     /// The app's bundle; empty for macOS.
     public var path = ""
+    /// For an app that updates itself, which source knew the version: `AppAnswer.Source`.
+    public var via = ""
 
     public var json: String {
         var out = "{\"source\":\"\(source)\",\"name\":\"\(JSON.text(name))\""
         if !from.isEmpty { out += ",\"from\":\"\(JSON.text(from))\"" }
         if !to.isEmpty { out += ",\"to\":\"\(JSON.text(to))\"" }
         if !path.isEmpty { out += ",\"path\":\"\(JSON.text(path))\"" }
+        if !via.isEmpty { out += ",\"via\":\"\(via)\"" }
         return out + "}"
     }
 }

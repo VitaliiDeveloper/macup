@@ -51,7 +51,7 @@ What is inside goes. macOS keeps the empty folder and its `.com.apple.containerm
 | `~/.config/macup/config` | Settings |
 | `~/Library/Logs/macup/` | One report per run (`.md`, with what the commands printed at the end), kept for `keep_reports_days` and at most `keep_reports` runs; `macup reports clean` removes them. `schedule.log`: the scheduled check's output, its last 200 lines |
 | `~/Library/Application Support/macup/history.csv` | Run history for `macup history`, its last 500 runs |
-| `~/Library/Caches/macup/` | The Homebrew cask catalog for the apps check |
+| `~/Library/Caches/macup/` | The Homebrew cask catalog and the apps' update feeds, for the apps check |
 | `~/Library/LaunchAgents/com.vitaliideveloper.macup.plist` | The schedule, only after `macup schedule weekly` or `daily` |
 
 `macup uninstall` removes all of them.

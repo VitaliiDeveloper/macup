@@ -130,7 +130,7 @@ cask(){ printf '{"token":"%s","version":"%s","artifacts":[{"app":["%s.app"]}]}' 
 printf '[%s,%s,%s,%s,%s,%s]' "$(cask macup-old 2.0,abc MacupOld)" "$(cask macup-old@beta 3.0 MacupOld)" "$(cask macup-new 2.0 MacupNew)" \
   "$(cask macup-mas 2.0 MacupMas)" "$(cask macup-twin 2.0 MacupTwin)" "$(cask macup-twin-desktop 7.0 MacupTwin)" >"$home/Library/Caches/macup/cask.json"
 out=$(apps_check)
-echo "$out" | grep -q 'Apps with a newer version: 1 (MacupOld) ' && echo "$out" | grep -q 'MacupOld 1.0 → 2.0$' && ! echo "$out" | grep -qE 'MacupNew|MacupMas|MacupTwin' \
+echo "$out" | grep -q 'Apps with a newer version: 1 (MacupOld) ' && echo "$out" | grep -q 'MacupOld 1.0 → 2.0 (Homebrew catalog)$' && ! echo "$out" | grep -qE 'MacupNew|MacupMas|MacupTwin' \
   && pass "apps: only the app behind its catalog version is listed" || { fail "apps: list"; echo "$out" | head; }
 
 # --- stale node_modules (opt-in): the project untouched for 90 days loses it, the fresh one keeps it; it used to say "cleaned" and delete nothing

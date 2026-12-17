@@ -44,7 +44,7 @@ update.composer|on|Composer global packages
 update.gem|off|Ruby gems (opt-in; never the system Ruby)
 update.grok|on|Grok CLI (grok update)
 update.agy|on|Antigravity CLI (agy update)
-update.apps|on|Apps outside Homebrew and the App Store that update themselves (only reported)
+update.apps|on|Apps outside Homebrew and the App Store: their own update feeds and Homebrew's catalog (only reported)
 clean.derived_data|on|Xcode DerivedData (skipped while Xcode is open)
 clean.xcode_previews|on|SwiftUI previews cache (skipped while Xcode is open)
 clean.device_support|on|iOS/watchOS DeviceSupport folders older than device_support_days

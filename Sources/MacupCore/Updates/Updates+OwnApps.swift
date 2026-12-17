@@ -62,12 +62,21 @@ extension Updates {
         run.source("app", "ok")
         for folder in found.unreadable { out.info("Part of %s can't be read: some apps may be missing here", run.env.paths.tildify(folder)) }
 
-        var behind: [(update: UpdateItem, via: AppAnswer.Source)] = [], current: [String] = [], unknown: [String] = []
+        var behind: [(update: UpdateItem, line: String)] = [], current: [String] = [], unknown: [String] = [], canAdopt = false
+        let folder = run.env.apps.split(separator: ":").first.map(String.init) ?? ""
         for (app, answer) in run.apps {
             switch answer {
-            case .outdated(let new, let via)?: behind.append((UpdateItem(source: "app", name: app.name, from: app.number, to: new, path: app.path), via))
+            case .outdated(let new, let via)?:
+                var line = "\(app.name) \(app.number) → \(new) (\(out.i18n.translate(via.text)))"
+                if run.arguments.apps, let token = catalog?.adopting(app, in: folder) {
+                    line += " · brew install --cask --adopt \(token)"
+                    canAdopt = true
+                }
+                behind.append((UpdateItem(source: "app", name: app.name, from: app.number, to: new, path: app.path, via: via.rawValue), line))
             case .current?: current.append("\(app.name) \(app.number)")
-            case .unknown(let reason)?: unknown.append("\(app.name) — \(out.i18n.translate(reason.text))")
+            case .unknown(let reason)?:
+                unknown.append("\(app.name) — \(out.i18n.translate(reason.text))")
+                run.notCompared.append(app.name)
             case nil: break
             }
         }
@@ -75,24 +84,21 @@ extension Updates {
         if !behind.isEmpty {
             // the names go into the warning itself: the summary shows warnings without their detail lines
             out.warn("Apps with a newer version: %s (%s) — open or restart them to update", String(behind.count), behind.map(\.update.name).joined(separator: ", "))
-            run.lines(behind.map { update, via in
-                "\(update.name) \(update.from) → \(update.to)" + (run.arguments.apps ? " (\(out.i18n.translate(via.text)))" : "")
-            }.joined(separator: "\n"))
+            run.lines(behind.map(\.line).joined(separator: "\n"))
+            // Homebrew refuses to adopt an app of another version, or adopts it without updating it
+            if canAdopt { out.info("To let Homebrew update an app from now on, update it first, then run the command next to it") }
         }
-        guard run.arguments.apps else {
-            if behind.isEmpty, !current.isEmpty { out.ok("Apps outside Homebrew and the App Store: up to date (%s checked)", String(current.count)) }
-            return
-        }
-        let plain = run.apps.filter { $0.answer != nil && [$0.app.feed, $0.app.electron?.url ?? ""].contains { !$0.isEmpty && !InstalledApp.isSecure($0) } }.map(\.app.name)
-        if !plain.isEmpty { out.info("Update feeds skipped, not https: %s", plain.joined(separator: ", ")) }
         if !current.isEmpty {
-            out.ok("Up to date: %s", String(current.count))
+            out.ok("Apps up to date: %s", String(current.count))
             for app in current { out.mdonly(app) }
         }
         if !unknown.isEmpty {
-            out.info("Unknown: %s", String(unknown.count))
-            for app in unknown { out.sub(app) }
+            out.info("Apps macup cannot compare: %s", String(unknown.count))
+            for app in unknown { if run.arguments.apps { out.sub(app) } else { out.mdonly(app) } }
         }
+        guard run.arguments.apps else { return }
+        let plain = run.apps.filter { $0.answer != nil && [$0.app.feed, $0.app.electron?.url ?? ""].contains { !$0.isEmpty && !InstalledApp.isSecure($0) } }.map(\.app.name)
+        if !plain.isEmpty { out.info("Update feeds skipped, not https: %s", plain.joined(separator: ", ")) }
         func count(_ origin: InstalledApp.Origin) -> String { String(run.apps.filter { $0.app.origin == origin }.count) }
         out.info("App Store apps: %s, Homebrew: %s, Apple: %s — macup check looks at these", count(.appStore), count(.homebrew), count(.apple))
     }

@@ -30,13 +30,28 @@ printf '[%s,%s,%s]' '{"token":"old","version":"2.0","artifacts":[{"app":["Old.ap
 # --- three groups, and nothing else of a check; "update" on the same line changes nothing
 (cd "$home" && find Applications -type f -exec shasum {} + | sort) >"$work/apps.before"; rm -f "$home/brew.log"
 out=$(apps_run apps update --no-color)
-if echo "$out" | grep -q 'Old 1.0 → 2.0 (Homebrew catalog)' && echo "$out" | grep -q 'Up to date: 1$' && echo "$out" | grep -A1 'Unknown: 1$' | grep -q 'Gone — not in the Homebrew catalog' \
+if echo "$out" | grep -q 'Old 1.0 → 2.0 (Homebrew catalog)' && echo "$out" | grep -q 'Apps up to date: 1$' && echo "$out" | grep -A1 'Apps macup cannot compare: 1$' | grep -q 'Gone — not in the Homebrew catalog' \
   && echo "$out" | grep -q 'App Store apps: 1, Homebrew: 1, Apple: 1' && ! echo "$out" | grep -qE 'Brewed|Safari|New 2.0'; then pass "apps: outdated, up to date and unknown"; else fail "apps: groups"; echo "$out"; fi
 grep -v '^brew list --cask ' "$home/brew.log" | grep -q . && { fail "apps: brew was asked for more than its list"; cat "$home/brew.log"; } || pass "apps: brew is only asked for its list"
 (cd "$home" && find Applications -type f -exec shasum {} + | sort) | cmp -s - "$work/apps.before" && pass "apps: the apps are untouched" || fail "apps: changed an app"
 grep -q 'New 2.0' "$home/Library/Logs/macup/"*.md && pass "apps: the report names the apps that are up to date" || fail "apps: report"
 
-# --- a plain check keeps its own lines, and still honours skip = update.apps
+# --- hints are text: how to let Homebrew take over an app, only where it would not install a second copy
+own_app Suite/Deep 1.0
+printf '[%s,%s,%s]' '{"token":"old","version":"2.0","artifacts":[{"app":["Old.app"]}]}' '{"token":"deep","version":"2.0","artifacts":[{"app":["Deep.app"]}]}' \
+  '{"token":"brewed","version":"9.0","artifacts":[{"app":["Brewed.app"]}]}' >"$home/.fake/urls/formulae.brew.sh_api_cask.json"
+out=$(apps_run apps --no-color)
+if echo "$out" | grep -q 'Old 1.0 → 2.0 (Homebrew catalog) · brew install --cask --adopt old$' && echo "$out" | grep -q 'Deep 1.0 → 2.0 (Homebrew catalog)$' \
+  && echo "$out" | grep -q 'To let Homebrew update an app from now on' && ! grep -q 'install' "$home/brew.log"; then pass "apps: the Homebrew hint is only printed"; else fail "apps: hint"; echo "$out"; fi
+
+# --- a plain check says the same without the hints, its report has the names, and it still honours skip = update.apps
+printf 'language = en\n' >"$home/.config/macup/config"; rm -f "$home/Library/Logs/macup/"*.md
+out=$(apps_run check --only update.apps --no-color); report=$(sed -n '1,$p' "$home/Library/Logs/macup/"*.md)
+if echo "$out" | grep -q 'Old 1.0 → 2.0 (Homebrew catalog)$' && echo "$out" | grep -q 'Apps macup cannot compare: 2$' && ! echo "$out" | grep -qE 'Gone|adopt|macup check looks at these' \
+  && echo "$report" | grep -q 'Gone — not in the Homebrew catalog' && echo "$report" | grep -q 'New — not in'; then pass "apps: check shows the same, the names in the report"; else fail "apps: check"; echo "$out"; echo "$report"; fi
+printf 'language = en\nskip = update.apps\n' >"$home/.config/macup/config"
+rm -rf "$home/Applications/Suite"; printf '[%s,%s,%s]' '{"token":"old","version":"2.0","artifacts":[{"app":["Old.app"]}]}' '{"token":"new","version":"2.0","artifacts":[{"app":["New.app"]}]}' \
+  '{"token":"brewed","version":"9.0","artifacts":[{"app":["Brewed.app"]}]}' >"$home/.fake/urls/formulae.brew.sh_api_cask.json"
 apps_run check --only update.apps --no-color | grep -q 'Old' && fail "apps: check ignores skip = update.apps" || pass "apps: check honours skip = update.apps"
 
 # --- --json
@@ -44,7 +59,8 @@ env "${apps_env[@]}" macup_run apps --json </dev/null >"$work/apps.json" 2>/dev/
 jq "$work/apps.json" '
 updates = data["updates"]; apps = {app["name"]: app for app in updates["apps"]}
 assert data["schema"] == 1 and data["mode"] == "check" and data["cleanable"] == []
-assert [item["name"] for item in updates["items"]] == ["Old"], updates["items"]
+assert [(item["name"], item["via"]) for item in updates["items"]] == [("Old", "cask")], updates["items"]
+assert updates["not_compared"] == ["Gone"], updates["not_compared"]
 assert {"source": "app", "state": "ok"} in updates["sources"], updates["sources"]
 assert {name: app.get("state") for name, app in apps.items()} == {"Old": "outdated", "New": "current", "Gone": "unknown", "Brewed": None, "Store": None, "Safari": None}, apps
 assert apps["Old"]["to"] == "2.0" and apps["Old"]["via"] == "cask" and apps["Gone"]["reason"] == "not_in_catalog"

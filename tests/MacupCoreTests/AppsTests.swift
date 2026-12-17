@@ -141,6 +141,29 @@ final class AppsTests: XCTestCase {
         XCTAssertEqual(answer("Twin", "com.example.none"), .unknown(.severalCasks))
     }
 
+    /// Homebrew adopts an app under the cask's own name in /Applications; anywhere else it would install a second copy.
+    func testWhichCaskCanAdoptAnApp() throws {
+        let twin = { (token: String, quit: String) in #"{"token":"\#(token)","version":"2","artifacts":[{"uninstall":[{"quit":"\#(quit)"}]},{"app":["Twin.app"]}]}"# }
+        let path = try catalog([cask("plain", #""2""#, #"["Plain.app"]"#), cask("renamed", #""2""#, #"["Renamed.app",{"target":"Other.app"}]"#),
+                                #"{"token":"off","version":"2","disabled":true,"artifacts":[{"app":["Off.app"]}]}"#, twin("twin", "com.example.twin"), twin("twin-two", "com.example.two"),
+                                #"{"token":"pkg","name":["Pkg"],"version":"2","artifacts":[{"uninstall":[{"quit":"com.example.pkg"}]},{"pkg":["Pkg.pkg"]}]}"#])
+        let catalog = try XCTUnwrap(CaskCatalog.read(makeRun(), path))
+        func token(_ name: String, _ id: String = "", in folder: String = "/A") -> String? {
+            catalog.adopting(InstalledApp(name: name, path: "\(folder)/\(name).app", id: id), in: "/A")
+        }
+        XCTAssertEqual(token("Plain"), "plain")
+        XCTAssertNil(token("Plain", in: "/A/Suite"))
+        XCTAssertEqual(token("Twin", "com.example.two"), "twin-two")
+        for name in ["Renamed", "Off", "Twin", "None"] { XCTAssertNil(token(name), name) }
+        XCTAssertNil(token("Pkg", "com.example.pkg"))
+    }
+
+    func testAnUpdateSaysWhichSourceKnewIt() {
+        XCTAssertEqual(UpdateItem(source: "app", name: "A", from: "1", to: "2", path: "/A.app", via: "sparkle").json,
+                       #"{"source":"app","name":"A","from":"1","to":"2","path":"/A.app","via":"sparkle"}"#)
+        XCTAssertEqual(UpdateItem(source: "macos", name: "A").json, #"{"source":"macos","name":"A"}"#)
+    }
+
     func feed(_ name: String) throws -> Appcast { try XCTUnwrap(Appcast.parse(Data(Checkout.fixture("AppsTests-appcast-\(name).xml").utf8))) }
 
     func answer(_ feed: Appcast, _ build: String, _ version: String = "1.0", system: String = "14.5", arm: Bool = true) -> AppAnswer {

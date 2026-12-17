@@ -57,7 +57,7 @@ public enum Tasks {
         Task(id: "update.gem", on: false, text: "Ruby gems (opt-in; never the system Ruby)"),
         Task(id: "update.grok", on: true, text: "Grok CLI (grok update)"),
         Task(id: "update.agy", on: true, text: "Antigravity CLI (agy update)"),
-        Task(id: "update.apps", on: true, text: "Apps outside Homebrew and the App Store that update themselves (only reported)"),
+        Task(id: "update.apps", on: true, text: "Apps outside Homebrew and the App Store: their own update feeds and Homebrew's catalog (only reported)"),
         Task(id: "clean.derived_data", on: true, text: "Xcode DerivedData (skipped while Xcode is open)"),
         Task(id: "clean.xcode_previews", on: true, text: "SwiftUI previews cache (skipped while Xcode is open)"),
         Task(id: "clean.device_support", on: true, text: "iOS/watchOS DeviceSupport folders older than device_support_days"),

@@ -38,9 +38,10 @@ SIGTERM stops a check at once: the tool it waits for and what that tool started 
 | Field | What it is |
 |---|---|
 | `health` | `id`, `part`, `state` (`ok`, `warn`, `fail`, `unknown`) and the values of that id |
-| `updates.items` | `source` (`macos`, `app_store`, `app`), `name`, `from`, `to`, `path` |
+| `updates.items` | `source` (`macos`, `app_store`, `app`), `name`, `from`, `to`, `path`; with `app` also `via`, the source that knew the version: `sparkle`, `electron`, `github` or `cask` |
 | `updates.sources` | for each source `state`: `ok`, `offline`, `unavailable`, or `off` when the check was told to leave it out. Empty in a check without any updates |
-| `updates.not_compared` | names of App Store apps whose newest version could not be found out |
+| `updates.not_compared` | names of apps whose newest version could not be found out: from the App Store, and those that update themselves |
+| `updates.apps` | every app in the apps folders: `name`, `path`, `id`, `version`, `origin` (`app_store`, `homebrew`, `apple`, `own`). Those of `own` also have `state` (`outdated`, `current`, `unknown`), with `to` and `via`, or the `reason` of an `unknown`, [below](#details). Empty when the run did not look at them |
 | `unseen` | what macOS hid for want of Full Disk Access: `trash`, `time_machine` |
 | `cleanable[].name` | the app it belongs to; empty for logs, thumbnails and the Trash |
 | `outcomes[].kb`, `.action` | what that item freed, or moved to the Trash |
@@ -58,6 +59,7 @@ In a clean, `gone` means nothing had this key any more (it went after the check)
 ## Details
 
 - **App Store versions without `mas`:** Apple's public lookup by bundle id, in the store of the Mac's region (the US one when the region is unknown), and only with `--events`. It does not know every app (on 2026-12-03 it answered for WhatsApp and not for `com.apple.iWork.Pages`), so an app without an answer goes to `not_compared`. It is never called up to date.
+- **Why an app is `unknown`:** `no_version` (the app does not say its own), `feed_not_https`, `feed_unavailable`, `feed_unsupported`, `no_feed_version` (nothing for this Mac), `older_feed` and `older_source` (the feed or the catalog is behind the app), `not_in_catalog`, `several_casks`, `no_catalog_version`, `no_catalog`. When several sources failed, it is the reason of the first one asked.
 - **Who holds the lock:** a file `run` next to `lock/pid` with the mode, the start and `MACUP_BY`; `refused` with `busy` carries it as `run`. When an older macup holds the lock, its fields are empty strings.
 - **Leftovers that need an administrator** are offered only in an interactive terminal, so `--json` never lists them and no password is asked.
 - `found` lines come together, after the last `measuring` of the cleanup part: an item is final only once the sizes measured in the background are in and items in use are marked. A running total of what was found stays at zero until then. They come in the order of `cleanable`.
@@ -65,7 +67,7 @@ In a clean, `gone` means nothing had this key any more (it went after the check)
 - A clean has `part` `cleanup` `started` and `done` around its items; its `start.parts` is `["cleanup"]`.
 - An `item` `done` for a `gone` key has no `started` line before it.
 - `reason: open` also covers an item still in use or changed since the check. A failed item has `kb: 0`, even when part of it went.
-- A field without a value is left out, not sent empty: `from`, `to` and `path` of an update, `action` of a `gone` item, `reason` and `detail` when there is none.
+- A field without a value is left out, not sent empty: `from`, `to`, `path` and `via` of an update, `id` and `version` of an app, `action` of a `gone` item, `reason` and `detail` when there is none.
 - `crashes` is always `ok`; its `names` are the apps that crashed 3 or more times in the last 7 days.
 - `startup_orphans.names` has each app once, however many launch agents it left.
 - `time_machine` is `warn` with no values when `tmutil destinationinfo` fails or names no destination. It is `unknown`, and `unseen` has `time_machine`, when `tmutil latestbackup` shows no latest backup (it failed or printed none). When either `tmutil` question gets no answer within its time limit, it is `unknown` with no values and without `unseen`.

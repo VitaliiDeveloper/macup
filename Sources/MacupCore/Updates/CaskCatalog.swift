@@ -4,9 +4,12 @@ import Foundation
 /// Homebrew's cask catalog: which version each cask has of the app it installs.
 struct CaskCatalog {
     struct Cask {
+        let token: String
         let version: String
         /// The bundle ids it quits before an uninstall: mostly the app's own, sometimes another's.
         let quits: [String]
+        /// `brew install --cask --adopt` can take over an app of this name.
+        var adopts = false
     }
 
     /// "Name.app" → the casks that install an app of that name.
@@ -52,7 +55,7 @@ struct CaskCatalog {
             default: return nil
             }
             let version = String((cask["version"] ?? .string("")).pythonString.split(separator: ",", omittingEmptySubsequences: false).first ?? "")
-            let found = Cask(version: version, quits: artifacts.flatMap { items($0["uninstall"]) }.flatMap { strings($0["quit"]) })
+            let found = Cask(token: token, version: version, quits: artifacts.flatMap { items($0["uninstall"]) }.flatMap { strings($0["quit"]) })
             // "@": a beta or another channel of the same app
             let isChannel = token.contains("@")
             if !isChannel, !found.quits.isEmpty { for title in strings(cask["name"]) { catalog.titles[title, default: []].append(found) } }
@@ -65,7 +68,11 @@ struct CaskCatalog {
                 let name = (source as NSString).lastPathComponent
                 // ["Telegram.app", {"target": "Telegram Desktop.app"}]: brew renames it, a download from the site does not
                 if installed.contains(token) { catalog.brewed.insert((names.last?["target"]?.string as NSString?)?.lastPathComponent ?? name) }
-                if !isChannel { catalog.casks[name, default: []].append(found) }
+                if !isChannel {
+                    var listed = found
+                    listed.adopts = cask["disabled"]?.isTruthy != true && names.last?["target"] == nil
+                    catalog.casks[name, default: []].append(listed)
+                }
             }
         }
         return catalog
@@ -92,5 +99,13 @@ struct CaskCatalog {
         guard !Updates.versionKey(new).isEmpty else { return .unknown(.noCatalogVersion) }   // "latest"
         if Updates.isNewer(new, than: have) { return .outdated(to: new, via: .cask) }
         return Updates.isNewer(have, than: new) ? .unknown(.olderSource) : .current(via: .cask)
+    }
+
+    /// The cask that can take over this app. Homebrew looks for it by the cask's name in `folder` only: anywhere else it would
+    /// install a second copy.
+    func adopting(_ app: InstalledApp, in folder: String) -> String? {
+        guard app.path == "\(folder)/\(app.name).app", var found = casks[app.name + ".app"] else { return nil }
+        if found.count > 1 { found = found.filter { $0.quits.contains(app.id) } }
+        return found.count == 1 && found[0].adopts ? found[0].token : nil
     }
 }

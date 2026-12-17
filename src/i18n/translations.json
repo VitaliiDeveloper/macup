@@ -1303,9 +1303,9 @@
     "uk": "Antigravity CLI (agy update)",
     "ru": "Antigravity CLI (agy update)"
   },
-  "Apps outside Homebrew and the App Store that update themselves (only reported)": {
-    "uk": "Програми поза Homebrew і App Store, що оновлюються самі (лише звіт)",
-    "ru": "Приложения вне Homebrew и App Store, которые обновляются сами (только отчёт)"
+  "Apps outside Homebrew and the App Store: their own update feeds and Homebrew's catalog (only reported)": {
+    "uk": "Програми поза Homebrew і App Store: їхні власні джерела оновлень і каталог Homebrew (лише звіт)",
+    "ru": "Приложения вне Homebrew и App Store: их собственные источники обновлений и каталог Homebrew (только отчёт)"
   },
   "Apps outside Homebrew and the App Store": {
     "uk": "Програми поза Homebrew і App Store",
@@ -1315,17 +1315,17 @@
     "uk": "Програми з новішою версією: %s (%s) — відкрийте або перезапустіть їх, щоб оновити",
     "ru": "Приложения с более новой версией: %s (%s) — откройте или перезапустите их, чтобы обновить"
   },
-  "Apps outside Homebrew and the App Store: up to date (%s checked)": {
-    "uk": "Програми поза Homebrew і App Store: актуальні (перевірено: %s)",
-    "ru": "Приложения вне Homebrew и App Store: актуальны (проверено: %s)"
+  "To let Homebrew update an app from now on, update it first, then run the command next to it": {
+    "uk": "Щоб надалі програму оновлював Homebrew, спершу оновіть її, а потім виконайте команду поруч із нею",
+    "ru": "Чтобы дальше приложение обновлял Homebrew, сначала обновите его, потом выполните команду рядом с ним"
   },
-  "Up to date: %s": {
-    "uk": "Актуальні: %s",
-    "ru": "Актуальны: %s"
+  "Apps up to date: %s": {
+    "uk": "Актуальні програми: %s",
+    "ru": "Актуальные приложения: %s"
   },
-  "Unknown: %s": {
-    "uk": "Невідомо: %s",
-    "ru": "Неизвестно: %s"
+  "Apps macup cannot compare: %s": {
+    "uk": "Програми, які macup не може порівняти: %s",
+    "ru": "Приложения, которые macup не может сравнить: %s"
   },
   "App Store apps: %s, Homebrew: %s, Apple: %s — macup check looks at these": {
     "uk": "Програми з App Store: %s, Homebrew: %s, Apple: %s — їх перевіряє macup check",

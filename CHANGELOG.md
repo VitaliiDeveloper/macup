@@ -8,10 +8,12 @@ Fixed:
 
 Added:
 
+- **`macup apps` says which apps outside Homebrew and the App Store are behind, up to date, or cannot be compared, and why.** It asks each app's own update feed first: Sparkle, or the `app-update.yml` of Electron apps (the developer's server or the latest GitHub release). Homebrew's cask catalog answers for the rest, now also by bundle id, which finds apps installed from a `.pkg` (Tailscale, TeamViewer). It only looks: for an outdated app that Homebrew could take over it prints `brew install --cask --adopt <cask>` and runs nothing. `macup apps --json` has every app with its state. [How it works](docs/updates.md#apps-that-update-themselves).
 - **`check.creative` measures more (still never deletes):** Final Cut Pro's proxies and optimized media (`Transcoded Media`) together with its render files, which the same File → Delete Generated Library Files clears; the CapCut cache (`~/Movies/CapCut/User Data/Cache`); HyperFrames caches (`~/.cache/hyperframes` and its extract cache in the temporary folder), with `npx hyperframes clean --global --dry-run`, which lists what HyperFrames itself would remove. Final Cut Pro is found in `~/Applications` too.
 
 Changed:
 
+- **`update.apps` in `macup check` uses the same sources as `macup apps`,** so a check now also asks the servers the apps themselves ask for updates (https only, answers are kept for 3 hours). It names the source of each newer version and counts the apps it cannot compare; their names are in the report. An app newer than the catalog is no longer called up to date, `2.0` and `2.0.0` are the same version, and apps in subfolders count. In `--json --events`, `updates.items` has `via`, `updates.apps` is new, and `updates.not_compared` also names apps that update themselves.
 - **The docs list every task in a table:** [what it updates](docs/updates.md) (the tool, the command, when it is skipped), [what it cleans](docs/what-it-cleans.md) (what goes, why it can go, what stays) and [what it checks](docs/checks.md) (what it looks at, why, when it warns). A test keeps the tables in step with `macup tasks`.
 
 ## 3.6.2 — 2026-12-09

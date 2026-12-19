@@ -7,6 +7,7 @@ cat >"$AB/curl" <<'FAKE'
 #!/bin/bash
 echo "curl $*" >>"$HOME/calls.log"
 while [ $# -gt 0 ]; do case "$1" in -o) target=$2; shift ;; https://*) url=${1#https://} ;; esac; shift; done
+case "$url" in slow.example.com/*) exit 28 ;; esac
 served="$HOME/.fake/urls/${url//\//_}"; [ -f "$served" ] || exit 6
 if [ -n "$target" ]; then cp "$served" "$target"; else cat "$served"; fi
 FAKE
@@ -95,6 +96,14 @@ for name in github.com_example_hub_releases_latest_download example.com_server; 
 if echo "$out" | grep -q 'Hub 1.0 → 2.0.0 (GitHub releases)' && echo "$out" | grep -q 'Server 1.0 → 2.0.0 (its own update feed)' \
   && echo "$out" | grep -q "Bucket — macup can't read its kind of update source" && echo "$out" | grep -q 'Unsafe — its update feed is not https' \
   && echo "$out" | grep -q 'not https: Plain, Unsafe$' && ! grep -q 'http://' "$home/calls.log"; then pass "apps: Electron apps by their app-update.yml"; else fail "apps: Electron"; echo "$out"; fi
+
+# --- what comes from the network: an escape sequence never reaches the terminal, and dead servers do not hold up the run
+electron_app Escape 'provider: generic\nurl: https://example.com/escape\n'; printf 'version: 2.0\033[2J\n' >"$home/.fake/urls/example.com_escape_latest-mac.yml"
+for number in 1 2 3 4 5; do own_app "Slow$number" 1.0 "" "https://slow.example.com/$number.xml"; done
+: >"$home/calls.log"; out=$(apps_run apps --no-color)
+if echo "$out" | grep -q 'Escape — its update feed could not be read' && ! printf '%s' "$out" | grep -q "$(printf '\033')"; then pass "apps: no escape sequence from a feed"; else fail "apps: escape"; echo "$out"; fi
+if [ "$(grep -c 'slow.example.com' "$home/calls.log")" = 3 ] && echo "$out" | grep -q 'Slow5 — its update feed could not be read'; then pass "apps: after three servers that do not answer, no more are asked"; else fail "apps: slow servers"; grep slow "$home/calls.log"; fi
+rm -rf "$home/Applications/Escape.app" "$home/Applications/"Slow*.app
 rm -f "$home/.fake/urls/formulae.brew.sh_api_cask.json" "$home/Library/Caches/macup/cask.json"
 out=$(apps_run apps --no-color)
 if echo "$out" | grep -q 'Normal 1.0 → 2.0' && echo "$out" | grep -q 'Gone — the Homebrew catalog could not be read' && echo "$out" | grep -q "Homebrew's catalog could not be read"; then

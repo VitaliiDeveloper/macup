@@ -61,6 +61,8 @@ extension Updates {
     }
 
     static let feedCacheSeconds = 3 * 60 * 60.0
+    /// So many servers that do not answer mean a network that lets nothing through: each one costs up to 20 seconds.
+    static let feedTimeoutsAllowed = 3
 
     /// What an app's feed says, from the cache while it is fresh; nil when it cannot be fetched or `parse` cannot read it. Only
     /// what can be read is cached.
@@ -71,11 +73,14 @@ extension Updates {
         let cached = "\(folder)/\(name)", fresh = cached + ".new"
         if let changed = (try? FileManager.default.attributesOfItem(atPath: cached))?[.modificationDate] as? Date,
            (0..<feedCacheSeconds).contains(Date().timeIntervalSince(changed)), let feed = read(cached) { return feed }
+        guard run.feedTimeouts < feedTimeoutsAllowed else { return nil }
         try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         defer { unlink(fresh) }
         // the url comes from the app: -g takes its brackets as they are, =https refuses a redirect to http
         let curl = ["curl", "-fsSLg", "--compressed", "--proto", "=https", "--connect-timeout", "10", "--max-time", "20", "--max-filesize", "20000000", "-o", fresh, url]
-        guard run.shell.tl(30, curl, stderr: .null) == 0, let feed = read(fresh) else { return nil }
+        let status = run.shell.tl(30, curl, stderr: .null)
+        if [28, 124].contains(status) { run.feedTimeouts += 1 }   // curl's own time limit, or tl's
+        guard status == 0, let feed = read(fresh) else { return nil }
         rename(fresh, cached)
         return feed
     }

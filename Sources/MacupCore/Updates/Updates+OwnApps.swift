@@ -123,8 +123,12 @@ extension Updates {
         var reasons: [AppAnswer.Reason] = []
         for source in sources {
             let answer = source()
-            guard case .unknown(let reason) = answer else { return answer }
-            reasons.append(reason)
+            switch answer {
+            // it comes from the network and goes to the terminal: an escape sequence is no version
+            case .outdated(let new, _) where new.rangeOfCharacter(from: .controlCharacters) != nil: reasons.append(.noFeed)
+            case .unknown(let reason): reasons.append(reason)
+            default: return answer
+            }
         }
         return .unknown(reasons[0])
     }

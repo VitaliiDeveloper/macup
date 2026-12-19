@@ -36,10 +36,11 @@ public final class Run {
     public var health: [Health] = []
     public var updateItems: [UpdateItem] = []
     public var updateSources: [String: String] = [:]
-    /// App Store apps whose newest version could not be found out.
+    /// Apps whose newest version could not be found out: from the App Store, and those that update themselves.
     public var notCompared: [String] = []
     /// The apps in the apps folders and, for those that update themselves, whether each is up to date.
     public var apps: [(app: InstalledApp, answer: AppAnswer?)] = []
+    var feedTimeouts = 0
     public var unseen: [(part: String, what: String)] = []
     var lastMeasuring = ""
     public var potAuto: Int64 = 0

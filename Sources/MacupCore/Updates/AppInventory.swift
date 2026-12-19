@@ -26,23 +26,23 @@ public struct InstalledApp: Equatable {
 
 extension Updates {
     /// The apps in the apps folders, by name, and the folders that could not be read to the end. Links count, as for the
-    /// leftovers of deleted apps. `brewed`: the names Homebrew installed apps under.
-    static func installedApps(_ run: Run, brewed: Set<String>) -> (apps: [InstalledApp], unreadable: [String]) {
+    /// leftovers of deleted apps.
+    static func installedApps(_ run: Run, catalog: CaskCatalog? = nil) -> (apps: [InstalledApp], unreadable: [String]) {
         var apps: [InstalledApp] = [], unreadable: [String] = []
         for folder in run.env.apps.split(separator: ":").map(String.init) where Run.isDirectory(folder) {
             let found = Leftovers.find(run, ["-L", folder, "-maxdepth", "3", "-type", "d", "-name", "*.app", "-prune"])
             if found.status != 0 { unreadable.append(folder) }
-            apps += found.lines.map { installedApp($0, brewed: brewed) }
+            apps += found.lines.map { installedApp($0, catalog: catalog) }
         }
         return (apps.sorted { Names.codePointOrder($0.name, $1.name) }, unreadable)
     }
 
-    private static func installedApp(_ path: String, brewed: Set<String>) -> InstalledApp {
+    private static func installedApp(_ path: String, catalog: CaskCatalog?) -> InstalledApp {
         let file = (path as NSString).lastPathComponent, contents = path + "/Contents"
         let data = FileManager.default.contents(atPath: contents + "/Info.plist") ?? Data()
         let info = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any] ?? [:]
         let id = info["CFBundleIdentifier"] as? String ?? ""
-        let origin: InstalledApp.Origin = Run.isDirectory(contents + "/_MASReceipt") ? .appStore : brewed.contains(file) ? .homebrew
+        let origin: InstalledApp.Origin = Run.isDirectory(contents + "/_MASReceipt") ? .appStore : catalog?.installed(file, id: id) == true ? .homebrew
             : id.hasPrefix("com.apple.") ? .apple : .own
         return InstalledApp(name: String(file.dropLast(4)), path: path, id: id,
                             version: bundleVersion(info, ["CFBundleShortVersionString", "CFBundleVersion"]), build: bundleVersion(info, ["CFBundleVersion"]),

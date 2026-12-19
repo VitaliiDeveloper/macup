@@ -48,7 +48,7 @@ final class AppsTests: XCTestCase {
         try app("Electron", "<key>CFBundleVersion</key><integer>7</integer>", in: "Applications/Suite")
         try write("owner: example\nrepo: app\nprovider: github\n", "Applications/Suite/Electron.app/Contents/Resources/app-update.yml")
         try FileManager.default.createDirectory(atPath: home + "/Applications/Empty.app", withIntermediateDirectories: true)
-        let found = Updates.installedApps(try makeRun(), brewed: [])
+        let found = Updates.installedApps(try makeRun())
         XCTAssertEqual(found.apps, [
             InstalledApp(name: "Electron", path: home + "/Applications/Suite/Electron.app", version: "7", build: "7",
                          electron: ElectronFeed(url: "https://github.com/example/app/releases/latest/download/latest-mac.yml", source: .github)),
@@ -65,7 +65,9 @@ final class AppsTests: XCTestCase {
         try app("Safari", id("com.apple.Safari"))
         try app("Brewed", id("com.example.brewed"))
         try app("Own", id("com.example.own"))
-        let found = Updates.installedApps(try makeRun(), brewed: ["Brewed.app"])
+        let path = try catalog([cask("macup-brewed", #""1""#, #"["Brewed.app"]"#)])
+        let run = try makeRun()
+        let found = Updates.installedApps(run, catalog: CaskCatalog.read(run, path))
         XCTAssertEqual(found.apps.map { "\($0.name) \($0.origin.rawValue)" }, ["Brewed homebrew", "Own own", "Safari apple", "Store app_store"])
     }
 
@@ -76,7 +78,7 @@ final class AppsTests: XCTestCase {
         try FileManager.default.createDirectory(atPath: home + "/Applications", withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(atPath: home + "/Applications/Linked.app", withDestinationPath: home + "/store/Linked.app")
         try FileManager.default.createSymbolicLink(atPath: home + "/Applications/Nix", withDestinationPath: home + "/store/folder")
-        XCTAssertEqual(Updates.installedApps(try makeRun(), brewed: []).apps.map(\.path), [home + "/Applications/Nix/Inside.app", home + "/Applications/Linked.app"])
+        XCTAssertEqual(Updates.installedApps(try makeRun()).apps.map(\.path), [home + "/Applications/Nix/Inside.app", home + "/Applications/Linked.app"])
     }
 
     func testAnUnreadableFolderIsNamedAndAMissingOneIsNot() throws {
@@ -85,7 +87,7 @@ final class AppsTests: XCTestCase {
         try FileManager.default.createDirectory(atPath: locked, withIntermediateDirectories: true)
         chmod(locked, 0)
         defer { chmod(locked, 0o755) }
-        let found = Updates.installedApps(try makeRun(apps: "\(home)/Applications:\(locked):\(home)/None"), brewed: [])
+        let found = Updates.installedApps(try makeRun(apps: "\(home)/Applications:\(locked):\(home)/None"))
         XCTAssertEqual(found.apps.map(\.name), ["Own"])
         XCTAssertEqual(found.unreadable, [locked])
     }
@@ -94,6 +96,16 @@ final class AppsTests: XCTestCase {
         let path = try catalog([cask("macup-brewed", #""1""#, #"["Brewed.app"]"#), cask("macup-renamed", #""1""#, #"["Source.app",{"target":"Renamed.app"}]"#),
                                 cask("macup-beta@beta", #""1""#, #"["Beta.app"]"#), cask("macup-own", #""1""#, #"["Own.app"]"#)])
         XCTAssertEqual(try XCTUnwrap(CaskCatalog.read(makeRun(), path)).brewed, ["Brewed.app", "Renamed.app", "Beta.app"])
+    }
+
+    func testInstalledPackageNeedsBothNameAndBundleID() throws {
+        let path = try catalog([
+            #"{"token":"macup-brewed","name":["Pkg"],"artifacts":[{"pkg":["Pkg.pkg"]},{"uninstall":[{"quit":["com.example.pkg"]}]}]}"#,
+        ])
+        let catalog = try XCTUnwrap(CaskCatalog.read(makeRun(), path))
+        XCTAssertTrue(catalog.installed("Pkg.app", id: "com.example.pkg"))
+        XCTAssertFalse(catalog.installed("Pkg.app", id: "com.example.other"))
+        XCTAssertFalse(catalog.installed("Other.app", id: "com.example.pkg"))
     }
 
     func testWhatTheCatalogSaysAboutAnApp() throws {
@@ -194,6 +206,14 @@ final class AppsTests: XCTestCase {
         XCTAssertEqual(answer(feed, "100", system: "12.6", arm: false), .unknown(.noFeedVersion))
     }
 
+    func testFallbackOnlySkipsVersionsKnownToBeIncompatible() {
+        var feed = Appcast(items: [.init(version: "200", short: "2.0 (200)", hardware: "arm64")])
+        XCTAssertTrue(feed.excludes("2.0.0", system: "14", arm: false))
+        XCTAssertFalse(feed.excludes("2.1", system: "14", arm: false))
+        feed.items.append(.init(version: "201", short: "2.0"))
+        XCTAssertFalse(feed.excludes("2.0", system: "14", arm: false))
+    }
+
     func testABrokenFeedIsNoFeed() {
         XCTAssertNil(Appcast.parse(Data(Checkout.fixture("AppsTests-appcast-broken.xml").utf8)))
         XCTAssertNil(Appcast.parse(Data("<html><body>Sign in to this Wi-Fi</body></html>".utf8)), "a page without items")
@@ -230,6 +250,9 @@ final class AppsTests: XCTestCase {
         for broken in ["", "<html>version: 1</html>", "files:\n  - version: 2.0\n", "version: latest\n"] { XCTAssertNil(ElectronFeed.version(Data(broken.utf8)), broken) }
         XCTAssertEqual(answer("2.0.0", "1.9.9"), .outdated(to: "2.0.0", via: .github))
         XCTAssertEqual(answer("2.0.0", "2.0.0 (77)"), .current(via: .github))
+        XCTAssertEqual(answer("2.0.0+123", "2.0.0"), .current(via: .github))
+        XCTAssertEqual(answer("2.0.0-beta.3+build-1", "2.0.0-beta.3+build-2"), .current(via: .github))
+        XCTAssertEqual(answer("2.0.0+1", "2.0.0-beta.3+2"), .outdated(to: "2.0.0+1", via: .github))
         XCTAssertEqual(answer("2.0.0", "2.0.0-beta.3"), .outdated(to: "2.0.0", via: .github), "a beta comes before its release")
         XCTAssertEqual(answer("2.0.0-beta.10", "2.0.0-beta.9"), .outdated(to: "2.0.0-beta.10", via: .github))
         XCTAssertEqual(answer("2.0.0", "2.1.0-beta.1"), .unknown(.olderFeed))
@@ -250,7 +273,7 @@ final class AppsTests: XCTestCase {
         try app("Bool", "<key>CFBundleShortVersionString</key><true/>")
         try app("Real", "<key>CFBundleShortVersionString</key><real>2.0</real>")
         try write("not a plist", "Applications/Text.app/Contents/Info.plist")
-        XCTAssertEqual(Updates.installedApps(try makeRun(), brewed: []).apps.map(\.version), ["True", "2.0", ""])
+        XCTAssertEqual(Updates.installedApps(try makeRun()).apps.map(\.version), ["True", "2.0", ""])
     }
 
     func testEachAppIsInTheJSON() throws {

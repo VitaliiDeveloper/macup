@@ -49,8 +49,9 @@ extension ElectronFeed {
     /// As semver: 2.0.0-beta.3 comes before 2.0.0.
     private static func isNewer(_ version: String, than other: String) -> Bool {
         func parts(_ text: String) -> (String, String) {
-            let number = text.prefix { $0 != "-" }
-            return (String(number), String(text.dropFirst(number.count)))
+            let version = text.prefix { $0 != "+" }
+            let number = version.prefix { $0 != "-" }
+            return (String(number), String(version.dropFirst(number.count)))
         }
         return Updates.isNewer(parts(version), than: parts(other))
     }

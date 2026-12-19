@@ -48,18 +48,8 @@ extension Updates {
     static func apps(_ run: Run) {
         let out = run.out, label = "Apps outside Homebrew and the App Store"
         out.step(label)
-        let catalog = CaskCatalog.download(run), found = installedApps(run, brewed: catalog?.brewed ?? [])
+        let catalog = CaskCatalog.download(run), found = installedApps(run, catalog: catalog)
         run.apps = found.apps.map { ($0, $0.origin == .own ? answer(run, $0, catalog) : nil) }
-        if catalog == nil {
-            let answered = run.apps.contains { if case .unknown? = $0.answer { false } else { $0.answer != nil } }
-            guard answered else {
-                run.source("app", Files.hasContent(CaskCatalog.path(run)) ? "unavailable" : "offline")
-                out.warn("%s: could not check for updates", out.i18n.translate(label))
-                return
-            }
-            out.info("Homebrew's catalog could not be read: only apps with their own update feed are checked")
-        }
-        run.source("app", "ok")
         for folder in found.unreadable { out.info("Part of %s can't be read: some apps may be missing here", run.env.paths.tildify(folder)) }
 
         var behind: [(update: UpdateItem, line: String)] = [], current: [String] = [], unknown: [String] = [], canAdopt = false
@@ -79,6 +69,13 @@ extension Updates {
                 run.notCompared.append(app.name)
             case nil: break
             }
+        }
+        if catalog == nil && behind.isEmpty && current.isEmpty {
+            run.source("app", Files.hasContent(CaskCatalog.path(run)) ? "unavailable" : "offline")
+            out.warn("%s: could not check for updates", out.i18n.translate(label))
+        } else {
+            run.source("app", "ok")
+            if catalog == nil { out.info("Homebrew's catalog could not be read: only apps with their own update feed are checked") }
         }
         for (update, _) in behind { run.found(update) }
         if !behind.isEmpty {
@@ -106,10 +103,12 @@ extension Updates {
     /// The app's own feed knows best; the catalog answers when no feed can. Without any answer, the first source says why.
     private static func answer(_ run: Run, _ app: InstalledApp, _ catalog: CaskCatalog?) -> AppAnswer {
         var sources: [() -> AppAnswer] = []
+        var appcast: Appcast?
         if !app.feed.isEmpty {
             sources.append {
                 guard InstalledApp.isSecure(app.feed) else { return .unknown(.feedNotHTTPS) }
-                return feed(run, app.feed, Appcast.parse)?.answer(app, system: systemVersion, arm: isAppleSilicon) ?? .unknown(.noFeed)
+                appcast = feed(run, app.feed, Appcast.parse)
+                return appcast?.answer(app, system: systemVersion, arm: isAppleSilicon) ?? .unknown(.noFeed)
             }
         }
         if let electron = app.electron {
@@ -126,6 +125,8 @@ extension Updates {
             switch answer {
             // it comes from the network and goes to the terminal: an escape sequence is no version
             case .outdated(let new, _) where new.rangeOfCharacter(from: .controlCharacters) != nil: reasons.append(.noFeed)
+            case .outdated(let new, let via) where via != .sparkle && appcast?.excludes(new, system: systemVersion, arm: isAppleSilicon) == true:
+                reasons.append(.noFeedVersion)
             case .unknown(let reason): reasons.append(reason)
             default: return answer
             }

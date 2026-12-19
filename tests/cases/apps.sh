@@ -25,6 +25,12 @@ own_app(){ # NAME VERSION [bundle id] [feed, for build 100]
 own_app Old 1.0; own_app New 2.0; own_app Gone 1.0; own_app Brewed 1.0; own_app Store 1.0; own_app Safari 27.0 com.apple.Safari
 mkdir -p "$home/Applications/Store.app/Contents/_MASReceipt"; echo brewed >"$home/.fake/brew-list"
 apps_run apps --no-color | grep -q 'Apps outside Homebrew and the App Store: could not check' && pass "apps: without a catalog it says so" || fail "apps: no catalog"
+apps_run apps --json >"$work/offline-apps.json"
+jq "$work/offline-apps.json" '
+u = data["updates"]
+assert u["not_compared"] == [a["name"] for a in u["apps"] if a.get("state") == "unknown"] != []
+assert {"source": "app", "state": "offline"} in u["sources"]' \
+  && pass "apps: unknown apps are listed even offline" || fail "apps: offline not_compared"
 printf '[%s,%s,%s]' '{"token":"old","version":"2.0","artifacts":[{"app":["Old.app"]}]}' '{"token":"new","version":"2.0","artifacts":[{"app":["New.app"]}]}' \
   '{"token":"brewed","version":"9.0","artifacts":[{"app":["Brewed.app"]}]}' >"$home/.fake/urls/formulae.brew.sh_api_cask.json"
 
@@ -108,3 +114,34 @@ rm -f "$home/.fake/urls/formulae.brew.sh_api_cask.json" "$home/Library/Caches/ma
 out=$(apps_run apps --no-color)
 if echo "$out" | grep -q 'Normal 1.0 → 2.0' && echo "$out" | grep -q 'Gone — the Homebrew catalog could not be read' && echo "$out" | grep -q "Homebrew's catalog could not be read"; then
   pass "apps: without the catalog the feeds still answer"; else fail "apps: no catalog, feeds"; echo "$out"; fi
+
+# --- a pkg installed by brew, and a release that the appcast rules out for this Mac
+own_app Installer 1.0 com.example.installer
+echo installer >>"$home/.fake/brew-list"
+own_app Future 1.0 "" https://example.com/future.xml
+cat >"$home/.fake/urls/example.com_future.xml" <<'XML'
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel>
+<item><sparkle:version>200</sparkle:version><sparkle:shortVersionString>2.0</sparkle:shortVersionString><sparkle:minimumSystemVersion>99.0</sparkle:minimumSystemVersion></item>
+</channel></rss>
+XML
+printf '[%s,%s]' '{"token":"installer","name":["Installer"],"version":"2.0","artifacts":[{"pkg":["Installer.pkg"]},{"uninstall":[{"quit":"com.example.installer"}]}]}' \
+  '{"token":"future","version":"2.0.0","artifacts":[{"app":["Future.app"]}]}' >"$home/.fake/urls/formulae.brew.sh_api_cask.json"
+apps_run apps --json >"$work/installed-apps.json"
+jq "$work/installed-apps.json" '
+app = next(a for a in data["updates"]["apps"] if a["name"] == "Installer")
+assert app["origin"] == "homebrew" and "state" not in app, app' \
+  && pass "apps: brew owns its installed pkg" || fail "apps: installed pkg"
+jq "$work/installed-apps.json" '
+app = next(a for a in data["updates"]["apps"] if a["name"] == "Future")
+assert app.get("reason") == "no_feed_version", app' \
+  && pass "apps: the catalog cannot offer an incompatible release" || fail "apps: incompatible release"
+
+# --- different hosts, same long suffix
+suffix=$(printf '%0201d' 1)
+for number in 2 3; do
+  electron_app "Long$number" "provider: generic\nurl: https://$number.example.com/$suffix/\n"
+  echo "version: $number.0.0" >"$home/.fake/urls/$number.example.com_${suffix}_latest-mac.yml"
+done
+out=$(apps_run apps --no-color)
+if echo "$out" | grep -q 'Long2 1.0 → 2.0.0' && echo "$out" | grep -q 'Long3 1.0 → 3.0.0'; then
+  pass "apps: the cache distinguishes long feed URLs"; else fail "apps: long feed URLs"; fi

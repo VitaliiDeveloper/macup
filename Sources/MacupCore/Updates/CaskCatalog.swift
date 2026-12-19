@@ -18,6 +18,11 @@ struct CaskCatalog {
     private(set) var titles: [String: [Cask]] = [:]
     /// The names, as installed, of the apps brew itself installed here.
     private(set) var brewed: Set<String> = []
+    private var installedPackages: [String: Set<String>] = [:]
+
+    func installed(_ file: String, id: String) -> Bool {
+        brewed.contains(file) || (!id.isEmpty && installedPackages[file]?.contains(id) == true)
+    }
 
     /// The catalog on this Mac, refreshed when Homebrew has a newer one; a failed download keeps the last copy.
     static func download(_ run: Run) -> CaskCatalog? {
@@ -58,6 +63,9 @@ struct CaskCatalog {
             let found = Cask(token: token, version: version, quits: artifacts.flatMap { items($0["uninstall"]) }.flatMap { strings($0["quit"]) })
             // "@": a beta or another channel of the same app
             let isChannel = token.contains("@")
+            if installed.contains(token), artifacts.contains(where: { $0["pkg"]?.isTruthy == true }) {
+                for title in strings(cask["name"]) { catalog.installedPackages[title + ".app", default: []].formUnion(found.quits) }
+            }
             if !isChannel, !found.quits.isEmpty { for title in strings(cask["name"]) { catalog.titles[title, default: []].append(found) } }
             for artifact in artifacts {
                 guard case .object = artifact else { return nil }

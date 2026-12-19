@@ -1,3 +1,4 @@
+import CryptoKit
 import Darwin
 import Foundation
 
@@ -14,6 +15,14 @@ struct Appcast {
         var hardware = ""
         /// Empty or "macos"; one feed can serve Windows too.
         var system = ""
+
+        var displayVersion: String { short.split(separator: " ").first.map(String.init) ?? version }
+
+        func supports(system macOS: String, arm: Bool) -> Bool {
+            ["", "macos"].contains(system) && !Updates.isNewer(minimumSystem, than: macOS)
+                && (maximumSystem.isEmpty || !Updates.isNewer(macOS, than: maximumSystem))
+                && (arm || !hardware.contains("arm64"))
+        }
     }
 
     var items: [Item]
@@ -30,15 +39,19 @@ struct Appcast {
         // who has a beta gets the next one; everyone else only what is on no channel
         let channel = items.first { !Self.isNewer($0.version, than: app.build) && !Self.isNewer(app.build, than: $0.version) }?.channel ?? ""
         let offered = items.filter { item in
-            !item.version.isEmpty && ["", channel].contains(item.channel) && ["", "macos"].contains(item.system)
-                && !Updates.isNewer(item.minimumSystem, than: system) && (item.maximumSystem.isEmpty || !Updates.isNewer(system, than: item.maximumSystem))
-                && (arm || !item.hardware.contains("arm64"))
+            !item.version.isEmpty && ["", channel].contains(item.channel) && item.supports(system: system, arm: arm)
         }
         guard let newest = offered.max(by: { Self.isNewer($1.version, than: $0.version) }) else { return .unknown(.noFeedVersion) }
         if Self.isNewer(app.build, than: newest.version) { return .unknown(.olderFeed) }
         guard Self.isNewer(newest.version, than: app.build) else { return .current(via: .sparkle) }
-        let short = newest.short.split(separator: " ").first.map(String.init) ?? newest.version
+        let short = newest.displayVersion
         return .outdated(to: short == app.number ? "\(short) (\(newest.version))" : short, via: .sparkle)
+    }
+
+    func excludes(_ version: String, system: String, arm: Bool) -> Bool {
+        let key = Updates.versionKey(version)
+        let matches = items.filter { Updates.versionKey($0.displayVersion) == key }
+        return !matches.isEmpty && !matches.contains { $0.supports(system: system, arm: arm) }
     }
 
     /// As Sparkle's SUStandardVersionComparator: nothing after a dash counts, and 1.0b2 comes before 1.0.
@@ -69,7 +82,7 @@ extension Updates {
     static func feed<Feed>(_ run: Run, _ url: String, _ parse: (Data) -> Feed?) -> Feed? {
         func read(_ path: String) -> Feed? { FileManager.default.contents(atPath: path).flatMap(parse) }
         let folder = run.env.cacheDir + "/feeds"
-        let name = url.addingPercentEncoding(withAllowedCharacters: .alphanumerics)?.suffix(200) ?? ""   // a file name has at most 255 bytes
+        let name = SHA256.hash(data: Data(url.utf8)).map { String(format: "%02x", $0) }.joined()
         let cached = "\(folder)/\(name)", fresh = cached + ".new"
         if let changed = (try? FileManager.default.attributesOfItem(atPath: cached))?[.modificationDate] as? Date,
            (0..<feedCacheSeconds).contains(Date().timeIntervalSince(changed)), let feed = read(cached) { return feed }

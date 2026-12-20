@@ -18,11 +18,11 @@ struct CaskCatalog {
     private(set) var titles: [String: [Cask]] = [:]
     /// The names, as installed, of the apps brew itself installed here.
     private(set) var brewed: Set<String> = []
-    /// "Name.app" by the installed cask's own name → the ids it quits: a pkg or an installer does not say which app it installs.
-    private var installedTitles: [String: Set<String>] = [:]
+    /// Installers without an app artifact need both a filename and a matching bundle id.
+    private var installerIDs: [String: Set<String>] = [:]
 
     func installed(_ file: String, id: String) -> Bool {
-        brewed.contains(file) || (!id.isEmpty && installedTitles[file]?.contains(id) == true)
+        brewed.contains(file) || (!id.isEmpty && installerIDs[file]?.contains(id) == true)
     }
 
     /// The catalog on this Mac, refreshed when Homebrew has a newer one; a failed download keeps the last copy.
@@ -61,11 +61,19 @@ struct CaskCatalog {
             default: return nil
             }
             let version = String((cask["version"] ?? .string("")).pythonString.split(separator: ",", omittingEmptySubsequences: false).first ?? "")
-            let found = Cask(token: token, version: version, quits: artifacts.flatMap { items($0["uninstall"]) }.flatMap { strings($0["quit"]) })
+            let uninstall = artifacts.flatMap { items($0["uninstall"]) }
+            let found = Cask(token: token, version: version, quits: uninstall.flatMap { strings($0["quit"]) })
             // "@": a beta or another channel of the same app
             let isChannel = token.contains("@")
-            if installed.contains(token) {
-                for title in strings(cask["name"]) { catalog.installedTitles[title + ".app", default: []].formUnion(found.quits) }
+            if installed.contains(token), !found.quits.isEmpty,
+               !artifacts.contains(where: { $0["app"]?.isTruthy == true }),
+               artifacts.contains(where: { $0["pkg"]?.isTruthy == true || $0["installer"]?.isTruthy == true }) {
+                var files = strings(cask["name"]).map { $0 + ".app" }
+                let deletions = uninstall.flatMap { strings($0["delete"]) }
+                for path in deletions where path.hasSuffix(".app") && (path.hasPrefix("/Applications/") || path.hasPrefix("$APPDIR/")) {
+                    files.append((path as NSString).lastPathComponent)
+                }
+                for file in files { catalog.installerIDs[file, default: []].formUnion(found.quits) }
             }
             if !isChannel, !found.quits.isEmpty { for title in strings(cask["name"]) { catalog.titles[title, default: []].append(found) } }
             for artifact in artifacts {

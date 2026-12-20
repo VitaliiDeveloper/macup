@@ -98,6 +98,25 @@ final class AppsTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(CaskCatalog.read(makeRun(), path)).brewed, ["Brewed.app", "Renamed.app", "Beta.app"])
     }
 
+    func testInstallerUsesAppFileFromUninstallAndBundleID() throws {
+        let path = try catalog([
+            #"{"token":"macup-brewed","name":["Logitech Options+"],"artifacts":[{"installer":[{"script":{}}]},{"uninstall":[{"quit":["com.logi.optionsplus","com.logi.optionsplus.updater"],"delete":["/Applications/logioptionsplus.app","/Library/Logi"]}]}]}"#,
+        ])
+        let catalog = try XCTUnwrap(CaskCatalog.read(makeRun(), path))
+        XCTAssertTrue(catalog.installed("logioptionsplus.app", id: "com.logi.optionsplus"))
+        XCTAssertFalse(catalog.installed("logioptionsplus.app", id: "com.example.other"))
+        XCTAssertFalse(catalog.installed("Other.app", id: "com.logi.optionsplus"))
+    }
+
+    func testExplicitAppArtifactDoesNotClaimAnotherCopyWithTheCaskTitle() throws {
+        let path = try catalog([
+            #"{"token":"macup-beta@beta","name":["Alfred"],"artifacts":[{"app":["Alfred 5.app"]},{"uninstall":[{"quit":"com.runningwithcrayons.Alfred"}]}]}"#,
+        ])
+        let catalog = try XCTUnwrap(CaskCatalog.read(makeRun(), path))
+        XCTAssertTrue(catalog.installed("Alfred 5.app", id: "com.runningwithcrayons.Alfred"))
+        XCTAssertFalse(catalog.installed("Alfred.app", id: "com.runningwithcrayons.Alfred"))
+    }
+
     func testInstalledPackageNeedsBothNameAndBundleID() throws {
         let path = try catalog([
             #"{"token":"macup-brewed","name":["Pkg"],"artifacts":[{"pkg":["Pkg.pkg"]},{"uninstall":[{"quit":["com.example.pkg"]}]}]}"#,

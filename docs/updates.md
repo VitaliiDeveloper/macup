@@ -22,7 +22,7 @@ macOS updates are reported, never installed ([`check.macos_updates`](checks.md#u
 
 1. **Its Sparkle feed** (`SUFeedURL`). Versions for another macOS, another chip or Windows are skipped, and so are betas, unless the installed build is one: then the next beta counts.
 2. **Its `app-update.yml`** (Electron): `latest-mac.yml` on the developer's server, or in the latest GitHub release. Other services (Amazon S3, …) are not read.
-3. **The Homebrew cask catalog**, by the app's name, or by the cask's name together with the bundle id.
+3. **The Homebrew cask catalog**, by the app's name, or by the cask's name together with the bundle id. A version the app's Sparkle feed has only for another macOS or chip is not taken from here either.
 
 - **What goes out:** requests to the addresses the apps themselves name, only over https; an `http` feed is skipped. Feeds are kept for 3 hours in `~/Library/Caches/macup/feeds`. After three servers that do not answer in time, the run asks no more of them.
 - **No guessing:** when every source is older than the installed app, cannot be read or does not know the app, the app is listed as one macup cannot compare, never as up to date.

@@ -101,9 +101,11 @@ final class AppsTests: XCTestCase {
     func testInstalledPackageNeedsBothNameAndBundleID() throws {
         let path = try catalog([
             #"{"token":"macup-brewed","name":["Pkg"],"artifacts":[{"pkg":["Pkg.pkg"]},{"uninstall":[{"quit":["com.example.pkg"]}]}]}"#,
+            #"{"token":"macup-renamed","name":["Script"],"artifacts":[{"installer":[{"script":{}}]},{"uninstall":[{"quit":"com.example.script"}]}]}"#,
         ])
         let catalog = try XCTUnwrap(CaskCatalog.read(makeRun(), path))
         XCTAssertTrue(catalog.installed("Pkg.app", id: "com.example.pkg"))
+        XCTAssertTrue(catalog.installed("Script.app", id: "com.example.script"), "a cask with its own installer names no app either")
         XCTAssertFalse(catalog.installed("Pkg.app", id: "com.example.other"))
         XCTAssertFalse(catalog.installed("Other.app", id: "com.example.pkg"))
     }

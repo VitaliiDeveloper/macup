@@ -1391,9 +1391,13 @@
     "uk": "у каталозі Homebrew кілька програм з такою назвою",
     "ru": "в каталоге Homebrew несколько приложений с таким именем"
   },
-  "the Homebrew catalog gives no version for it": {
-    "uk": "у каталозі Homebrew немає її версії",
-    "ru": "в каталоге Homebrew нет его версии"
+  "the Homebrew catalog says latest instead of a version number": {
+    "uk": "у каталозі Homebrew замість номера версії стоїть latest",
+    "ru": "в каталоге Homebrew вместо номера версии стоит latest"
+  },
+  "its version in the Homebrew catalog begins with another number: another major version, or another numbering": {
+    "uk": "її версія в каталозі Homebrew починається з іншого числа: це інша основна версія або інша нумерація",
+    "ru": "его версия в каталоге Homebrew начинается с другого числа: это другая основная версия или другая нумерация"
   },
   "the Homebrew catalog is behind the installed version": {
     "uk": "версія в каталозі Homebrew старіша за встановлену",

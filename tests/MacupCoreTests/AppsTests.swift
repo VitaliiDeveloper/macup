@@ -173,7 +173,7 @@ final class AppsTests: XCTestCase {
         func answer(_ name: String, _ version: String, build: String = "") -> AppAnswer { catalog.answer(InstalledApp(name: name, path: "", version: version, build: build)) }
         XCTAssertEqual(answer("zoom.us", "7.2.4 (90001)", build: "7.2.4.90001"), .outdated(to: "7.2.5.90525", via: .cask))
         XCTAssertEqual(answer("zoom.us", "7.2.5 (90525)", build: "7.2.5.90525"), .current(via: .cask), "the catalog has the build")
-        XCTAssertEqual(answer("Navigator", "2.7"), .unknown(.noCatalogVersion))
+        XCTAssertEqual(answer("Navigator", "2.7"), .unknown(.otherNumbering))
         XCTAssertEqual(answer("Excel", "16.0"), .unknown(.notInCatalog), "one of several apps")
         XCTAssertEqual(answer("Uninstaller", "4.0"), .unknown(.notInCatalog), "not directly in the apps folder")
     }

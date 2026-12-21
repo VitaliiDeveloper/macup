@@ -123,7 +123,7 @@ struct CaskCatalog {
         let newest = Updates.versionKey(new)
         guard !newest.isEmpty else { return .unknown(.noCatalogVersion) }   // "latest"
         // the cask may number the whole package: Anaconda 2026.07 says nothing about its Anaconda-Navigator 2.7
-        if byFile, newest.first != Updates.versionKey(have).first { return .unknown(.noCatalogVersion) }
+        if byFile, newest.first != Updates.versionKey(have).first { return .unknown(.otherNumbering) }
         if newest == Updates.versionKey(app.build) { return .current(via: .cask) }   // 7.2.5.90525 is Zoom's "7.2.5 (90525)"
         if Updates.isNewer(new, than: have) { return .outdated(to: new, via: .cask) }
         return Updates.isNewer(have, than: new) ? .unknown(.olderSource) : .current(via: .cask)

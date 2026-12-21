@@ -18,7 +18,7 @@ public enum AppAnswer: Equatable {
 
     /// Why there is no answer: `rawValue` for --json, `text` for people.
     public enum Reason: String {
-        case noVersion = "no_version", notInCatalog = "not_in_catalog", severalCasks = "several_casks", noCatalogVersion = "no_catalog_version", olderSource = "older_source"
+        case noVersion = "no_version", notInCatalog = "not_in_catalog", severalCasks = "several_casks", noCatalogVersion = "no_catalog_version", otherNumbering = "other_numbering", olderSource = "older_source"
         case noCatalog = "no_catalog", feedNotHTTPS = "feed_not_https", noFeed = "feed_unavailable", noFeedVersion = "no_feed_version", olderFeed = "older_feed", otherFeed = "feed_unsupported"
 
         var text: String {
@@ -26,7 +26,8 @@ public enum AppAnswer: Equatable {
             case .noVersion: "the app does not say its version"
             case .notInCatalog: "not in the Homebrew catalog"
             case .severalCasks: "the Homebrew catalog has several apps with this name"
-            case .noCatalogVersion: "the Homebrew catalog gives no version for it"
+            case .noCatalogVersion: "the Homebrew catalog says latest instead of a version number"
+            case .otherNumbering: "its version in the Homebrew catalog begins with another number: another major version, or another numbering"
             case .olderSource: "the Homebrew catalog is behind the installed version"
             case .noCatalog: "the Homebrew catalog could not be read"
             case .feedNotHTTPS: "its update feed is not https"

@@ -18,7 +18,7 @@ struct CaskCatalog {
     private(set) var titles: [String: [Cask]] = [:]
     /// The names, as installed, of the apps brew itself installed here.
     private(set) var brewed: Set<String> = []
-    /// Installers without an app artifact need both a filename and a matching bundle id.
+    /// "Name.app" by the name of an installed cask that does not say which app it installs → the bundle ids it quits.
     private var installerIDs: [String: Set<String>] = [:]
 
     func installed(_ file: String, id: String) -> Bool {
@@ -65,15 +65,15 @@ struct CaskCatalog {
             let found = Cask(token: token, version: version, quits: uninstall.flatMap { strings($0["quit"]) })
             // "@": a beta or another channel of the same app
             let isChannel = token.contains("@")
-            if installed.contains(token), !found.quits.isEmpty,
+            if installed.contains(token),
                !artifacts.contains(where: { $0["app"]?.isTruthy == true }),
                artifacts.contains(where: { $0["pkg"]?.isTruthy == true || $0["installer"]?.isTruthy == true }) {
-                var files = strings(cask["name"]).map { $0 + ".app" }
+                // what brew deletes with the cask is the cask's, also when it names no bundle id (Zoom) or another's (Microsoft Teams)
                 let deletions = uninstall.flatMap { strings($0["delete"]) }
                 for path in deletions where path.hasSuffix(".app") && (path.hasPrefix("/Applications/") || path.hasPrefix("$APPDIR/")) {
-                    files.append((path as NSString).lastPathComponent)
+                    catalog.brewed.insert((path as NSString).lastPathComponent)
                 }
-                for file in files { catalog.installerIDs[file, default: []].formUnion(found.quits) }
+                for title in strings(cask["name"]) { catalog.installerIDs[title + ".app", default: []].formUnion(found.quits) }
             }
             if !isChannel, !found.quits.isEmpty { for title in strings(cask["name"]) { catalog.titles[title, default: []].append(found) } }
             for artifact in artifacts {

@@ -98,13 +98,17 @@ final class AppsTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(CaskCatalog.read(makeRun(), path)).brewed, ["Brewed.app", "Renamed.app", "Beta.app"])
     }
 
-    func testInstallerUsesAppFileFromUninstallAndBundleID() throws {
+    func testAnInstallerOwnsTheAppFilesItsUninstallDeletes() throws {
         let path = try catalog([
             #"{"token":"macup-brewed","name":["Logitech Options+"],"artifacts":[{"installer":[{"script":{}}]},{"uninstall":[{"quit":["com.logi.optionsplus","com.logi.optionsplus.updater"],"delete":["/Applications/logioptionsplus.app","/Library/Logi"]}]}]}"#,
+            #"{"token":"macup-renamed","name":["Zoom"],"artifacts":[{"pkg":["zoom.pkg"]},{"uninstall":[{"delete":["/Applications/zoom.us.app","/Library/Audio/ZoomHelper.app"]}]}]}"#,
+            #"{"token":"macup-other","name":["Other"],"artifacts":[{"pkg":["other.pkg"]},{"uninstall":[{"delete":"/Applications/NotInstalled.app"}]}]}"#,
         ])
         let catalog = try XCTUnwrap(CaskCatalog.read(makeRun(), path))
         XCTAssertTrue(catalog.installed("logioptionsplus.app", id: "com.logi.optionsplus"))
-        XCTAssertFalse(catalog.installed("logioptionsplus.app", id: "com.example.other"))
+        XCTAssertTrue(catalog.installed("zoom.us.app", id: "us.zoom.xos"), "the cask names no bundle id")
+        XCTAssertFalse(catalog.installed("ZoomHelper.app", id: "us.zoom.helper"), "not in the apps folder")
+        XCTAssertFalse(catalog.installed("NotInstalled.app", id: "com.example.other"))
         XCTAssertFalse(catalog.installed("Other.app", id: "com.logi.optionsplus"))
     }
 

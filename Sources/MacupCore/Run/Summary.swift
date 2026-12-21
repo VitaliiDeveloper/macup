@@ -159,7 +159,7 @@ enum Summary {
             + "\"updated\":\(JSON.array(run.updated)),\"skipped_open\":\(JSON.array(run.skipped)),\"needs_attention\":\(JSON.array(out.warnings)),"
             // "log" stays for older readers: the command output is at the end of the report now
             + "\"failed_steps\":\(out.errors),\"newer_macup\":\"\(JSON.str(newer))\",\"report\":\"\(report)\",\"log\":\"\(report)\",\"items\":[\(items)],"
-            + "\"outcomes\":\(Cleanup.outcomesJSON(run, full: full)),\"cleanable\":\(Cleanup.json(run))\(full ? run.eventFieldsJSON : "")}"
+            + "\"outcomes\":\(Cleanup.outcomesJSON(run, full: full)),\"cleanable\":\(Cleanup.json(run))\(full ? run.eventFieldsJSON : run.arguments.apps ? ",\"updates\":" + run.updatesJSON : "")}"
     }
 
     static func terminal(_ run: Run, freeAfter: Int64, percent: Int64, newer: String, took: String) {

@@ -4,6 +4,7 @@ Just type  {B}macup{N}  to get a menu.
 
 Commands
   macup check        Check everything, then pick what to clean (or nothing)
+  macup apps         Which apps outside Homebrew and the App Store have a newer version (installs nothing)
   macup all          Update tools + safe cleanup + checks
   macup update       Updates only (plus checks)
   macup clean        Cleanup only (plus checks)

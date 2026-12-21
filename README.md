@@ -64,6 +64,7 @@ Everything it [updates](docs/updates.md), [cleans](docs/what-it-cleans.md) and [
 | `macup all` | Update, clean up to your level, check |
 | `macup clean --level standard` | Clean more |
 | `macup check --deep` | Find what fills the disk |
+| `macup apps` | Which apps that update themselves are behind |
 | `macup history` | Trends across runs |
 | `macup` | Interactive menu |
 

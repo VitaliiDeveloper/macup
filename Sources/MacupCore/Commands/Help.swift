@@ -11,6 +11,7 @@ public enum Help {
 
             Команди
               macup check        Перевірити все, потім вибрати, що почистити (або нічого)
+              macup apps         Які програми поза Homebrew і App Store мають новішу версію (нічого не встановлює)
               macup all          Оновити інструменти + безпечна чистка + перевірки
               macup update       Лише оновлення (плюс перевірки)
               macup clean        Лише чистка (плюс перевірки)
@@ -55,6 +56,7 @@ public enum Help {
 
             Команды
               macup check        Проверить всё, потом выбрать, что почистить (или ничего)
+              macup apps         У каких приложений вне Homebrew и App Store есть новая версия (ничего не устанавливает)
               macup all          Обновить инструменты + безопасная очистка + проверки
               macup update       Только обновления (плюс проверки)
               macup clean        Только очистка (плюс проверки)
@@ -99,6 +101,7 @@ public enum Help {
 
             Commands
               macup check        Check everything, then pick what to clean (or nothing)
+              macup apps         Which apps outside Homebrew and the App Store have a newer version (installs nothing)
               macup all          Update tools + safe cleanup + checks
               macup update       Updates only (plus checks)
               macup clean        Cleanup only (plus checks)

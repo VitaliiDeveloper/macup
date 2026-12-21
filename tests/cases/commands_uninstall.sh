@@ -119,7 +119,7 @@ grok_check '{"currentVersion":"1.0.70","latestVersion":null,"installer":"interna
 # --- apps outside Homebrew: compared with the cached cask catalog (the download fails here, so the cache is used)
 printf '#!/bin/bash\nexit 1\n' >"$work/gbin/curl"; chmod +x "$work/gbin/curl"; fakes "$work/gbin" brew   # brew list --cask: never the real one
 home="$work/apps"; mkdir -p "$home/.config/macup" "$home/Library/Caches/macup"; printf 'language = en\n' >"$home/.config/macup/config"
-apps_check(){ env MACUP_PATH=keep HOME="$home" PATH="$work/gbin:$PATH" macup_run check --only update.apps --no-color </dev/null 2>&1; }
+apps_check(){ env MACUP_PATH=keep MACUP_APPS="$home/Applications" HOME="$home" PATH="$work/gbin:$PATH" macup_run check --only update.apps --no-color </dev/null 2>&1; }
 apps_check | grep -q 'Apps outside Homebrew and the App Store: could not check' && pass "apps: no catalog is said" || fail "apps: no catalog"
 for app in MacupOld:1.0 MacupNew:2.0 MacupMas:1.0 MacupTwin:1.0; do
   mkdir -p "$home/Applications/${app%:*}.app/Contents"
@@ -130,7 +130,7 @@ cask(){ printf '{"token":"%s","version":"%s","artifacts":[{"app":["%s.app"]}]}' 
 printf '[%s,%s,%s,%s,%s,%s]' "$(cask macup-old 2.0,abc MacupOld)" "$(cask macup-old@beta 3.0 MacupOld)" "$(cask macup-new 2.0 MacupNew)" \
   "$(cask macup-mas 2.0 MacupMas)" "$(cask macup-twin 2.0 MacupTwin)" "$(cask macup-twin-desktop 7.0 MacupTwin)" >"$home/Library/Caches/macup/cask.json"
 out=$(apps_check)
-echo "$out" | grep -q 'Apps with a newer version: 1 (MacupOld) ' && echo "$out" | grep -q 'MacupOld 1.0 → 2.0$' && ! echo "$out" | grep -qE 'MacupNew|MacupMas|MacupTwin' \
+echo "$out" | grep -q 'Apps with a newer version: 1 (MacupOld) ' && echo "$out" | grep -q 'MacupOld 1.0 → 2.0 (Homebrew catalog)$' && ! echo "$out" | grep -qE 'MacupNew|MacupMas|MacupTwin' \
   && pass "apps: only the app behind its catalog version is listed" || { fail "apps: list"; echo "$out" | head; }
 
 # --- stale node_modules (opt-in): the project untouched for 90 days loses it, the fresh one keeps it; it used to say "cleaned" and delete nothing

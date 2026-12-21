@@ -55,13 +55,30 @@ public struct UpdateItem: Equatable {
     public var to = ""
     /// The app's bundle; empty for macOS.
     public var path = ""
+    /// For an app that updates itself, which source knew the version: `AppAnswer.Source`.
+    public var via = ""
 
     public var json: String {
         var out = "{\"source\":\"\(source)\",\"name\":\"\(JSON.text(name))\""
         if !from.isEmpty { out += ",\"from\":\"\(JSON.text(from))\"" }
         if !to.isEmpty { out += ",\"to\":\"\(JSON.text(to))\"" }
         if !path.isEmpty { out += ",\"path\":\"\(JSON.text(path))\"" }
+        if !via.isEmpty { out += ",\"via\":\"\(via)\"" }
         return out + "}"
+    }
+}
+
+extension InstalledApp {
+    /// No state for an app somebody else updates.
+    func json(_ answer: AppAnswer?) -> String {
+        var fields = [("name", name), ("path", path), ("id", id), ("version", version), ("origin", origin.rawValue)]
+        switch answer {
+        case .outdated(let new, let via)?: fields += [("state", "outdated"), ("to", new), ("via", via.rawValue)]
+        case .current(let via)?: fields += [("state", "current"), ("via", via.rawValue)]
+        case .unknown(let reason)?: fields += [("state", "unknown"), ("reason", reason.rawValue)]
+        case nil: break
+        }
+        return "{" + fields.filter { !$0.1.isEmpty }.map { "\"\($0.0)\":\"\(JSON.text($0.1))\"" }.joined(separator: ",") + "}"
     }
 }
 

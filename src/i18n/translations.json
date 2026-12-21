@@ -1303,9 +1303,9 @@
     "uk": "Antigravity CLI (agy update)",
     "ru": "Antigravity CLI (agy update)"
   },
-  "Apps outside Homebrew and the App Store that update themselves (only reported)": {
-    "uk": "Програми поза Homebrew і App Store, що оновлюються самі (лише звіт)",
-    "ru": "Приложения вне Homebrew и App Store, которые обновляются сами (только отчёт)"
+  "Apps outside Homebrew and the App Store: their own update feeds and Homebrew's catalog (only reported)": {
+    "uk": "Програми поза Homebrew і App Store: їхні власні джерела оновлень і каталог Homebrew (лише звіт)",
+    "ru": "Приложения вне Homebrew и App Store: их собственные источники обновлений и каталог Homebrew (только отчёт)"
   },
   "Apps outside Homebrew and the App Store": {
     "uk": "Програми поза Homebrew і App Store",
@@ -1315,9 +1315,93 @@
     "uk": "Програми з новішою версією: %s (%s) — відкрийте або перезапустіть їх, щоб оновити",
     "ru": "Приложения с более новой версией: %s (%s) — откройте или перезапустите их, чтобы обновить"
   },
-  "Apps outside Homebrew and the App Store: up to date (%s checked)": {
-    "uk": "Програми поза Homebrew і App Store: актуальні (перевірено: %s)",
-    "ru": "Приложения вне Homebrew и App Store: актуальны (проверено: %s)"
+  "To let Homebrew update an app from now on, update it first, then run the command next to it": {
+    "uk": "Щоб надалі програму оновлював Homebrew, спершу оновіть її, а потім виконайте команду поруч із нею",
+    "ru": "Чтобы дальше приложение обновлял Homebrew, сначала обновите его, потом выполните команду рядом с ним"
+  },
+  "Apps up to date: %s": {
+    "uk": "Актуальні програми: %s",
+    "ru": "Актуальные приложения: %s"
+  },
+  "Apps macup cannot compare: %s": {
+    "uk": "Програми, які macup не може порівняти: %s",
+    "ru": "Приложения, которые macup не может сравнить: %s"
+  },
+  "App Store apps: %s, Homebrew: %s, Apple: %s — macup check looks at these": {
+    "uk": "Програми з App Store: %s, Homebrew: %s, Apple: %s — їх перевіряє macup check",
+    "ru": "Приложения из App Store: %s, Homebrew: %s, Apple: %s — их проверяет macup check"
+  },
+  "Part of %s can't be read: some apps may be missing here": {
+    "uk": "Частину %s не вдалося прочитати: деяких програм тут може бракувати",
+    "ru": "Часть %s не удалось прочитать: некоторых приложений здесь может не быть"
+  },
+  "Homebrew catalog": {
+    "uk": "каталог Homebrew",
+    "ru": "каталог Homebrew"
+  },
+  "the app does not say its version": {
+    "uk": "програма не повідомляє свою версію",
+    "ru": "приложение не сообщает свою версию"
+  },
+  "its own update feed": {
+    "uk": "власне джерело оновлень",
+    "ru": "собственный источник обновлений"
+  },
+  "the Homebrew catalog could not be read": {
+    "uk": "не вдалося прочитати каталог Homebrew",
+    "ru": "не удалось прочитать каталог Homebrew"
+  },
+  "its update feed is not https": {
+    "uk": "її джерело оновлень не https",
+    "ru": "его источник обновлений не https"
+  },
+  "its update feed could not be read": {
+    "uk": "не вдалося прочитати її джерело оновлень",
+    "ru": "не удалось прочитать его источник обновлений"
+  },
+  "its update feed has no version for this Mac": {
+    "uk": "у її джерелі оновлень немає версії для цього Mac",
+    "ru": "в его источнике обновлений нет версии для этого Mac"
+  },
+  "its update feed is behind the installed version": {
+    "uk": "її джерело оновлень відстає від встановленої версії",
+    "ru": "его источник обновлений отстаёт от установленной версии"
+  },
+  "Homebrew's catalog could not be read: only apps with their own update feed are checked": {
+    "uk": "Не вдалося прочитати каталог Homebrew: перевірено лише програми з власним джерелом оновлень",
+    "ru": "Не удалось прочитать каталог Homebrew: проверены только приложения с собственным источником обновлений"
+  },
+  "Update feeds skipped, not https: %s": {
+    "uk": "Пропущено джерела оновлень без https: %s",
+    "ru": "Пропущены источники обновлений без https: %s"
+  },
+  "GitHub releases": {
+    "uk": "релізи на GitHub",
+    "ru": "релизы на GitHub"
+  },
+  "macup can't read its kind of update source": {
+    "uk": "macup не вміє читати таке джерело оновлень",
+    "ru": "macup не умеет читать такой источник обновлений"
+  },
+  "not in the Homebrew catalog": {
+    "uk": "немає в каталозі Homebrew",
+    "ru": "нет в каталоге Homebrew"
+  },
+  "the Homebrew catalog has several apps with this name": {
+    "uk": "у каталозі Homebrew кілька програм з такою назвою",
+    "ru": "в каталоге Homebrew несколько приложений с таким именем"
+  },
+  "the Homebrew catalog says latest instead of a version number": {
+    "uk": "у каталозі Homebrew замість номера версії стоїть latest",
+    "ru": "в каталоге Homebrew вместо номера версии стоит latest"
+  },
+  "its version in the Homebrew catalog begins with another number: another major version, or another numbering": {
+    "uk": "її версія в каталозі Homebrew починається з іншого числа: це інша основна версія або інша нумерація",
+    "ru": "его версия в каталоге Homebrew начинается с другого числа: это другая основная версия или другая нумерация"
+  },
+  "the Homebrew catalog is behind the installed version": {
+    "uk": "версія в каталозі Homebrew старіша за встановлену",
+    "ru": "версия в каталоге Homebrew старее установленной"
   },
   "%s: could not check for updates": {
     "uk": "%s: не вдалося перевірити оновлення",

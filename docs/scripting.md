@@ -19,6 +19,7 @@ Add `--events` to either command to get the run as it goes, one JSON object per 
 | `macup check --json` | One object, [below](#the-check-object) |
 | `macup clean --pick key,… --json` | Cleans exactly the items with these keys, opt-in and aggressive ones too, runs no update and no check, and prints the same object with [`outcomes`](#what-a-pick-returns) |
 | `macup all --json`, `update`, `clean` | The same object after the run; `cleanable` is empty |
+| `macup apps --json` | The object of a check with nothing to clean, and `updates`: which apps that update themselves are behind (`items`, with `via`), which could not be compared (`not_compared`) and every app with its state (`apps`). The fields: [events.md](events.md#new-fields-of-the-result) |
 | `macup tasks --json` | Every task: `id`, `group`, `default`, `on`, `text`; and the path of the config |
 | `macup history --json` | The runs of `history.csv` as objects, with `trashed_kb`, `by` (`app`, `schedule`, `terminal`) and `report` |
 | `macup reports --json` | `folder`, `count`, `kb`, and `reports`: each with `file`, `date`, `mode` and `kb` |

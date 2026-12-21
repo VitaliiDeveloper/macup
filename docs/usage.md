@@ -18,6 +18,7 @@ Plain `macup` opens a menu:
 |---|---|
 | `macup` | Interactive menu (outside a terminal it only prints help) |
 | `macup check` | Check updates, health and security, list what can be cleaned, let you pick |
+| `macup apps` | Which apps outside Homebrew and the App Store are outdated, up to date or unknown, and why. Only looks: it installs nothing, and other command words on the line are ignored |
 | `macup all` | Updates + cleanup up to your level + checks |
 | `macup update` | Updates + checks |
 | `macup clean` | Cleanup + checks |

@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-/// App Store apps through mas, and apps from a download that are behind Homebrew's cask catalog.
+/// App Store apps through mas or Apple's lookup, and how versions are compared.
 extension Updates {
     static func appStore(_ run: Run) {
         let out = run.out, shell = run.shell
@@ -169,115 +169,8 @@ extension Updates {
         return text.replacingCharacters(in: arrow, with: " → ")
     }
 
-
-    /// Apps installed from a download update themselves; macup only says which are behind the Homebrew catalog.
-    static func apps(_ run: Run) {
-        let out = run.out, label = "Apps outside Homebrew and the App Store"
-        out.step(label)
-        let catalog = run.env.cacheDir + "/cask.json", fresh = catalog + ".new"
-        try? FileManager.default.createDirectory(atPath: run.env.cacheDir, withIntermediateDirectories: true)
-        // -z: downloads the catalog (about 20 MB) only when it changed; a failed download keeps the last copy
-        let ifNewer = Files.hasContent(catalog) ? ["-z", catalog] : []
-        let curl = ["curl", "-fsSL", "--compressed", "--max-time", "60"] + ifNewer + ["-o", fresh, "https://formulae.brew.sh/api/cask.json"]
-        if run.shell.tl(0, curl, stderr: .null) == 0, Files.hasContent(fresh) { rename(fresh, catalog) }
-        unlink(fresh)
-        guard Files.hasContent(catalog), let (checked, behind, updates) = appsBehind(run, catalog) else {
-            run.source("app", Files.hasContent(catalog) ? "unavailable" : "offline")
-            out.warn("%s: could not check for updates", out.i18n.translate(label))
-            return
-        }
-        run.source("app", "ok")
-        for update in updates { run.found(update) }
-        if !behind.isEmpty {
-            // the names go into the warning itself: the summary shows warnings without their detail lines
-            let names = behind.map { $0.replacing(#/ [^ ]+ → [^ ]+$/#, with: "") }
-            out.warn("Apps with a newer version: %s (%s) — open or restart them to update", String(behind.count), names.joined(separator: ",").replacingOccurrences(of: ",", with: ", "))
-            run.lines(behind.joined(separator: "\n"))
-        } else if checked > 0 {
-            out.ok("Apps outside Homebrew and the App Store: up to date (%s checked)", String(checked))
-        }
-    }
-
-    /// 2.9's inline Python: how many apps were compared with the catalog, and "App have → new" for those behind it.
-    /// nil where Python would stop with an error.
-    static func appsBehind(_ run: Run, _ catalog: String) -> (checked: Int, behind: [String], updates: [UpdateItem])? {
-        // a brew that does not answer leaves its casks unknown: they would all look like apps outside Homebrew
-        guard let listed = run.shell.capture(["brew", "list", "--cask"], seconds: run.probeSeconds) else { return nil }
-        let brewed = Set(listed.output.split(whereSeparator: \.isWhitespace).map(String.init))
-        var casks: [JSONValue] = []
-        switch JSONValue.parse(file: catalog) {
-        case .array(let items)?: casks = items
-        case .string("")?: break   // Python iterates nothing in these
-        case .object(let entries)? where entries.isEmpty: break
-        default: return nil
-        }
-        // app name → (token, version) of each cask that installs it, as code points: a name is a key exactly as Python has it
-        var byApp: [[Unicode.Scalar]: [(token: String, version: String)]] = [:]
-        for cask in casks {
-            guard case .object = cask, let token = cask["token"]?.string else { return nil }
-            if token.contains("@") { continue }   // beta and other channels of the same app
-            var artifacts: [JSONValue] = []
-            switch cask["artifacts"] {
-            case .array(let items)?: artifacts = items
-            case nil, .string("")?: break   // Python iterates nothing in these
-            case .object(let entries)? where entries.isEmpty: break
-            default: return nil
-            }
-            let version = String((cask["version"] ?? .string("")).pythonString.split(separator: ",", omittingEmptySubsequences: false).first ?? "")
-            for artifact in artifacts {
-                guard case .object = artifact else { return nil }
-                var app: String?
-                switch artifact["app"] {
-                case .array(let names)?: app = names.first?.string
-                case .string(let name)? where !name.isEmpty: app = String(name.unicodeScalars.first!)
-                case let other? where other.isTruthy: return nil
-                default: break
-                }
-                if let app { byApp[Array(app.unicodeScalars), default: []].append((token, version)) }
-            }
-        }
-        // brew upgrade covers casks brew installed; two casks with one app name and different versions are different apps (Telegram)
-        var latest: [[Unicode.Scalar]: String] = [:]
-        for (app, found) in byApp where !found.contains(where: { brewed.contains($0.token) }) && Set(found.map { Array($0.version.unicodeScalars) }).count == 1 {
-            latest[app] = found[0].version
-        }
-        var checked = 0, behind: [String] = [], updates: [UpdateItem] = []
-        for folder in ["/Applications", run.env.home + "/Applications"] where Run.isDirectory(folder) {
-            guard let names = (try? FileManager.default.contentsOfDirectory(atPath: folder))?.sorted(by: Names.codePointOrder) else { return nil }
-            for name in names {
-                let path = folder + "/" + name
-                guard let new = latest[Array(name.unicodeScalars)], !Run.isDirectory(path + "/Contents/_MASReceipt") else { continue }
-                guard let data = FileManager.default.contents(atPath: path + "/Contents/Info.plist"),
-                      let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) else { continue }
-                guard let info = plist as? [String: Any] else { return nil }
-                let have = String(bundleVersion(info).split(separator: " ", omittingEmptySubsequences: false).first ?? "")
-                if have.isEmpty || new == "latest" { continue }
-                checked += 1
-                if versionKey(have).lexicographicallyPrecedes(versionKey(new)) {
-                    let app = String(String.UnicodeScalarView(name.unicodeScalars.dropLast(4)))
-                    behind.append("\(app) \(have) → \(new)")
-                    updates.append(UpdateItem(source: "app", name: app, from: have, to: new, path: path))
-                }
-            }
-        }
-        return (checked, behind, updates)
-    }
-
-    /// `str(CFBundleShortVersionString or CFBundleVersion or "")`
-    private static func bundleVersion(_ info: [String: Any]) -> String {
-        for key in ["CFBundleShortVersionString", "CFBundleVersion"] {
-            switch info[key] {
-            case let text as String where !text.isEmpty: return text
-            case let number as NSNumber where number.doubleValue != 0:
-                if CFGetTypeID(number) == CFBooleanGetTypeID() { return "True" }
-                return CFNumberIsFloatType(number) ? JSONValue.number("\(number.doubleValue)").pythonString : number.stringValue
-            default: continue
-            }
-        }
-        return ""
-    }
-
-    /// `[int(x) for x in re.findall(r"\d+", version)]`, each number as its digits without leading zeros, compared by length first.
+    /// `[int(x) for x in re.findall(r"\d+", version)]`, each number as its digits without leading zeros, compared by length first;
+    /// zeros at the end are left out, so 2.0 is 2.0.0.
     static func versionKey(_ version: String) -> [VersionNumber] {
         var numbers: [VersionNumber] = [], digits: [UInt32] = []
         for scalar in version.unicodeScalars + [" "] {
@@ -288,6 +181,7 @@ extension Updates {
                 digits = []
             }
         }
+        while numbers.last?.digits.isEmpty == true { numbers.removeLast() }
         return numbers
     }
 

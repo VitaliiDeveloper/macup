@@ -16,6 +16,8 @@ struct CaskCatalog {
     private(set) var casks: [String: [Cask]] = [:]
     /// The same by the cask's own name ("Tailscale"): a pkg does not say which app it installs.
     private(set) var titles: [String: [Cask]] = [:]
+    /// The same by the one app file a pkg's cask deletes, when neither of these finds it ("zoom.us.app" of the cask "Zoom").
+    private var deleted: [String: [Cask]] = [:]
     /// The names, as installed, of the apps brew itself installed here.
     private(set) var brewed: Set<String> = []
     /// "Name.app" by the name of an installed cask that does not say which app it installs → the bundle ids it quits.
@@ -65,15 +67,18 @@ struct CaskCatalog {
             let found = Cask(token: token, version: version, quits: uninstall.flatMap { strings($0["quit"]) })
             // "@": a beta or another channel of the same app
             let isChannel = token.contains("@")
-            if installed.contains(token),
-               !artifacts.contains(where: { $0["app"]?.isTruthy == true }),
+            if !artifacts.contains(where: { $0["app"]?.isTruthy == true }),
                artifacts.contains(where: { $0["pkg"]?.isTruthy == true || $0["installer"]?.isTruthy == true }) {
-                // what brew deletes with the cask is the cask's, also when it names no bundle id (Zoom) or another's (Microsoft Teams)
-                let deletions = uninstall.flatMap { strings($0["delete"]) }
-                for path in deletions where path.hasSuffix(".app") && (path.hasPrefix("/Applications/") || path.hasPrefix("$APPDIR/")) {
-                    catalog.brewed.insert((path as NSString).lastPathComponent)
+                let paths = uninstall.flatMap { strings($0["delete"]) }.filter { $0.hasSuffix(".app") && ($0.hasPrefix("/Applications/") || $0.hasPrefix("$APPDIR/")) }
+                if installed.contains(token) {
+                    // what brew deletes with the cask is the cask's, also when it names no bundle id (Zoom) or another's (Microsoft Teams)
+                    for path in paths { catalog.brewed.insert((path as NSString).lastPathComponent) }
+                    for title in strings(cask["name"]) { catalog.installerIDs[title + ".app", default: []].formUnion(found.quits) }
                 }
-                for title in strings(cask["name"]) { catalog.installerIDs[title + ".app", default: []].formUnion(found.quits) }
+                // of several apps, or in a folder of its own: often a helper or an uninstaller
+                if !isChannel, paths.count == 1, let path = paths.first as NSString?, ["/Applications", "$APPDIR"].contains(path.deletingLastPathComponent) {
+                    catalog.deleted[path.lastPathComponent, default: []].append(found)
+                }
             }
             if !isChannel, !found.quits.isEmpty { for title in strings(cask["name"]) { catalog.titles[title, default: []].append(found) } }
             for artifact in artifacts {
@@ -112,8 +117,14 @@ struct CaskCatalog {
         let named = !found.isEmpty
         // casks with one app name and different versions are different apps (Telegram): the bundle id tells which is this one
         if Set(found.map(\.version)).count != 1 { found = (named ? found : titles[app.name] ?? []).filter { $0.quits.contains(app.id) } }
-        guard let new = found.first?.version, Set(found.map(\.version)).count == 1 else { return .unknown(named ? .severalCasks : .notInCatalog) }
-        guard !Updates.versionKey(new).isEmpty else { return .unknown(.noCatalogVersion) }   // "latest"
+        let byFile = found.isEmpty && !named
+        if byFile { found = deleted[app.name + ".app"] ?? [] }
+        guard let new = found.first?.version, Set(found.map(\.version)).count == 1 else { return .unknown(named || !found.isEmpty ? .severalCasks : .notInCatalog) }
+        let newest = Updates.versionKey(new)
+        guard !newest.isEmpty else { return .unknown(.noCatalogVersion) }   // "latest"
+        // the cask may number the whole package: Anaconda 2026.07 says nothing about its Anaconda-Navigator 2.7
+        if byFile, newest.first != Updates.versionKey(have).first { return .unknown(.noCatalogVersion) }
+        if newest == Updates.versionKey(app.build) { return .current(via: .cask) }   // 7.2.5.90525 is Zoom's "7.2.5 (90525)"
         if Updates.isNewer(new, than: have) { return .outdated(to: new, via: .cask) }
         return Updates.isNewer(have, than: new) ? .unknown(.olderSource) : .current(via: .cask)
     }

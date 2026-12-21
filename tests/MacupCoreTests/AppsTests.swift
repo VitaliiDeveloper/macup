@@ -159,6 +159,25 @@ final class AppsTests: XCTestCase {
         XCTAssertEqual(answer("MacupNew", ""), .unknown(.noVersion))
     }
 
+    /// A pkg may also install an app with a version of its own: Anaconda 2026.07 comes with Anaconda-Navigator 2.7.
+    func testACaskIsAlsoFoundByTheOneAppFileItDeletes() throws {
+        func deleting(_ token: String, _ version: String, _ files: String) -> String {
+            #"{"token":"\#(token)","name":["\#(token)"],"version":"\#(version)","artifacts":[{"uninstall":[{"delete":\#(files)}]},{"pkg":["x.pkg"]}]}"#
+        }
+        let path = try catalog([
+            deleting("zoom", "7.2.5.90525", #"["/Applications/zoom.us.app","/Library/Audio/Zoom"]"#), deleting("zoom-two", "7.2.5.90525", #""/Applications/zoom.us.app""#),
+            deleting("zoom@beta", "7.9", #""/Applications/zoom.us.app""#), deleting("anaconda", "2026.07", #""/Applications/Navigator.app""#),
+            deleting("office", "16.1", #"["/Applications/Excel.app","/Applications/Shim.app"]"#), deleting("drive", "4.1", #""/Applications/Drive/Uninstaller.app""#),
+        ])
+        let catalog = try XCTUnwrap(CaskCatalog.read(makeRun(), path))
+        func answer(_ name: String, _ version: String, build: String = "") -> AppAnswer { catalog.answer(InstalledApp(name: name, path: "", version: version, build: build)) }
+        XCTAssertEqual(answer("zoom.us", "7.2.4 (90001)", build: "7.2.4.90001"), .outdated(to: "7.2.5.90525", via: .cask))
+        XCTAssertEqual(answer("zoom.us", "7.2.5 (90525)", build: "7.2.5.90525"), .current(via: .cask), "the catalog has the build")
+        XCTAssertEqual(answer("Navigator", "2.7"), .unknown(.noCatalogVersion))
+        XCTAssertEqual(answer("Excel", "16.0"), .unknown(.notInCatalog), "one of several apps")
+        XCTAssertEqual(answer("Uninstaller", "4.0"), .unknown(.notInCatalog), "not directly in the apps folder")
+    }
+
     /// A bundle id counts only with the cask's own name: some casks quit other apps too.
     func testACaskIsAlsoFoundByItsNameAndBundleID() throws {
         func quitting(_ token: String, _ version: String, _ artifact: String, _ quit: String) -> String {

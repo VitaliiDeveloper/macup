@@ -17,7 +17,7 @@ extension Cleaners {
             let root = roots[next]
             next += 1
             let pruned = Bash.lines(find(run, [root, "-maxdepth", "5", "-type", "d", "(", "-name", ".git", "-o", "-path", "*/.claude/worktrees"]
-                                              + artifactNames.flatMap { ["-o", "-name", $0] } + [")", "-prune", "-print"]))
+                                              + artifactNames.flatMap { ["-o", "-name", $0] } + [")", "-prune"]))
             for holder in pruned where Bash.ends(holder, "/.claude/worktrees") {
                 roots += (sortedNames(holder) ?? []).map { holder + "/" + $0 }.filter { run.safePaths.worktreePath($0) && realFolder($0) }
             }
@@ -32,8 +32,8 @@ extension Cleaners {
                 let project = Measure.parent(folder)
                 var pruned = ["-name", ".git", "-o", "-path", folder]
                 for other in real where other.utf8.starts(with: (project + "/").utf8) { pruned += ["-o", "-path", other] }
-                if !find(run, [project, "("] + pruned + [")", "-prune", "-o", "-type", "f", "-mtime", "-\(days)", "-print", "-quit"]).isEmpty { continue }
-                if !find(run, [folder, "-maxdepth", "2", "-mtime", "-\(days)", "-print", "-quit"]).isEmpty { continue }
+                if !foundNone(run, [project, "("] + pruned + [")", "-prune", "-o", "-type", "f", "-mtime", "-\(days)"]) { continue }
+                if !foundNone(run, [folder, "-maxdepth", "2", "-mtime", "-\(days)"]) { continue }
                 // a committed node_modules (vendored packages) is not something npm install brings back
                 guard run.shell.have("git"), !tracked(run, folder) else { continue }
                 if base(folder) == "node_modules" { modules += folder + "\n" } else { artifacts += folder + "\n" }
@@ -56,11 +56,10 @@ extension Cleaners {
     /// Anything but "not a git repository (or any of the parent directories)" keeps the folder: tracked files, a repository git
     /// refuses to read, or a worktree whose record is gone ("not a git repository: <path>").
     static func tracked(_ run: Run, _ folder: String) -> Bool {
-        let output = String(decoding: outputAndErrors(run, ["git", "-C", folder, "ls-files", "."]).output, as: UTF8.self)
-        guard !output.isEmpty else { return false }
-        var lines = Bash.lines(output)
-        if output.hasSuffix("\n") { lines.removeLast() }
-        return !(lines.first { !$0.contains("not a git repository (or any") } ?? "").isEmpty
+        let result = run.shell.timedCapture(run.log.stepSeconds, ["git", "-C", folder, "ls-files", "."], stdin: .null, errorsToo: true)
+        if result.status == 0 { return !result.data.isEmpty }
+        let message = String(decoding: result.data, as: UTF8.self)
+        return result.status != 128 || message != "fatal: not a git repository (or any of the parent directories): .git\n"
     }
 
     static let threeNumbers = try! NSRegularExpression(pattern: "[0-9]+\\.[0-9]+\\.[0-9]+")
@@ -74,7 +73,8 @@ extension Cleaners {
     /// global setting or in a project's pin file (.nvmrc, .tool-versions, …).
     static func oldVersions(_ run: Run) {
         guard run.taskAllowed("clean.old_versions") else { return }
-        let home = run.env.home, source = pinSources(run)
+        guard let source = pinSources(run) else { return }
+        let home = run.env.home
         // " a b  ": as bash builds them, so a version is looked up the same way
         let pins = " " + Set(matches(threeNumbers, in: source)).sorted().map { $0 + " " }.joined() + " "
         // a pin without the patch ("20.5" in an .nvmrc) means the newest installed 20.5.x
@@ -98,48 +98,66 @@ extension Cleaners {
         versions("Ruby", "rbenv", home + "/.rbenv/versions", 2)
         versions("Python", "pyenv", home + "/.pyenv/versions", 2)
         for (installs, manager) in [(home + "/.local/share/mise/installs", "mise"), (home + "/.asdf/installs", "asdf")] {
-            for tool in Names.glob(installs, "*") where Run.isDirectory(tool) {
+            for tool in Names.glob(installs, "*") where realFolder(tool) {
                 versions(base(tool), manager, tool, base(tool) == "node" ? 1 : 2)
             }
         }
     }
 
-    /// Everything a version pin can be in, in the order bash reads it: only the numbers in it matter, and two files read
-    /// one after the other can make one number together.
-    static func pinSources(_ run: Run) -> String {
+    static func pinSources(_ run: Run) -> String? {
         let home = run.env.home
-        func text(_ path: String) -> String { Bash.regularFileContents(path).map { String(decoding: $0, as: UTF8.self) } ?? "" }
-        func found(_ arguments: [String]) -> [String] { Bash.lines(find(run, arguments)).filter { !$0.isEmpty } }
+        var unreadable = false
+        func text(_ path: String) -> String {
+            var info = stat()
+            guard stat(path, &info) == 0 else {
+                if errno != ENOENT || Run.isSymlink(path) { unreadable = true }
+                return ""
+            }
+            guard info.st_mode & S_IFMT == S_IFREG, let data = FileManager.default.contents(atPath: path) else {
+                unreadable = true
+                return ""
+            }
+            return String(decoding: data, as: UTF8.self) + "\n"
+        }
+        func found(_ arguments: [String]) -> [String] {
+            guard let paths = findPaths(run, arguments) else { unreadable = true; return [] }
+            return paths
+        }
         var source = [".rbenv/version", ".pyenv/version", ".tool-versions", ".config/mise/config.toml"].map { text(home + "/" + $0) }.joined() + "\n"
-        source += found([home + "/.nvm/alias", "-type", "f"]).map(text).joined()   // default → lts/iron → x.y.z
+        let aliases = home + "/.nvm/alias"
+        if Run.isDirectory(aliases) { source += found([aliases, "-type", "f"]).map(text).joined() }
         // Volta's default Node; fnm's aliases and the version each open shell uses are links to the version folder
         source += text(home + "/.volta/tools/user/platform.json") + "\n"
         for link in [".local/share/fnm/aliases", ".fnm/aliases", ".local/state/fnm_multishells"].flatMap({ Names.glob(home + "/" + $0, "*") }) where Run.isSymlink(link) {
             source += ((try? FileManager.default.destinationOfSymbolicLink(atPath: link)) ?? "") + "\n"
         }
         // pipx, uv tools, poetry, pipenv, virtualenvwrapper, hatch
-        source += found([".local/pipx/venvs", ".local/share/uv/tools", "Library/Caches/pypoetry/virtualenvs", ".local/share/virtualenvs", ".virtualenvs",
-                         "Library/Application Support/hatch/env/virtual"].map { home + "/" + $0 } + ["-maxdepth", "3", "-name", "pyvenv.cfg"]).map(text).joined()
+        let environments = [".local/pipx/venvs", ".local/share/uv/tools", "Library/Caches/pypoetry/virtualenvs", ".local/share/virtualenvs", ".virtualenvs",
+                         "Library/Application Support/hatch/env/virtual"].map { home + "/" + $0 }.filter(Run.isDirectory)
+        if !environments.isEmpty { source += found(environments + ["-maxdepth", "3", "-name", "pyvenv.cfg"]).map(text).joined() }
         let roots = run.safePaths.projectRoots()
         func projectFiles(_ test: [String]) -> [String] {
-            Array(roots.flatMap { found([$0, "-maxdepth", "4", "(", "-name", "node_modules", "-o", "-name", ".git", ")", "-prune", "-o", "-type", "f"] + test + ["-print"]) }
-                .prefix(2000))
+            let files = roots.flatMap { found([$0, "-maxdepth", "4", "(", "-name", "node_modules", "-o", "-name", ".git", ")", "-prune", "-o", "(", "-type", "f", "-o", "-type", "l", ")"] + test) }
+            guard files.count <= 2000 else { unreadable = true; return [] }
+            return files
         }
         source += projectFiles(["(", "-name", ".nvmrc", "-o", "-name", ".node-version", "-o", "-name", ".ruby-version", "-o", "-name", ".python-version",
                                 "-o", "-name", ".tool-versions", "-o", "-name", "mise.toml", "-o", "-name", ".mise.toml", "-o", "-name", "pyvenv.cfg", ")"]).map(text).joined()
         // package.json: "volta": {"node": "20.5.0"} and "engines": {"node": "20.5.0"}; never its dependency versions
-        let nodeKey = try! NSRegularExpression(pattern: "\"node\"[[:space:]]*:")
         for file in projectFiles(["-name", "package.json"]) {
-            var lines = Bash.lines(text(file))
-            if lines.last == "" { lines.removeLast() }
-            source += lines.filter { !matches(nodeKey, in: $0).isEmpty }.map { $0 + "\n" }.joined()
+            let contents = text(file)
+            if contents.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
+            guard let package = try? JSONSerialization.jsonObject(with: Data(contents.utf8)) as? [String: Any] else { return nil }
+            for section in ["volta", "engines"] {
+                if let version = (package[section] as? [String: Any])?["node"] as? String { source += version + "\n" }
+            }
         }
-        return source
+        return unreadable ? nil : source
     }
 
     /// old_versions: the older patch versions in a manager's folder that nothing pins; series 1 is per major, 2 per major.minor.
     static func olderVersions(_ run: Run, _ folder: String, _ series: Int, pins: String, minorPins: String) -> [String] {
-        let lines = Names.glob(folder, "*").filter(Run.isDirectory).map(base).filter { !matches(versionFolder, in: $0).isEmpty }.map { name -> String in
+        let lines = Names.glob(folder, "*").filter(realFolder).map(base).filter { !matches(versionFolder, in: $0).isEmpty }.map { name -> String in
             let version = name.hasPrefix("v") ? String(name.dropFirst()) : name
             let parts = version.components(separatedBy: ".")
             return "\(series == 1 ? parts[0] : parts[0] + "." + parts[1]) \(version) \(name)"
@@ -155,7 +173,7 @@ extension Cleaners {
                 let expression = try? NSRegularExpression(pattern: pattern)
                 let installed = Names.glob(folder, "*").map { base($0) }.map { $0.hasPrefix("v") ? String($0.dropFirst()) : $0 }
                     .filter { name in expression.map { !matches($0, in: name).isEmpty } ?? false }
-                if Bash.lines(Bash.substitution(filter(run, ["sort", "-V"], installed.map { $0 + "\n" }.joined()))).last == version { return false }
+                guard let newest = sortedVersions(run, installed).last, newest != version else { return false }
             }
             // pyenv virtualenvs live inside
             if hasEntries(folder + "/" + name + "/envs") { return false }
@@ -163,26 +181,28 @@ extension Cleaners {
         }.map { folder + "/" + $0 }
     }
 
-    /// `[ -n "$(ls -A "$1" 2>/dev/null)" ]`: a folder with something in it, or anything else that is there.
+    /// An unreadable envs folder may still contain virtual environments.
     static func hasEntries(_ path: String) -> Bool {
-        if Run.isDirectory(path) { return !((try? FileManager.default.contentsOfDirectory(atPath: path)) ?? []).isEmpty }
-        return Checks.exists(path)
+        var info = stat()
+        guard lstat(path, &info) == 0 else { return errno != ENOENT }
+        guard info.st_mode & S_IFMT == S_IFDIR else { return true }
+        return (try? FileManager.default.contentsOfDirectory(atPath: path).isEmpty) != true
     }
 
-    /// `sort -k1,1 -k2,2V | awk '{if(p==$1) print last; p=$1; last=$3}'` on "line version name" rows: every name but the
-    /// newest of its line. awk compares two numbers as numbers (3.1 and 3.10 are one line) and starts with p unset.
+    static func sortedVersions(_ run: Run, _ rows: [String], keys: [String] = ["-V"]) -> [String] {
+        guard !rows.isEmpty else { return [] }
+        let result = run.shell.timedCapture(run.log.stepSeconds, ["sort"] + keys, input: rows.joined(separator: "\n") + "\n")
+        guard result.status == 0, result.data.last == 10 else { return [] }
+        let sorted = Files.records(result.data).map { String(decoding: $0, as: UTF8.self) }
+        return sorted.count == rows.count && Set(sorted) == Set(rows) ? sorted : []
+    }
+
     static func olderOfEachLine(_ run: Run, _ rows: [String]) -> [String] {
         guard !rows.isEmpty else { return [] }
         var previous: String?, last = "", older: [String] = []
-        for row in Bash.lines(Bash.substitution(filter(run, ["sort", "-k1,1", "-k2,2V"], rows.map { $0 + "\n" }.joined()))) {
+        for row in sortedVersions(run, rows, keys: ["-k1,1", "-k2,2V"]) {
             let first = Awk.field(row, 1)
-            let equal: Bool
-            if let previous {
-                equal = Awk.isNumber(previous) && Awk.isNumber(first) ? Awk.number(previous) == Awk.number(first) : same(previous, first)
-            } else {
-                equal = Awk.isNumber(first) ? Awk.number(first) == 0 : first.isEmpty
-            }
-            if equal { older.append(last) }
+            if first == previous { older.append(last) }
             previous = first
             last = Awk.field(row, 3)
         }
@@ -197,10 +217,10 @@ extension Cleaners {
         run.candidates.cover(caches + "/ms-playwright-go")
         var found = (unusedPlaywrightBuilds(caches + "/ms-playwright") ?? []).map { $0 + "\n" }.joined()
         // Puppeteer keeps no list of who uses a build: the newest of each stays
-        for folder in Names.glob(run.env.home + "/.cache/puppeteer", "*") where Run.isDirectory(folder) {
-            let rows = Names.glob(folder, "*").filter(Run.isDirectory).map(base).compactMap { name -> String? in
+        for folder in Names.glob(run.env.home + "/.cache/puppeteer", "*") where realFolder(folder) {
+            let rows = Names.glob(folder, "*").filter(realFolder).map(base).compactMap { name -> String? in
                 let string = name as NSString
-                guard let match = buildFolder.firstMatch(in: name, range: NSRange(location: 0, length: string.length)) else { return nil }
+                guard !name.contains(" "), !name.contains("\t"), let match = buildFolder.firstMatch(in: name, range: NSRange(location: 0, length: string.length)) else { return nil }
                 return "\(string.substring(with: match.range(at: 1))) \(string.substring(with: match.range(at: 2))) \(name)"
             }
             found += prefixed(olderOfEachLine(run, rows), folder).joined(separator: "\n") + "\n"
@@ -208,8 +228,7 @@ extension Cleaners {
         run.candidates.cover(cypress)
         if realFolder(cypress) {
             let versions = Names.glob(cypress, "*").filter(realFolder).map(base).filter { !matches(plainVersion, in: $0).isEmpty }
-            var sorted = Bash.lines(Bash.substitution(filter(run, ["sort", "-V"], versions.map { $0 + "\n" }.joined())))
-            sorted.removeLast()
+            let sorted = Array(sortedVersions(run, versions).dropLast())
             found += prefixed(sorted, cypress).joined(separator: "\n") + "\n"
         }
         let builds = Bash.lines(found).filter { !$0.isEmpty }.joined(separator: "\n")

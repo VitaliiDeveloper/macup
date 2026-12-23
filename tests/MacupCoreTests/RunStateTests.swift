@@ -43,6 +43,57 @@ final class RunStateTests: XCTestCase {
         XCTAssertEqual(run.measure.get("\(home)/nothing"), 0)
     }
 
+    func testMeasuredFolderSizesAreCachedAfterTheFirstRead() throws {
+        let run = try makeRun(["check"], fakes: ["du": "printf '20\\t%s/one\\n30\\t%s/two\\n50\\t%s\\n' \"$4\" \"$4\" \"$4\""])
+        try blob(home + "/caches/one", kilobytes: 10)
+        try blob(home + "/caches/two", kilobytes: 10)
+        run.measure.start(home + "/caches", eachFolder: true)
+        XCTAssertEqual(run.measure.get(home + "/caches/one"), 20)
+        try FileManager.default.removeItem(atPath: home + "/body.du.0")
+        XCTAssertEqual(run.measure.get(home + "/caches/two"), 30)
+        XCTAssertEqual(run.measure.get(home + "/caches"), 50)
+    }
+
+    func testHungBackgroundWalkAndFallbackAreBounded() throws {
+        let run = try makeRun(["check"], fakes: ["du": "echo called >> \"$HOME/du.log\"; printf '99\\t%s\\n' \"$4\"; sleep 30"],
+                              vars: ["MACUP_STEP_SECS": "1"])
+        try blob(home + "/caches/one", kilobytes: 10)
+        try blob(home + "/uncached", kilobytes: 10)
+        let started = Date()
+        run.measure.start(home + "/caches", eachFolder: true)
+        XCTAssertEqual(run.measure.get(home + "/caches"), 0)
+        XCTAssertEqual(run.measure.get(home + "/caches/one"), 0)
+        XCTAssertEqual(run.measure.get(home + "/uncached"), 0)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 15)
+        XCTAssertEqual(try String(contentsOfFile: home + "/du.log", encoding: .utf8), "called\ncalled\n")
+    }
+
+    func testHungProcessAndDiskProbesAreBounded() throws {
+        let run = try makeRun(["check", "--only", "check.disk"], fakes: ["pgrep": "sleep 30", "lsof": "echo p1; sleep 30",
+            "df": "printf 'header\\ndisk 100 50 50\\n'; sleep 30", "diskutil": "exit 1", "tmutil": "exit 1"], vars: ["MACUP_STEP_SECS": "1"])
+        let started = Date()
+        XCTAssertTrue(Cleanup.running(run, "busy"))
+        XCTAssertNil(Cleanup.openFiles(run.shell))
+        Checks.system(run)
+        XCTAssertEqual(run.health.first { $0.id == "disk" }?.state, .unknown)
+        XCTAssertEqual(Summary.freeKB(run), 0)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 32)
+    }
+
+    func testTickPhaseReadsNewBytesAndKeepsPartialLines() {
+        var phase = TickPhase()
+        phase.append(Data("$ brew ==> Ignored\n==".utf8))
+        XCTAssertEqual(phase.latest, "")
+        phase.append(Data("> Install".utf8))
+        XCTAssertEqual(phase.latest, "Install")
+        phase.append(Data("ing package\nordinary output\n".utf8))
+        XCTAssertEqual(phase.latest, "Installing")
+        phase.append(Data("==> Downloading\n".utf8))
+        XCTAssertEqual(phase.latest, "Downloading")
+        phase.append(Data())
+        XCTAssertEqual(phase.latest, "Downloading")
+    }
+
     func testSettleSizesAndDropsSmallFolders() throws {
         let run = try makeRun(["check", "--only", "clean.derived_data,clean.spm"])
         try blob("\(home)/big", kilobytes: 6000)

@@ -37,7 +37,7 @@ final class AppsTests: XCTestCase {
         let env = try Env(["HOME": home, "PATH": "\(home)/bin:/usr/bin:/bin", "MACUP_PATH": "keep", "MACUP_APPS": apps ?? home + "/Applications"])
         let arguments = try Arguments.parse(argv)
         let settings = Settings(config: Config(env: env), env: env, cliSkip: arguments.cliSkip, cliOnly: arguments.cliOnly, cliEnable: arguments.cliEnable, cliLevel: arguments.level)
-        let out = Output(i18n: I18n(lang: .en, translations: [:]), colors: .off, fd: open("/dev/null", O_WRONLY))
+        let out = makeTestOutput()
         return Run(env: env, arguments: arguments, settings: settings, shell: Shell(env: env), out: out, report: Report(path: home + "/report.md", body: home + "/body"),
                    lock: RunLock(dir: home + "/lock", held: false), started: Date(), previous: "")
     }
@@ -64,11 +64,14 @@ final class AppsTests: XCTestCase {
         try FileManager.default.createDirectory(atPath: home + "/Applications/Store.app/Contents/_MASReceipt", withIntermediateDirectories: true)
         try app("Safari", id("com.apple.Safari"))
         try app("Brewed", id("com.example.brewed"))
+        try app("Brewed", id("com.example.copy"), in: "OtherApplications")
         try app("Own", id("com.example.own"))
         let path = try catalog([cask("macup-brewed", #""1""#, #"["Brewed.app"]"#)])
-        let run = try makeRun()
+        let run = try makeRun(apps: "\(home)/Applications:\(home)/OtherApplications")
         let found = Updates.installedApps(run, catalog: CaskCatalog.read(run, path))
-        XCTAssertEqual(found.apps.map { "\($0.name) \($0.origin.rawValue)" }, ["Brewed homebrew", "Own own", "Safari apple", "Store app_store"])
+        let origins = Dictionary(uniqueKeysWithValues: found.apps.map { ($0.path, $0.origin) })
+        XCTAssertEqual(origins, [home + "/Applications/Brewed.app": .homebrew, home + "/OtherApplications/Brewed.app": .own,
+                                 home + "/Applications/Own.app": .own, home + "/Applications/Safari.app": .apple, home + "/Applications/Store.app": .appStore])
     }
 
     /// Nix and home-manager link apps, or a whole folder of them.
@@ -95,7 +98,7 @@ final class AppsTests: XCTestCase {
     func testBrewedAppsGoByTheNameHomebrewInstallsThemUnder() throws {
         let path = try catalog([cask("macup-brewed", #""1""#, #"["Brewed.app"]"#), cask("macup-renamed", #""1""#, #"["Source.app",{"target":"Renamed.app"}]"#),
                                 cask("macup-beta@beta", #""1""#, #"["Beta.app"]"#), cask("macup-own", #""1""#, #"["Own.app"]"#)])
-        XCTAssertEqual(try XCTUnwrap(CaskCatalog.read(makeRun(), path)).brewed, ["Brewed.app", "Renamed.app", "Beta.app"])
+        XCTAssertEqual(try XCTUnwrap(CaskCatalog.read(makeRun(), path)).brewed, Set(["Brewed.app", "Renamed.app", "Beta.app"].map { home + "/Applications/" + $0 }))
     }
 
     func testAnInstallerOwnsTheAppFilesItsUninstallDeletes() throws {
@@ -105,11 +108,11 @@ final class AppsTests: XCTestCase {
             #"{"token":"macup-other","name":["Other"],"artifacts":[{"pkg":["other.pkg"]},{"uninstall":[{"delete":"/Applications/NotInstalled.app"}]}]}"#,
         ])
         let catalog = try XCTUnwrap(CaskCatalog.read(makeRun(), path))
-        XCTAssertTrue(catalog.installed("logioptionsplus.app", id: "com.logi.optionsplus"))
-        XCTAssertTrue(catalog.installed("zoom.us.app", id: "us.zoom.xos"), "the cask names no bundle id")
-        XCTAssertFalse(catalog.installed("ZoomHelper.app", id: "us.zoom.helper"), "not in the apps folder")
-        XCTAssertFalse(catalog.installed("NotInstalled.app", id: "com.example.other"))
-        XCTAssertFalse(catalog.installed("Other.app", id: "com.logi.optionsplus"))
+        XCTAssertTrue(catalog.installed("/Applications/logioptionsplus.app", id: "com.logi.optionsplus"))
+        XCTAssertTrue(catalog.installed("/Applications/zoom.us.app", id: "us.zoom.xos"), "the cask names no bundle id")
+        XCTAssertFalse(catalog.installed("/Applications/ZoomHelper.app", id: "us.zoom.helper"), "not in the apps folder")
+        XCTAssertFalse(catalog.installed("/Applications/NotInstalled.app", id: "com.example.other"))
+        XCTAssertFalse(catalog.installed("/Applications/Other.app", id: "com.logi.optionsplus"))
     }
 
     func testExplicitAppArtifactDoesNotClaimAnotherCopyWithTheCaskTitle() throws {
@@ -117,8 +120,8 @@ final class AppsTests: XCTestCase {
             #"{"token":"macup-beta@beta","name":["Alfred"],"artifacts":[{"app":["Alfred 5.app"]},{"uninstall":[{"quit":"com.runningwithcrayons.Alfred"}]}]}"#,
         ])
         let catalog = try XCTUnwrap(CaskCatalog.read(makeRun(), path))
-        XCTAssertTrue(catalog.installed("Alfred 5.app", id: "com.runningwithcrayons.Alfred"))
-        XCTAssertFalse(catalog.installed("Alfred.app", id: "com.runningwithcrayons.Alfred"))
+        XCTAssertTrue(catalog.installed(home + "/Applications/Alfred 5.app", id: "com.runningwithcrayons.Alfred"))
+        XCTAssertFalse(catalog.installed(home + "/Applications/Alfred.app", id: "com.runningwithcrayons.Alfred"))
     }
 
     func testInstalledPackageNeedsBothNameAndBundleID() throws {
@@ -127,10 +130,10 @@ final class AppsTests: XCTestCase {
             #"{"token":"macup-renamed","name":["Script"],"artifacts":[{"installer":[{"script":{}}]},{"uninstall":[{"quit":"com.example.script"}]}]}"#,
         ])
         let catalog = try XCTUnwrap(CaskCatalog.read(makeRun(), path))
-        XCTAssertTrue(catalog.installed("Pkg.app", id: "com.example.pkg"))
-        XCTAssertTrue(catalog.installed("Script.app", id: "com.example.script"), "a cask with its own installer names no app either")
-        XCTAssertFalse(catalog.installed("Pkg.app", id: "com.example.other"))
-        XCTAssertFalse(catalog.installed("Other.app", id: "com.example.pkg"))
+        XCTAssertTrue(catalog.installed(home + "/Applications/Pkg.app", id: "com.example.pkg"))
+        XCTAssertTrue(catalog.installed(home + "/Applications/Script.app", id: "com.example.script"), "a cask with its own installer names no app either")
+        XCTAssertFalse(catalog.installed(home + "/Applications/Pkg.app", id: "com.example.other"))
+        XCTAssertFalse(catalog.installed(home + "/Applications/Other.app", id: "com.example.pkg"))
     }
 
     func testWhatTheCatalogSaysAboutAnApp() throws {
@@ -304,12 +307,45 @@ final class AppsTests: XCTestCase {
     }
 
     func testABrokenCatalogIsNoAnswer() throws {
-        for broken in [#"{"a":1}"#, #"[{"version":"1"}]"#, #"[{"token":"x","artifacts":[["app"]]}]"#, #"[{"token":"x","artifacts":[{"app":{"a":1}}]}]"#, "["] {
+        for broken in ["{}", "\"\"", #"{"a":1}"#, #"[{"version":"1"}]"#, #"[{"token":"x","artifacts":[["app"]]}]"#, #"[{"token":"x","artifacts":[{"app":{"a":1}}]}]"#, "["] {
             XCTAssertNil(CaskCatalog.read(try makeRun(), try write(broken, "cask.json")), broken)
         }
-        for empty in ["{}", "\"\"", "[]"] {
-            XCTAssertNotNil(CaskCatalog.read(try makeRun(), try write(empty, "cask.json")), empty)
+        XCTAssertNotNil(CaskCatalog.read(try makeRun(), try write("[]", "cask.json")))
+    }
+
+    func testCatalogDownloadKeepsValidCacheAndIgnoresStaleNewFile() throws {
+        let run = try makeRun()
+        let cached = "Library/Caches/macup/cask.json"
+        let previous = "[" + cask("old", #""2""#, #"["Old.app"]"#) + "]"
+        let replacement = "[" + cask("new", #""3""#, #"["New.app"]"#) + "]"
+        let cachePath = try write(previous, cached)
+        let script = try write("""
+            #!/bin/bash
+            while [ $# -gt 0 ]; do
+                if [ "$1" = -o ]; then target=$2; shift; fi
+                shift
+            done
+            [ ! -f "$HOME/replacement" ] || cp "$HOME/replacement" "$target"
+            exit 0
+            """, "bin/curl")
+        chmod(script, 0o755)
+        try write(replacement, cached + ".new")
+        XCTAssertNotNil(CaskCatalog.download(run)?.casks["Old.app"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cachePath + ".new"))
+        for invalid in ["not JSON", "[]", #"[{"token":"x"}]"#] {
+            try write(invalid, "replacement")
+            XCTAssertNotNil(CaskCatalog.download(run)?.casks["Old.app"])
+            XCTAssertEqual(try String(contentsOfFile: cachePath, encoding: .utf8), previous)
         }
+        try write(replacement, "replacement")
+        XCTAssertNotNil(CaskCatalog.download(run)?.casks["New.app"])
+        XCTAssertEqual(try String(contentsOfFile: cachePath, encoding: .utf8), replacement)
+    }
+
+    func testCatalogRefusesAnErroredBrewList() throws {
+        try write("#!/bin/bash\nexit 1\n", "bin/brew")
+        let path = try catalog([cask("old", #""2""#, #"["Old.app"]"#)])
+        XCTAssertNil(CaskCatalog.read(try makeRun(), path))
     }
 
     /// Info.plist values that are no strings, as 2.9's Python printed them.

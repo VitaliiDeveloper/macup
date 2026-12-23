@@ -4,7 +4,75 @@ public struct SafePaths {
     public let home: String
     public let projectDirs: String
 
+    /// Candidates store paths one per line. Reject ambiguous names before joining them.
+    static func singleLine(_ path: String) -> Bool {
+        !path.utf8.contains(10) && !path.utf8.contains(0)
+    }
+
+    /// Check every component below HOME, including the final name. External project and system paths start at /.
+    func pathStatus(_ path: String) -> Int32 {
+        guard path.hasPrefix("/"), Self.singleLine(path) else { return EINVAL }
+        var current = Bash.starts(path, home + "/") ? home : ""
+        var info = stat()
+        for part in path.utf8.dropFirst(current.utf8.count).split(separator: UInt8(ascii: "/")) {
+            current += "/" + String(decoding: part, as: UTF8.self)
+            guard lstat(current, &info) == 0 else { return errno }
+            if info.st_mode & S_IFMT == S_IFLNK { return ELOOP }
+        }
+        return 0
+    }
+
+    /// Anchor operations below HOME (which can itself live under /var) or at the filesystem root.
+    func openDirectory(_ path: String) -> Int32 {
+        guard path.hasPrefix("/"), Self.singleLine(path), !path.utf8.split(separator: UInt8(ascii: "/")).contains(where: { $0.elementsEqual("..".utf8) }) else {
+            errno = EINVAL
+            return -1
+        }
+        let flags = O_RDONLY | O_DIRECTORY | O_CLOEXEC
+        if Cleaners.same(path, home) { return open(home, flags) }
+        guard Bash.starts(path, home + "/") else { return open(path, flags | O_NOFOLLOW_ANY) }
+        let root = open(home, flags)
+        guard root >= 0 else { return -1 }
+        defer { close(root) }
+        let relative = String(decoding: path.utf8.dropFirst(home.utf8.count + 1), as: UTF8.self)
+        guard !relative.isEmpty, relative.utf8.first != UInt8(ascii: "/") else { errno = EINVAL; return -1 }
+        return openat(root, relative, flags | O_NOFOLLOW_ANY)
+    }
+
+    func withParent(_ path: String, _ operation: (Int32, String) -> Bool) -> Bool {
+        let name = Self.lastName(path)
+        guard !name.isEmpty, name != ".", name != "..", Self.singleLine(name) else { errno = EINVAL; return false }
+        let parent = openDirectory(Measure.parent(path))
+        guard parent >= 0 else { return false }
+        defer { close(parent) }
+        var info = stat()
+        guard fstatat(parent, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { return false }
+        guard info.st_mode & S_IFMT != S_IFLNK else { errno = ELOOP; return false }
+        return operation(parent, name)
+    }
+
+    func remove(_ path: String, shell: Shell, stderr: Shell.Out) -> Bool {
+        withParent(path) { parent, name in
+            guard let process = shell.spawn(["rm", "-rf", "./" + name], stderr: stderr, directory: parent) else { return false }
+            return Shell.wait(process) == 0
+        }
+    }
+
+    func move(_ path: String, to target: String) -> Bool {
+        withParent(path) { parent, name in
+            let destination = openDirectory(Measure.parent(target))
+            guard destination >= 0 else { return false }
+            defer { close(destination) }
+            return renameatx_np(parent, name, destination, Self.lastName(target), UInt32(RENAME_EXCL)) == 0
+        }
+    }
+
     public func allows(_ path: String) -> Bool {
+        guard [0, ENOENT].contains(pathStatus(path)) else { return false }
+        return allowsLocation(path)
+    }
+
+    func allowsLocation(_ path: String) -> Bool {
         if aiPath(path) || worktreePath(path) { return true }
         var probe = path
         if !(Bash.starts(path, home + "/Library/") || Bash.starts(path, home + "/.")) {

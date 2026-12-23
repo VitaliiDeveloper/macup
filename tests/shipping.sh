@@ -426,6 +426,10 @@ if [ -f "$real" ]; then
   # schedule from a relative path names the absolute one; a launchctl that refuses leaves no plist
   sfresh; out=$(cd "$sbin" && srun ./macup schedule weekly --no-color); rc=$?
   [ $rc = 0 ] && grep -qF "<array><string>$(cd "$sbin" && pwd -P)/macup</string><string>check</string>" "$splist" && pass "schedule (Swift) run as ./macup: the absolute path" || { fail "schedule (Swift) relative ($rc): $out"; cat "$splist"; }
+  cp "$splist" "$work/weekly.plist"
+  srun env FAKE_LAUNCHCTL_FAIL="bootstrap load" "$sbin/macup" schedule daily --no-color >/dev/null
+  rollback_status=$?
+  [ "$rollback_status" = 1 ] && cmp -s "$work/weekly.plist" "$splist" && pass "schedule: a rejected replacement preserves the previous plist" || fail "schedule rollback"
   sfresh; out=$(srun env FAKE_LAUNCHCTL_FAIL="bootstrap load" "$sbin/macup" schedule daily --no-color); rc=$?
   [ $rc = 1 ] && [ "$out" = 'launchd did not accept the schedule; nothing changed.' ] && [ ! -e "$splist" ] && pass "schedule (Swift): launchd refuses, no plist left" || fail "schedule (Swift), launchd refuses ($rc): $out"
 else echo "SKIP self-update and the schedule repair of the Swift build: no binary at $real"; fi

@@ -3,6 +3,22 @@ import XCTest
 
 /// clean.stale_node_modules: a node_modules folder follows the rules of every build folder.
 final class StaleFoldersTests: AIChatsTestCase {
+    func testMinorVersionsKeepTheirOwnNewestPatch() throws {
+        let versions = home + "/.pyenv/versions"
+        for version in ["3.1.8", "3.1.9", "3.10.1"] { folder(".pyenv/versions/" + version) }
+        XCTAssertEqual(Cleaners.olderVersions(try makeRun(), versions, 2, pins: "", minorPins: ""), [versions + "/3.1.8"])
+    }
+
+    func testPinFilesWithoutTrailingNewlinesStaySeparate() throws {
+        write(".pyenv/version", "3.10.1")
+        write(".tool-versions", "3.11.2")
+        let run = try makeRun()
+        let pins = try XCTUnwrap(Cleaners.pinSources(run))
+        XCTAssertTrue(pins.contains("3.10.1\n3.11.2"))
+        folder(".rbenv/version")
+        XCTAssertNil(Cleaners.pinSources(run))
+    }
+
     func stale(_ project: String, packageJSON: Bool = true, committed: Bool = false) {
         let folder = home + "/Projects/" + project
         write(folder + "/node_modules/left-pad/index.js")

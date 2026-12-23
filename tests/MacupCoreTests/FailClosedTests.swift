@@ -8,6 +8,114 @@ final class FailClosedTests: AIChatsTestCase {
         chmod(home + "/bin/" + name, 0o755)
     }
 
+    func testGitFailureCannotProveFolderIsUntracked() throws {
+        let run = try makeRun()
+        for script in ["exit 1", "exit 128", "echo 'not a git repository (or any file)'"] {
+            tool("git", script)
+            XCTAssertTrue(Cleaners.tracked(run, home), script)
+        }
+        tool("git", "exit 0")
+        XCTAssertFalse(Cleaners.tracked(run, home))
+    }
+
+    func testFailedCleanupCannotClaimSuccessFromBrewOutput() throws {
+        tool("brew", "echo 'freed approximately 10MB'\nexit 2")
+        let result = Cleanup.runKey(try makeRun(), "brew")
+        XCTAssertEqual(result.status, 1)
+        XCTAssertNil(result.freed)
+    }
+
+    func testIncompleteSortKeepsVersions() throws {
+        let rows = ["20 20.1.0 v20.1.0", "20 20.2.0 v20.2.0", "20 20.3.0 v20.3.0"]
+        for script in ["cat\nexit 1", "head -n 2"] {
+            tool("sort", script)
+            XCTAssertEqual(Cleaners.olderOfEachLine(try makeRun(), rows), [])
+        }
+    }
+
+    func testProjectVersionLinkProtectsPin() throws {
+        write("Projects/app/pin", "3.11.1")
+        let link = home + "/Projects/app/.python-version"
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: "pin")
+        XCTAssertTrue(try XCTUnwrap(Cleaners.pinSources(makeRun())).contains("3.11.1"))
+    }
+
+    func testBrokenPinAndLinkedVirtualEnvironmentsAreKept() throws {
+        for link in ["Projects/app/.python-version", ".pyenv/versions/3.11.1/envs"] {
+            folder((link as NSString).deletingLastPathComponent)
+            try FileManager.default.createSymbolicLink(atPath: home + "/" + link, withDestinationPath: "missing")
+        }
+        XCTAssertNil(Cleaners.pinSources(try makeRun()))
+        XCTAssertTrue(Cleaners.hasEntries(home + "/.pyenv/versions/3.11.1/envs"))
+    }
+
+    func testOnlyNodeRuntimeFieldsPinPackageVersions() throws {
+        write("Projects/app/package.json", """
+        {"engines":{"node":
+        "20.4.0"},"dependencies":{"node":"18.1.0"},"volta":{"node":"22.1.0"}}
+        """)
+        let run = try makeRun()
+        let pins = try XCTUnwrap(Cleaners.pinSources(run))
+        XCTAssertTrue(pins.contains("20.4.0"))
+        XCTAssertTrue(pins.contains("22.1.0"))
+        XCTAssertFalse(pins.contains("18.1.0"))
+        write("Projects/broken/package.json", "{")
+        XCTAssertNil(Cleaners.pinSources(run))
+    }
+
+    func testBrowserNameWithSpacesNeverSelectsASibling() throws {
+        for name in ["mac arm-1", "mac arm-2", "1"] {
+            write(".cache/puppeteer/chrome/" + name + "/binary")
+        }
+        let run = try makeRun()
+        Cleaners.playwright(run)
+        XCTAssertTrue(run.candidates.list.isEmpty)
+    }
+
+    func testPinScanLimitIncludesExactlyTwoThousandFiles() throws {
+        folder("Projects")
+        write("pin", "3.10.1")
+        let run = try makeRun()
+        for count in [2000, 2001] {
+            tool("find", #"[[ "$*" == *package.json* ]] && exit 0; for index in {1..\#(count)}; do printf '%s/pin\0' "$HOME"; done"#)
+            let pins = Cleaners.pinSources(run)
+            if count == 2000 {
+                XCTAssertEqual(try XCTUnwrap(pins).split(separator: "\n").count, count)
+            } else {
+                XCTAssertNil(pins)
+            }
+        }
+    }
+
+    func testVersionSelectionWithSpacesAndUnicodeInProjectPath() throws {
+        write("Projects/Мій проєкт 🧪/.nvmrc", "20.1.0")
+        for version in ["20.1.0", "20.2.0", "20.10.0"] {
+            write(".nvm/versions/node/v" + version + "/bin/node")
+        }
+        let run = try makeRun()
+        Cleaners.oldVersions(run)
+        XCTAssertEqual(run.candidates.list.map(\.paths), [home + "/.nvm/versions/node/v20.2.0"])
+    }
+
+    func testHistoryTrimKeepsSymlinkTarget() throws {
+        let contents = "one\ntwo\nthree\n"
+        write("original", contents)
+        try FileManager.default.createSymbolicLink(atPath: home + "/history", withDestinationPath: home + "/original")
+        Tidy.trim(home + "/history", keep: 1)
+        XCTAssertEqual(try String(contentsOfFile: home + "/original", encoding: .utf8), contents)
+    }
+
+    func testAppWithLineBreakIsOnePath() throws {
+        folder("Apps/Multi\nLine.app")
+        let found = Files.find(try makeRun(), [home + "/Apps", "-name", "*.app"])
+        XCTAssertEqual(found.lines, [home + "/Apps/Multi\nLine.app"])
+    }
+
+    func testPartialOpenFilesListingIsUnknown() throws {
+        tool("lsof", "echo p1\nexit 1")
+        XCTAssertNil(Cleanup.openFiles(try makeRun().shell))
+    }
+
     func testPgrepThatFailsCountsAsRunning() throws {
         tool("pgrep", "exit 3")
         XCTAssertTrue(Cleanup.running(try makeRun(), "anything"))
@@ -52,5 +160,124 @@ final class FailClosedTests: AIChatsTestCase {
         XCTAssertTrue(Leftovers.vendorInstalled(state, "com.gone"))
         folder("Library/Application Support/Gone")
         XCTAssertTrue(Leftovers.held(run, state, Leftovers.Taken(apps: [], apple: []), home + "/Library/Application Support/Gone"))
+    }
+
+    func testParentReplacementCannotRedirectRemoval() throws {
+        let run = try makeRun(["clean"])
+        write("Library/Caches/App/item")
+        write("Documents/item")
+        tool("rm", """
+        set -e
+        mv "$HOME/Library/Caches/App" "$HOME/original"
+        ln -s "$HOME/Documents" "$HOME/Library/Caches/App"
+        exec /bin/rm "$@"
+        """)
+        XCTAssertTrue(run.safePaths.remove(home + "/Library/Caches/App/item", shell: run.shell, stderr: .inherit))
+        XCTAssertTrue(exists(home + "/Documents/item"))
+        XCTAssertFalse(exists(home + "/original/item"))
+        XCTAssertFalse(run.safePaths.remove(home + "/Library/Caches/App/item", shell: run.shell, stderr: .inherit))
+    }
+
+    func testTrashMoveNeverReplacesAnExistingNameOrFollowsALink() throws {
+        let run = try makeRun()
+        let source = home + "/Library/Caches/item"
+        write(source, "source")
+        write(".Trash/item", "original")
+        XCTAssertFalse(run.safePaths.move(source, to: home + "/.Trash/item"))
+        XCTAssertEqual(try String(contentsOfFile: home + "/.Trash/item", encoding: .utf8), "original")
+        try FileManager.default.createSymbolicLink(atPath: home + "/.Trash/link", withDestinationPath: home + "/Library")
+        XCTAssertFalse(run.safePaths.move(source, to: home + "/.Trash/link/item"))
+        XCTAssertTrue(exists(source))
+        XCTAssertFalse(exists(home + "/Library/item"))
+    }
+
+    func testCleanupRefusesIntermediateLinksAtRegistrationAndExecution() throws {
+        let run = try makeRun(["clean"])
+        let cache = home + "/.bun/install/cache"
+        write("Documents/cache/keep", String(repeating: "x", count: 6 * 1024 * 1024))
+        folder(".bun")
+        try FileManager.default.createSymbolicLink(atPath: home + "/.bun/install", withDestinationPath: home + "/Documents")
+        Cleanup.registerFolder(run, task: "clean.bun", level: 1, label: "Bun", path: cache, busy: "")
+        XCTAssertTrue(run.candidates.list.isEmpty)
+        for kind in [Candidate.Kind.empty, .rm, .trash] {
+            run.register(task: "clean.test", level: 1, label: "Cache", kb: 6144, kind: kind, paths: cache)
+            Cleanup.execute(run, run.candidates.list.count - 1)
+            XCTAssertEqual(run.outcomes.last?.reason, .outside)
+            XCTAssertTrue(exists(home + "/Documents/cache/keep"))
+        }
+        Leftovers.state(run).allow = cache + "\n"
+        XCTAssertFalse(Leftovers.toTrash(run, cache))
+        XCTAssertTrue(exists(home + "/Documents/cache/keep"))
+    }
+
+    func testNewlinesNeverTurnNamesIntoOtherTargets() throws {
+        let run = try makeRun(["clean"])
+        let logs = home + "/Library/Logs"
+        write("Library/Logs/recent", String(repeating: "x", count: 2 * 1024 * 1024))
+        write("Library/Logs/recent\r\nold")
+        age(logs + "/recent\r\nold", days: 40)
+        write("Library/Logs/recent\nold")
+        age(logs + "/recent\nold", days: 40)
+        write("Library/Logs/plain", String(repeating: "x", count: 2 * 1024 * 1024))
+        age(logs + "/plain", days: 40)
+        Cleaners.logs(run)
+        XCTAssertEqual(run.candidates.list.map(\.paths), [logs + "/plain"])
+        write(".Trash/Backups/keep")
+        write(".Trash/Backups\nother")
+        run.register(task: "clean.test", level: 1, label: "Trash", kb: 8, kind: .empty, paths: home + "/.Trash")
+        Cleanup.execute(run, run.candidates.list.count - 1)
+        XCTAssertTrue(exists(home + "/.Trash/Backups/keep"))
+        XCTAssertTrue(exists(home + "/.Trash/Backups\nother"))
+    }
+
+    func testFailedFindCannotEmptyFolderOrProveItIsSafe() throws {
+        tool("find", #"printf '%s/keep\0' "$1"; exit 1"#)
+        let run = try makeRun(["clean"])
+        write("Library/Caches/App/keep")
+        run.register(task: "clean.test", level: 1, label: "App", kb: 4, kind: .empty, paths: home + "/Library/Caches/App")
+        Cleanup.execute(run, 0)
+        XCTAssertEqual(run.outcomes.first?.outcome, .failed)
+        XCTAssertTrue(exists(home + "/Library/Caches/App/keep"))
+        folder("Projects")
+        XCTAssertNil(Cleaners.pinSources(run))
+    }
+
+    func testFailedAccessAndRemovalNeverCountAsCleaned() throws {
+        let run = try makeRun(["clean"])
+        write("Library/Caches/App/keep")
+        let folder = home + "/Library/Caches/App"
+        chmod(folder, 0)
+        defer { chmod(folder, 0o755) }
+        run.register(task: "clean.test", level: 1, label: "App", kb: 4, kind: .rm, paths: folder + "/keep")
+        Cleanup.execute(run, 0)
+        XCTAssertEqual(run.outcomes.first?.outcome, .failed)
+        chmod(folder, 0o755)
+        tool("rm", #"/bin/rm "$2"; exit 1"#)
+        Cleanup.execute(run, 0)
+        XCTAssertNotEqual(run.outcomes.last?.outcome, .cleaned)
+    }
+
+    func testPartialRemovalCountsOnlyWhatWent() throws {
+        tool("rm", #"[[ "$2" == */keep ]] && exit 1; exec /bin/rm "$@""#)
+        let run = try makeRun(["clean"])
+        let folder = home + "/Library/Caches/App"
+        write("Library/Caches/App/keep")
+        write("Library/Caches/App/free", String(repeating: "x", count: 8192))
+        run.register(task: "clean.test", level: 1, label: "App", kb: 12, kind: .rm, paths: folder + "/keep\n" + folder + "/free")
+        Cleanup.execute(run, 0)
+        XCTAssertEqual(run.outcomes.first?.outcome, .failed)
+        XCTAssertEqual(run.out.errors, 1)
+        XCTAssertEqual(run.freed, 8)
+        XCTAssertTrue(exists(folder + "/keep"))
+        XCTAssertFalse(exists(folder + "/free"))
+    }
+
+    func testSudoPreviewIncludesOwnershipOfTheFreeTrashName() throws {
+        let run = try makeRun()
+        write(".Trash/com.example.helper.plist")
+        let orphan = Leftovers.Orphan(plist: home + "/SysLib/LaunchDaemons/com.example.helper.plist", label: "com.example.helper",
+                                      program: "", reason: .missing, system: true, vendor: "com.example", name: "Example")
+        let commands = Leftovers.sudoCommands(run, orphan)
+        XCTAssertTrue(commands.contains { $0.hasPrefix("sudo chown -R -P -h \(getuid()) ") && $0.contains(".Trash/com.example.helper.plist 2") })
     }
 }

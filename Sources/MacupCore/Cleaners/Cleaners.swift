@@ -16,11 +16,10 @@ enum Cleaners {
         let folders = CacheTables.folders.filter { $0.tool.isEmpty || run.shell.have($0.tool) }
         for row in folders where run.taskAllowed(row.task) { run.measure.start(paths.expand(row.folder)) }
         let needCover = ["clean.app_caches", "clean.editors", "clean.browsers"].contains(where: run.taskAllowed)
-        // one line per cache, read back as bash reads it: a tool that prints more than one line gives more lines
         var toolCaches = ""
         for row in CacheTables.toolCaches where run.shell.have(row.tool) && (run.taskAllowed(row.task) || needCover) {
             let folder = toolFolder(run, row.folder)
-            guard !folder.isEmpty else { continue }
+            guard !folder.isEmpty, SafePaths.singleLine(folder) else { continue }
             if run.taskAllowed(row.task) { run.measure.start(folder) }
             toolCaches += "\(row.task)|\(row.level)|\(row.label)|\(row.key)|\(folder)\n"
         }
@@ -113,7 +112,7 @@ enum Cleaners {
         guard run.taskAllowed("clean.maven") else { return }
         // `mvn install` puts your own builds (often SNAPSHOTs) here; those exist nowhere else
         let repository = home + "/.m2/repository"
-        let own = !find(run, [repository, "-name", "maven-metadata-local.xml", "-print", "-quit"]).isEmpty
+        let own = !foundNone(run, [repository, "-name", "maven-metadata-local.xml"])
         let before = run.candidates.list.count
         Cleanup.registerFolder(run, task: "clean.maven", level: 2, label: own ? "Maven repository (has your own mvn install builds)" : "Maven repository",
                                path: repository, busy: "maven")
@@ -145,7 +144,7 @@ enum Cleaners {
             if macOSCache(name) || Bash.starts(name, "Adobe Camera Raw") || Bash.ends(name, ".ShipIt") { continue }
             if covered.contains(where: { same($0, path) || $0.utf8.firstRange(of: (path + "/").utf8) != nil }) { continue }
             // not a cache whatever the folder is called: Poetry keeps its virtualenvs in ~/Library/Caches/pypoetry
-            if !find(run, [path, "-maxdepth", "3", "-name", "pyvenv.cfg", "-print", "-quit"]).isEmpty { continue }
+            if !foundNone(run, [path, "-maxdepth", "3", "-name", "pyvenv.cfg"]) { continue }
             found.append((size, path))
         }
         for cache in found {

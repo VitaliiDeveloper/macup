@@ -76,7 +76,7 @@ rm -f "$home/xcrun.log"; env NODEFAULT=1 HOME="$home" macup_run clean --only cle
 [ "$(cat "$home/xcrun.log" 2>/dev/null)" = "simctl --set $XT delete unavailable" ] && pass "unavailable simulators: only the set that has some" || { fail "unavailable simulators: only test clones"; cat "$home/xcrun.log"; }
 
 # --- npm/npx on PATH without node (unlinked keg-only node@24): both steps say so instead of a false "up to date"
-if ! PATH="/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin" command -v node >/dev/null; then
+if ! PATH="$work/bin:/usr/bin:/bin" command -v node >/dev/null; then
   home="$work/nonode"; mkdir -p "$home/.local/bin" "$home/.agents" "$home/.config/macup"; printf 'language = en\n' >"$home/.config/macup/config"; echo '{"skills":{}}' >"$home/.agents/.skill-lock.json"
   for tool in npm npx; do printf '#!/bin/bash\necho "%s $*" >>"$HOME/npm.log"\n' "$tool" >"$home/.local/bin/$tool"; chmod +x "$home/.local/bin/$tool"; done
   fake_first "$home/.local/bin" npm PATH="$work/bin:/usr/bin:/bin" HOME="$home" || return 1
@@ -105,6 +105,7 @@ grep -q 'updates not installed: 2 — they need your Mac password' "$work/mas.ou
 # --- intended differences from 2.9 (docs/swift-port-plan.md, "Intended differences")
 # without python3 (here: no Command Line Tools, so /usr/bin/python3 does not count) npm globals still run: macup reads npm's JSON itself
 home="$work/nopy"; mkdir -p "$home/.config/macup"; printf 'language = en\n' >"$home/.config/macup/config"; answering "$home/bin" npm node xcode-select
+answer "$home" npm root "$home/node_modules"
 answer "$home" xcode-select -p /nonexistent; answer "$home" npm outdated '{"aaa":{"current":"1.0.0","latest":"2.0.0"}}'
 env HOME="$home" MACUP_PATH=keep PATH="$home/bin:$work/bin:/usr/bin:/bin" macup_run check --only update.npm --no-color </dev/null >"$work/nopy.out" 2>&1; rc=$?
 [ $rc = 0 ] && grep -q 'Summary' "$work/nopy.out" && grep -q 'npm globals: 1 outdated' "$work/nopy.out" \

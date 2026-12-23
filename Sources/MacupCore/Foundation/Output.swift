@@ -61,8 +61,11 @@ public final class Output {
         }
     }
 
+    private(set) var bodyWriteFailed = false
+
     public func md(_ text: String) {
-        try? body?.write(contentsOf: Data((text + "\n").utf8))   // a report that cannot be written does not stop the run
+        do { try body?.write(contentsOf: Data((text + "\n").utf8)) }
+        catch { bodyWriteFailed = true }
     }
 
     public func beginSection(_ en: String) {

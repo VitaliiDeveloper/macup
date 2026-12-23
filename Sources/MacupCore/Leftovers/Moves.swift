@@ -11,28 +11,41 @@ extension Leftovers {
             run.log.append("macup refused to move: \(path)\n")
             return false
         }
-        if Run.isSymlink(path) {
+        let status = run.safePaths.pathStatus(path)
+        if status == ELOOP || Run.isSymlink(home + "/.Trash") {
             run.log.append("macup refused a symlink: \(path)\n")
             return false
         }
-        guard access(path, F_OK) == 0 else { return true }
-        // grep -xF: each line of the path is a pattern of its own
-        let allowed = Bash.lines(state(run).allow)
-        guard Bash.lines(path).contains(where: { line in allowed.contains { same($0, line) } }) else {
+        if status == ENOENT { return true }
+        guard status == 0, Bash.lines(state(run).allow).contains(where: { same($0, path) }) else {
             run.log.append("macup refused to move: \(path)\n")
             return false
         }
-        _ = run.shell.tl(0, ["mkdir", "-p", home + "/.Trash"])
+        guard run.shell.tl(0, ["mkdir", "-p", home + "/.Trash"]) == 0 else { return false }
         let target = Cleanup.freeTrashName(run, Cleanup.trashName(path))
         if sudo {
-            return run.shell.tl(0, ["sudo", "mv", path, target], stderr: .file(run.log.raw)) == 0
-                && run.shell.tl(0, ["sudo", "chown", "-R", String(getuid()), target], stderr: .file(run.log.raw)) == 0
+            let trash = run.safePaths.openDirectory(home + "/.Trash")
+            guard trash >= 0 else { return false }
+            defer { close(trash) }
+            let name = "./" + basename(target)
+            func sudoInTrash(_ arguments: [String]) -> Bool {
+                guard let process = run.shell.spawn(["sudo"] + arguments, stderr: .file(run.log.raw), directory: trash) else { return false }
+                return Shell.wait(process) == 0
+            }
+            var source = stat(), moved = stat()
+            guard lstat(path, &source) == 0, source.st_mode & S_IFMT != S_IFLNK,
+                  fstatat(trash, name, &moved, AT_SYMLINK_NOFOLLOW) != 0, errno == ENOENT,
+                  sudoInTrash(["mv", "-n", path, name]),
+                  fstatat(trash, name, &moved, AT_SYMLINK_NOFOLLOW) == 0,
+                  moved.st_dev == source.st_dev, moved.st_ino == source.st_ino else { return false }
+            return sudoInTrash(["chown", "-R", "-P", "-h", String(getuid()), name])
         }
-        if run.shell.tl(0, ["mv", path, target], stderr: .file(run.log.raw)) == 0 { return true }
+        if Cleanup.move(run, path, to: target) { return true }
         // macOS keeps a container folder itself; what is inside can go
         guard Bash.starts(path, home + "/Library/Containers/") || Bash.starts(path, home + "/Library/Group Containers/"), Run.isDirectory(path) else { return false }
-        if run.shell.tl(0, ["mkdir", "-p", target]) == 0 {
-            _ = run.shell.tl(0, ["find", path, "-mindepth", "1", "-maxdepth", "1", "-exec", "mv", "{}", target + "/", ";"], stderr: .file(run.log.raw))
+        guard mkdir(target, 0o700) == 0, let entries = try? FileManager.default.contentsOfDirectory(atPath: path) else { return false }
+        for entry in entries {
+            if !Cleanup.move(run, path + "/" + entry, to: target + "/" + entry) { return false }
         }
         return isEmptyFolder(path)
     }
@@ -50,7 +63,7 @@ extension Leftovers {
 
     /// `orph_still`.
     static func stillOrphaned(_ run: Run, _ orphan: Orphan) -> Bool {
-        guard access(orphan.plist, F_OK) == 0 else { return false }
+        guard run.safePaths.pathStatus(orphan.plist) == 0 else { return false }
         if !orphan.program.isEmpty, Cleanup.running(run, literalPattern(orphan.program)) { return false }
         let state = state(run)
         switch orphan.reason {
@@ -81,7 +94,7 @@ extension Leftovers {
             return (2, nil)
         }
         let target = "\(domain(orphan))/\(orphan.label)"
-        if orphan.reason != .empty, Bash.lines(orphan.label).contains(where: isLabel),
+        if orphan.reason != .empty, isLabel(orphan.label),
            run.shell.tl(0, ["launchctl", "print", target], stdout: .null, stderr: .null) == 0 {
             _ = run.shell.tl(0, (orphan.system ? ["sudo"] : []) + ["launchctl", "bootout", target], stderr: .file(run.log.raw))
         }
@@ -97,7 +110,7 @@ extension Leftovers {
         return (0, size)
     }
 
-    private static func isLabel(_ line: String) -> Bool {
+    static func isLabel(_ line: String) -> Bool {
         !line.isEmpty && line.unicodeScalars.allSatisfy { ("A"..."Z").contains($0) || ("a"..."z").contains($0) || ("0"..."9").contains($0) || "._-".unicodeScalars.contains($0) }
     }
 
@@ -127,7 +140,8 @@ extension Leftovers {
     /// an app container), no app has its id and nothing in it is open.
     static func removeContainer(_ run: Run, _ container: String, dev: Bool = true) -> Cleanup.KeyResult {
         let name = basename(container)
-        guard dev ? devContainer(run, container) : appContainer(run, container), Run.isDirectory(container), !Run.isSymlink(container) else {
+        guard dev ? devContainer(run, container) : appContainer(run, container), run.safePaths.pathStatus(container) == 0,
+              Run.isDirectory(container), !Run.isSymlink(run.env.home + "/.Trash") else {
             run.log.append("macup refused container: \(container)\n")
             return (1, nil)
         }
@@ -140,10 +154,10 @@ extension Leftovers {
             return (2, nil)
         }
         let size = run.kb(container), target = Cleanup.freeTrashName(run, name)
-        guard run.shell.tl(0, ["mkdir", "-p", target]) == 0 else { return (1, nil) }
+        guard (mkdir(run.env.home + "/.Trash", 0o700) == 0 || errno == EEXIST), mkdir(target, 0o700) == 0 else { return (1, nil) }
         var status: Int32 = 0
         for entry in ["*", ".[!.]*", "..?*"].flatMap({ Names.glob(container, $0) }) where basename(entry) != containerMarker {
-            if run.shell.tl(0, ["mv", entry, target + "/"], stderr: .file(run.log.raw)) != 0 { status = 1 }
+            if !Cleanup.move(run, entry, to: target + "/" + basename(entry)) { status = 1 }
         }
         return (status, size - run.kb(container))
     }

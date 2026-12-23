@@ -36,6 +36,8 @@ enum Tools {
         let bad = list.filter { mcpBad.hasMatch(in: $0) }
         if status == 124 {
             out.warn("%s: no answer in %s seconds, skipped", "claude mcp list", "120")
+        } else if status != 0 {
+            out.warn("Claude Code MCP servers: could not check")
         } else if total == 0 {
             out.info("Claude Code MCP servers: none configured")
         } else if bad.isEmpty {
@@ -66,6 +68,8 @@ enum Tools {
             out.warn("%s: no answer in %s seconds, skipped", "brew doctor", "240")
         } else if warnings > 0 {
             out.warn("brew doctor: %s warnings (details in the report)", String(warnings))
+        } else if doctor.status != 0 {
+            out.warn("%s: failed (see the report)", "brew doctor")
         } else {
             out.ok("brew doctor: all good")
         }

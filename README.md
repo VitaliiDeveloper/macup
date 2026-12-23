@@ -22,7 +22,7 @@ or `brew install vitaliideveloper/macup/macup`. Then:
 macup check
 ```
 
-It changes nothing until you pick. macOS 13 or later, Apple silicon or Intel, one binary with no dependencies. [More ways to install](docs/install.md).
+Review the list and press Enter to skip cleanup. macOS 13 or later, Apple silicon or Intel, one binary with no dependencies. [More ways to install](docs/install.md).
 
 ## What it does
 
@@ -48,11 +48,11 @@ Everything it [updates](docs/updates.md), [cleans](docs/what-it-cleans.md) and [
 
 ## Safe by design
 
-- **`macup check` installs and deletes nothing.** Only `clean`, `all`, `update` or your pick changes anything.
-- **Only listed cache folders.** Settings, keys, chat history and browser profiles are never touched; symlinks are never followed.
+- `macup check` waits for your selection before cleaning. It contacts update services, tests configured Claude MCP servers, and maintains its own reports and caches. Use `--skip check.mcp` to skip the server checks.
+- **Only listed cache folders.** Automatic cleanup skips browser profiles, chat history and symlinked cache paths.
 - **Leftovers of deleted apps, old AI chats and worktrees go to the Trash**, and only when you pick them, so you can put them back.
 - **Open apps are skipped,** and versions pinned in `.nvmrc`, `.tool-versions` or `package.json` stay.
-- **No sudo** except for App Store updates and the system leftovers you pick, and sudo forgets the password right after.
+- App Store updates, some Homebrew installers and the system leftovers you pick may need your password.
 
 [All the guarantees](docs/safety.md)
 

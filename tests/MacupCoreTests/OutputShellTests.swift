@@ -212,7 +212,7 @@ final class OutputShellTests: XCTestCase {
     func testRunWritesTheCommandAndItsOutput() throws {
         let sh = Shell(env: try env())
         let log = RunLog(raw: dir + "/raw", stepSeconds: 60)
-        let output = Output(i18n: I18n(lang: .en, translations: [:]), colors: .off, fd: open("/dev/null", O_WRONLY))
+        let output = makeTestOutput()
         XCTAssertEqual(sh.run(["/bin/sh", "-c", "echo out; echo err >&2; exit 2"], log: log, output: output), 2)
         XCTAssertEqual(try String(contentsOfFile: dir + "/raw", encoding: .utf8), "$ /bin/sh -c echo out; echo err >&2; exit 2\nout\nerr\n")
         let short = RunLog(raw: dir + "/raw2", stepSeconds: 1)

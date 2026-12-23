@@ -15,6 +15,13 @@ enum Files {
         return stat(path, &info) == 0 && info.st_size > 0
     }
 
+    static func find(_ run: Run, _ arguments: [String]) -> (status: Int32, lines: [String]) {
+        let result = run.shell.timedCapture(run.log.stepSeconds, ["find"] + arguments + ["-print0"], stdin: .null)
+        guard result.data.isEmpty || result.data.last == 0,
+              let output = String(data: result.data, encoding: .utf8) else { return (1, []) }
+        return (result.status, output.utf8.split(separator: 0).map { String(decoding: $0, as: UTF8.self) })
+    }
+
     /// The records awk reads: a last newline ends the last line, it does not start another.
     static func records(_ data: Data) -> [Data] {
         var lines = data.split(separator: 0x0A, omittingEmptySubsequences: false).map { Data($0) }

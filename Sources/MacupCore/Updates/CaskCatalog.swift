@@ -18,40 +18,57 @@ struct CaskCatalog {
     private(set) var titles: [String: [Cask]] = [:]
     /// The same by the one app file a pkg's cask deletes, when neither of these finds it ("zoom.us.app" of the cask "Zoom").
     private var deleted: [String: [Cask]] = [:]
-    /// The names, as installed, of the apps brew itself installed here.
+    /// The bundle paths brew itself installed here.
     private(set) var brewed: Set<String> = []
-    /// "Name.app" by the name of an installed cask that does not say which app it installs → the bundle ids it quits.
+    /// Bundle paths inferred from an installed cask's title, and the bundle IDs it quits.
     private var installerIDs: [String: Set<String>] = [:]
 
-    func installed(_ file: String, id: String) -> Bool {
-        brewed.contains(file) || (!id.isEmpty && installerIDs[file]?.contains(id) == true)
+    func installed(_ path: String, id: String) -> Bool {
+        let normalized = (path as NSString).standardizingPath
+        return brewed.contains(normalized) || (!id.isEmpty && installerIDs[normalized]?.contains(id) == true)
     }
 
     /// The catalog on this Mac, refreshed when Homebrew has a newer one; a failed download keeps the last copy.
     static func download(_ run: Run) -> CaskCatalog? {
-        let catalog = path(run), fresh = catalog + ".new"
+        guard let installed = installedCasks(run) else { return nil }
+        let catalog = path(run), fresh = catalog + ".new", folder = appFolder(run)
         try? FileManager.default.createDirectory(atPath: run.env.cacheDir, withIntermediateDirectories: true)
-        // -z: downloads the catalog (about 20 MB) only when it changed
-        let ifNewer = Files.hasContent(catalog) ? ["-z", catalog] : []
-        let curl = ["curl", "-fsSL", "--compressed", "--max-time", "60"] + ifNewer + ["-o", fresh, "https://formulae.brew.sh/api/cask.json"]
-        if run.shell.tl(0, curl, stderr: .null) == 0, Files.hasContent(fresh) { rename(fresh, catalog) }
         unlink(fresh)
-        return Files.hasContent(catalog) ? read(run, catalog) : nil
+        defer { unlink(fresh) }
+        let cached = read(catalog, installed: installed, folder: folder)
+        // -z: downloads the catalog (about 20 MB) only when it changed
+        let ifNewer = cached != nil ? ["-z", catalog] : []
+        let curl = ["curl", "-fsSL", "--compressed", "--max-time", "60"] + ifNewer + ["-o", fresh, "https://formulae.brew.sh/api/cask.json"]
+        if run.shell.tl(0, curl, stderr: .null) == 0, let replacement = read(fresh, installed: installed, folder: folder),
+           !replacement.casks.isEmpty || !replacement.titles.isEmpty || !replacement.deleted.isEmpty {
+            rename(fresh, catalog)
+            return replacement
+        }
+        return cached
     }
 
     static func path(_ run: Run) -> String { run.env.cacheDir + "/cask.json" }
 
+    private static func appFolder(_ run: Run) -> String { run.env.apps.split(separator: ":").first.map(String.init) ?? "/Applications" }
+
+    private static func installedCasks(_ run: Run) -> Set<String>? {
+        guard run.shell.have("brew") else { return [] }
+        guard let listed = run.shell.capture(["brew", "list", "--cask"], seconds: run.probeSeconds), listed.status == 0 else { return nil }
+        return Set(listed.output.split(whereSeparator: \.isWhitespace).map(String.init))
+    }
+
     /// nil when the file is no catalog, or brew does not answer.
     static func read(_ run: Run, _ path: String) -> CaskCatalog? {
-        // a brew that does not answer leaves its casks unknown: they would all look like apps outside Homebrew
-        guard let listed = run.shell.capture(["brew", "list", "--cask"], seconds: run.probeSeconds) else { return nil }
-        let installed = Set(listed.output.split(whereSeparator: \.isWhitespace).map(String.init))
-        var entries: [JSONValue] = [], catalog = CaskCatalog()
-        switch JSONValue.parse(file: path) {
-        case .array(let items)?: entries = items
-        case .string("")?: break   // Python iterates nothing in these
-        case .object(let fields)? where fields.isEmpty: break
-        default: return nil
+        guard let installed = installedCasks(run) else { return nil }
+        return read(path, installed: installed, folder: appFolder(run))
+    }
+
+    private static func read(_ path: String, installed: Set<String>, folder: String) -> CaskCatalog? {
+        guard case .array(let entries)? = JSONValue.parse(file: path) else { return nil }
+        var catalog = CaskCatalog()
+        func appPath(_ name: String) -> String {
+            let path = name.hasPrefix("/") ? name : name.hasPrefix("$APPDIR/") ? folder + "/" + name.dropFirst("$APPDIR/".count) : folder + "/" + name
+            return (path as NSString).standardizingPath
         }
         for cask in entries {
             guard case .object = cask, let token = cask["token"]?.string else { return nil }
@@ -72,8 +89,8 @@ struct CaskCatalog {
                 let paths = uninstall.flatMap { strings($0["delete"]) }.filter { $0.hasSuffix(".app") && ($0.hasPrefix("/Applications/") || $0.hasPrefix("$APPDIR/")) }
                 if installed.contains(token) {
                     // what brew deletes with the cask is the cask's, also when it names no bundle id (Zoom) or another's (Microsoft Teams)
-                    for path in paths { catalog.brewed.insert((path as NSString).lastPathComponent) }
-                    for title in strings(cask["name"]) { catalog.installerIDs[title + ".app", default: []].formUnion(found.quits) }
+                    for path in paths { catalog.brewed.insert(appPath(path)) }
+                    for title in strings(cask["name"]) { catalog.installerIDs[appPath(title + ".app"), default: []].formUnion(found.quits) }
                 }
                 // of several apps, or in a folder of its own: often a helper or an uninstaller
                 if !isChannel, paths.count == 1, let path = paths.first as NSString?, ["/Applications", "$APPDIR"].contains(path.deletingLastPathComponent) {
@@ -89,7 +106,7 @@ struct CaskCatalog {
                 guard let source = names.first?.string else { continue }
                 let name = (source as NSString).lastPathComponent
                 // ["Telegram.app", {"target": "Telegram Desktop.app"}]: brew renames it, a download from the site does not
-                if installed.contains(token) { catalog.brewed.insert((names.last?["target"]?.string as NSString?)?.lastPathComponent ?? name) }
+                if installed.contains(token) { catalog.brewed.insert(appPath(names.last?["target"]?.string ?? name)) }
                 if !isChannel {
                     var listed = found
                     listed.adopts = cask["disabled"]?.isTruthy != true && names.last?["target"] == nil

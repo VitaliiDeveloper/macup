@@ -8,6 +8,7 @@ public final class Shell {
     public let env: Env
     /// The tools' environment (PATH with Homebrew first, LC_CTYPE); a run adds what bash exports on the way.
     public var vars: [String: String]
+    var probeSeconds = 60
     /// Signals the run handles through a dispatch source (and so ignores): a tool gets them back at their default.
     public var signalsToReset: [Int32] = []
 
@@ -58,11 +59,22 @@ public final class Shell {
     public enum Out { case inherit, null, fd(Int32), file(String), stdout }
 
     /// Starts a tool in macup's process group; nil when there is no such tool or it cannot start.
-    public func spawn(_ argv: [String], stdin: Input = .inherit, stdout: Out = .inherit, stderr: Out = .inherit) -> pid_t? {
+    public func spawn(_ argv: [String], stdin: Input = .inherit, stdout: Out = .inherit, stderr: Out = .inherit, directory: Int32? = nil) -> pid_t? {
         guard let first = argv.first, let path = which(first) else { return nil }
         var fa: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&fa)
         defer { posix_spawn_file_actions_destroy(&fa) }
+        if let directory {
+            #if compiler(>=6.2)
+            if #available(macOS 26, *) {
+                guard posix_spawn_file_actions_addfchdir(&fa, directory) == 0 else { return nil }
+            } else {
+                guard posix_spawn_file_actions_addfchdir_np(&fa, directory) == 0 else { return nil }
+            }
+            #else
+            guard posix_spawn_file_actions_addfchdir_np(&fa, directory) == 0 else { return nil }
+            #endif
+        }
         // POSIX_SPAWN_CLOEXEC_DEFAULT below: only these three reach the tool, so no pipe or report of macup's stays open in it
         switch stdin {
         case .inherit: posix_spawn_file_actions_addinherit_np(&fa, 0)
@@ -147,20 +159,43 @@ public final class Shell {
             let ended = Shell.waitForSignal(pid)
             return (ended.status, ended.signal, false)
         }
-        let rootStart = Shell.startTime(pid)
-        let ended = DispatchSemaphore(value: 0), watched = DispatchSemaphore(value: 0)
-        let stopped = ManagedFlag()
-        Thread { [self] in
-            defer { watched.signal() }
-            guard ended.wait(timeout: .now() + .seconds(seconds)) == .timedOut else { return }
-            stopped.set()
-            stop(descendants(of: pid), known: rootStart.map { [pid: $0] } ?? [:])
-        }.start()
-        let result = Shell.waitForSignal(pid)
-        ended.signal()
-        // a child that ignores SIGTERM outlives the tool: it would keep a capture's pipe open, and macup's exit would spare it
-        watched.wait()
-        return (result.status, result.signal, stopped.isSet)
+        return TimedWait(pid, shell: self, seconds: seconds).wait()
+    }
+
+    final class TimedWait {
+        private let pid: pid_t
+        private let ended = DispatchSemaphore(value: 0), watched = DispatchSemaphore(value: 0)
+        private let stopped = ManagedFlag(), cancelled = ManagedFlag()
+
+        init(_ pid: pid_t, shell: Shell, seconds: Int) {
+            self.pid = pid
+            let rootStart = Shell.startTime(pid)
+            Thread { [self] in
+                defer { watched.signal() }
+                if seconds > 0 {
+                    guard ended.wait(timeout: .now() + .seconds(seconds)) == .timedOut || cancelled.isSet else { return }
+                } else {
+                    ended.wait()
+                    guard cancelled.isSet else { return }
+                }
+                stopped.set()
+                guard let rootStart, Shell.startTime(pid) == rootStart else { return }
+                shell.stop(shell.descendants(of: pid), known: [pid: rootStart])
+            }.start()
+        }
+
+        func cancel() {
+            cancelled.set()
+            ended.signal()
+        }
+
+        func wait() -> (status: Int32, signal: Int32?, stopped: Bool) {
+            let result = Shell.waitForSignal(pid)
+            ended.signal()
+            // Wait for children that ignored SIGTERM to be killed too.
+            watched.wait()
+            return (result.status, result.signal, stopped.isSet)
+        }
     }
 
     /// SIGTERM, then SIGKILL for those still there after `grace` seconds. A process counts as still there while its pid has

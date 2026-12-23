@@ -84,7 +84,7 @@ enum Reports {
 
     private static func du(_ files: [String], _ shell: Shell) -> Int64 {
         guard !files.isEmpty else { return 0 }
-        let sum = Bash.lines(shell.capture(["du", "-k"] + files).output).reduce(0.0) { $0 + Awk.number(Awk.firstField($1)) }
+        let sum = Bash.lines(shell.capture(["du", "-k"] + files, seconds: shell.probeSeconds)?.output ?? "").reduce(0.0) { $0 + Awk.number(Awk.firstField($1)) }
         return Awk.int(sum)
     }
 

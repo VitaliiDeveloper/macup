@@ -24,26 +24,40 @@ public struct InstalledApp: Equatable {
     static func isSecure(_ url: String) -> Bool { url.lowercased().hasPrefix("https://") }
 }
 
+struct AppScan {
+    var inventory: (apps: [InstalledApp], unreadable: [String])?
+    var feedTimeouts = 0
+}
+
 extension Updates {
     /// The apps in the apps folders, by name, and the folders that could not be read to the end. Links count, as for the
     /// leftovers of deleted apps.
     static func installedApps(_ run: Run, catalog: CaskCatalog? = nil) -> (apps: [InstalledApp], unreadable: [String]) {
-        var apps: [InstalledApp] = [], unreadable: [String] = []
-        for folder in run.env.apps.split(separator: ":").map(String.init) where Run.isDirectory(folder) {
-            let found = Leftovers.find(run, ["-L", folder, "-maxdepth", "3", "-type", "d", "-name", "*.app", "-prune"])
-            if found.status != 0 { unreadable.append(folder) }
-            apps += found.lines.map { installedApp($0, catalog: catalog) }
+        if run.appScan.inventory == nil {
+            var apps: [InstalledApp] = [], unreadable: [String] = []
+            for folder in run.env.apps.split(separator: ":").map(String.init) where Run.isDirectory(folder) {
+                let found = Files.find(run, ["-L", folder, "-maxdepth", "3", "-type", "d", "-name", "*.app", "-prune"])
+                if found.status != 0 { unreadable.append(folder) }
+                apps += found.lines.map(installedApp)
+            }
+            run.appScan.inventory = (apps.sorted { Names.codePointOrder($0.name, $1.name) }, unreadable)
         }
-        return (apps.sorted { Names.codePointOrder($0.name, $1.name) }, unreadable)
+        guard let found = run.appScan.inventory else { return ([], []) }
+        guard let catalog else { return found }
+        let apps = found.apps.map { app in
+            var app = app
+            if app.origin != .appStore, catalog.installed(app.path, id: app.id) { app.origin = .homebrew }
+            return app
+        }
+        return (apps, found.unreadable)
     }
 
-    private static func installedApp(_ path: String, catalog: CaskCatalog?) -> InstalledApp {
+    private static func installedApp(_ path: String) -> InstalledApp {
         let file = (path as NSString).lastPathComponent, contents = path + "/Contents"
         let data = FileManager.default.contents(atPath: contents + "/Info.plist") ?? Data()
         let info = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any] ?? [:]
         let id = info["CFBundleIdentifier"] as? String ?? ""
-        let origin: InstalledApp.Origin = Run.isDirectory(contents + "/_MASReceipt") ? .appStore : catalog?.installed(file, id: id) == true ? .homebrew
-            : id.hasPrefix("com.apple.") ? .apple : .own
+        let origin: InstalledApp.Origin = Run.isDirectory(contents + "/_MASReceipt") ? .appStore : id.hasPrefix("com.apple.") ? .apple : .own
         return InstalledApp(name: String(file.dropLast(4)), path: path, id: id,
                             version: bundleVersion(info, ["CFBundleShortVersionString", "CFBundleVersion"]), build: bundleVersion(info, ["CFBundleVersion"]),
                             feed: info["SUFeedURL"] as? String ?? "", electron: (try? String(contentsOfFile: contents + "/Resources/app-update.yml", encoding: .utf8)).map { ElectronFeed($0) }, origin: origin)

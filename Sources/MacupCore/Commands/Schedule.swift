@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 
 /// `macup schedule` (2.9's commands.sh `schedule`, `sched_off`): an optional LaunchAgent that runs `macup check` on its own and
-/// shows a notification. A check installs and deletes nothing, so the schedule never changes the Mac behind your back.
+/// shows a notification. Scheduled checks never pick cleanup items.
 /// The job runs this binary itself; 2.9's ran `/bin/bash <path>`, which `repair` moves onto the binary.
 public enum Schedule {
     static func run(_ context: OneOff.Context) -> Int32 {
@@ -17,7 +17,7 @@ public enum Schedule {
         case "":
             if Files.isRegular(plist) { shown(); return 0 }
             say("No schedule: macup runs only when you start it.")
-            say("Turn it on: macup schedule weekly (or daily). It runs macup check, which changes nothing, and shows a notification.")
+            say("Turn it on: macup schedule weekly (or daily). It runs macup check and shows a notification.")
         case "off", "remove", "stop":
             if Files.isRegular(plist) { launchctl.remove(); say("Schedule removed.") } else { say("No schedule: macup runs only when you start it.") }
         case let period where period == "daily" || period == "weekly":
@@ -26,11 +26,26 @@ public enum Schedule {
             guard Files.isRegular(program) else { say(context.i18n.format("Couldn't write %s", env.paths.tildify(plist))); return 1 }
             try? FileManager.default.createDirectory(atPath: SelfPath.dirname(plist), withIntermediateDirectories: true)
             try? FileManager.default.createDirectory(atPath: env.logDir, withIntermediateDirectories: true)
-            if Files.isRegular(plist) { launchctl.remove() }
-            let written = (try? text(program: program, weekly: period == "weekly", path: env.path, log: env.logDir + "/schedule.log")
-                .write(toFile: plist, atomically: false, encoding: .utf8)) != nil
-            guard written, launchctl.load(retry: false) else {
-                unlink(plist)
+            let previous = try? String(contentsOfFile: plist, encoding: .utf8)
+            let replacement = text(program: program, weekly: period == "weekly", path: env.path, log: env.logDir + "/schedule.log")
+            guard (previous != nil || access(plist, F_OK) != 0), replace(plist, with: replacement) else {
+                say(context.i18n.format("Couldn't write %s", args: [env.paths.tildify(plist)]))
+                return 1
+            }
+            if previous != nil { launchctl.unload() }
+            guard launchctl.load(retry: previous != nil) else {
+                if let previous {
+                    guard replace(plist, with: previous) else {
+                        say(context.i18n.format("Couldn't write %s", args: [env.paths.tildify(plist)]))
+                        return 1
+                    }
+                    if !launchctl.load(retry: true) {
+                        say("The previous schedule was saved but launchd could not reload it.")
+                        return 1
+                    }
+                } else {
+                    unlink(plist)
+                }
                 say("launchd did not accept the schedule; nothing changed.")
                 return 1
             }

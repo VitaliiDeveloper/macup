@@ -75,8 +75,15 @@ extension Updates {
         let out = run.out
         out.step("npm globals")
         // skips npm-link'ed packages and anything whose versions don't look like registry versions
-        let root = output(run, ["npm", "root", "-g"])
-        let outdated = npmOutdated(timedOutput(run, 180, ["npm", "outdated", "-g", "--json"]).text, root: root)
+        let location = timedOutput(run, run.probeSeconds, ["npm", "root", "-g"])
+        guard location.status == 0, location.text.hasPrefix("/"), SafePaths.singleLine(location.text) else {
+            return out.warn("%s: could not check for updates", out.i18n.translate("npm globals"))
+        }
+        let root = location.text
+        let answer = timedOutput(run, 180, ["npm", "outdated", "-g", "--json"])
+        guard let outdated = npmOutdated(answer.text, root: root, status: answer.status) else {
+            return out.warn("%s: could not check for updates", out.i18n.translate("npm globals"))
+        }
         guard !outdated.isEmpty else { out.ok("npm globals: up to date"); return }
         if !run.updates { out.warn("npm globals: %s outdated", String(Run.count(outdated))) }
         for line in Bash.lines(outdated) {
@@ -97,11 +104,13 @@ extension Updates {
     }
 
     /// 2.9's inline Python: `npm outdated -g --json` → "package current latest" lines, in the order npm gave.
-    static func npmOutdated(_ json: String, root: String) -> String {
-        guard case .object(let packages) = JSONValue.parse(Data(json.utf8)) ?? .object([]) else { return "" }
+    static func npmOutdated(_ json: String, root: String, status: Int32 = 0) -> String? {
+        // npm exits with 1 when it successfully finds outdated packages.
+        guard [0, 1].contains(status), case .object(let packages)? = JSONValue.parse(Data(json.utf8)),
+              status == 0 || !packages.isEmpty else { return nil }
         var lines: [String] = []
         for (package, info) in packages {
-            guard case .object = info else { break }
+            guard case .object = info, info["latest"] != nil else { return nil }
             let current = (info["current"] ?? .string("")).pythonString, latest = (info["latest"] ?? .string("")).pythonString
             let path = package.hasPrefix("/") || root.isEmpty ? package : root.hasSuffix("/") ? root + package : root + "/" + package   // os.path.join
             if Run.isSymlink(path) || !isRegistryVersion(current) || !isRegistryVersion(latest) || current == latest { continue }

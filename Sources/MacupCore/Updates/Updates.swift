@@ -33,14 +33,16 @@ enum Updates {
         let out = run.out
         if run.updates {
             out.step("brew update")
-            run.run(["brew", "update"])
+            guard run.run(["brew", "update"]) == 0 else {
+                return out.warn("%s: could not check for updates", "Homebrew")
+            }
         } else {
             run.shell.vars["HOMEBREW_NO_AUTO_UPDATE"] = "1"   // brew update also updates Homebrew itself and its taps
         }
         // brew outdated may legitimately take long, but a hung one is no "up to date"
         let formulaAnswer = timedOutput(run, run.log.stepSeconds, ["brew", "outdated", "--formula", "--verbose"])
         let caskAnswer = timedOutput(run, run.log.stepSeconds, ["brew", "outdated", "--cask", "--verbose"])
-        guard formulaAnswer.status != 124, caskAnswer.status != 124 else { return out.info("%s: could not check for updates", "Homebrew") }
+        guard formulaAnswer.status == 0, caskAnswer.status == 0 else { return out.warn("%s: could not check for updates", "Homebrew") }
         let formulae = formulaAnswer.text, casks = caskAnswer.text
         let formulaCount = String(Run.count(formulae)), caskCount = String(Run.count(casks))
         if Run.count(formulae) + Run.count(casks) == 0 {
@@ -52,8 +54,10 @@ enum Updates {
                 let sudoBefore = run.shell.sudoCached
                 let status = run.run(["brew", "upgrade"])
                 if !sudoBefore { run.shell.forgetSudo() }
-                if status == 0 { out.ok("Homebrew: upgraded — formulae: %s, casks: %s", formulaCount, caskCount) } else { out.err("Homebrew: upgraded with errors (see the report)") }
-                run.doneUpdate("Homebrew: formulae: %s, casks: %s", formulaCount, caskCount)
+                if status == 0 {
+                    out.ok("Homebrew: upgraded — formulae: %s, casks: %s", formulaCount, caskCount)
+                    run.doneUpdate("Homebrew: formulae: %s, casks: %s", formulaCount, caskCount)
+                } else { out.err("Homebrew: upgraded with errors (see the report)") }
             } else {
                 out.warn("Homebrew: outdated — formulae: %s, casks: %s", formulaCount, caskCount)
             }

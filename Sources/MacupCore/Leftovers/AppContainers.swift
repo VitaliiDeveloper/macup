@@ -72,9 +72,9 @@ extension Leftovers {
         let roots = state.apps.filter { !Bash.starts($0.id, "com.apple.") }.map(\.path)
         guard !roots.isEmpty else { return ids }
         // -H: an app linked into an app folder is looked into where it is
-        let found = find(run, ["-H"] + roots + ["(", "-name", "*.bundle", "-o", "-name", "*.lproj", ")", "-prune", "-o",
+        let found = Files.find(run, ["-H"] + roots + ["(", "-name", "*.bundle", "-o", "-name", "*.lproj", ")", "-prune", "-o",
                                        "(", "-path", "*/Contents/Info.plist", "-o", "-path", "*.appex/Info.plist", "-o", "-path", "*.xpc/Info.plist",
-                                       "-o", "-path", "*.app/Info.plist", ")", "-print"])
+                                       "-o", "-path", "*.app/Info.plist", ")"])
         guard found.status == 0 else { return nil }
         for file in found.lines {
             if let id = raw(plist(file), "CFBundleIdentifier"), !id.isEmpty { ids.insert(lc(id)) }

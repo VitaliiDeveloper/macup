@@ -113,7 +113,7 @@ extension Cleaners {
                              record: (String, String) -> Void) {
         guard let entries = try? FileManager.default.contentsOfDirectory(atPath: folder) else { return }
         var deeper: [String] = []
-        for name in entries where Run.isDirectory(folder + "/" + name) {
+        for name in entries where SafePaths.singleLine(name) && Run.isDirectory(folder + "/" + name) {
             let path = folder + "/" + name
             if Run.isSymlink(path) || name.hasSuffix(".app") || name.hasSuffix(".ShipIt") || name == "org.sparkle-project.Sparkle" { continue }
             if depth == 0, Bash.starts(name, "com.apple.") || name == "macup" { continue }

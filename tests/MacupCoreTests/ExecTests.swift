@@ -145,7 +145,7 @@ final class ExecTests: XCTestCase {
         let env = try Env(["HOME": root, "PATH": "\(root)/bin:/usr/bin:/bin:/usr/sbin", "MACUP_PATH": "keep"])
         let arguments = try Arguments.parse(["check"])
         let settings = Settings(config: Config(env: env), env: env, cliSkip: "", cliOnly: "", cliEnable: "", cliLevel: nil)
-        let out = Output(i18n: I18n(lang: .en, translations: [:]), colors: .off, fd: open("/dev/null", O_WRONLY))
+        let out = makeTestOutput()
         let run = Run(env: env, arguments: arguments, settings: settings, shell: Shell(env: env), out: out,
                       report: Report(path: root + "/report.md", body: root + "/body"), lock: RunLock(dir: root + "/lock", held: false),
                       started: Date(), previous: "")

@@ -63,15 +63,16 @@ public enum Cleanup {
 
     /// Only pgrep's "no match" (1) is not running: a pgrep that failed could not tell.
     static func running(_ run: Run, _ pattern: String) -> Bool {
-        !pattern.isEmpty && run.shell.tl(0, ["pgrep", "-f", pattern], stdout: .null, stderr: .null) != 1
+        !pattern.isEmpty && run.shell.tl(run.probeSeconds, ["pgrep", "-f", pattern], stdout: .null, stderr: .null) != 1
     }
 
     /// lsof_snap: the n lines (open files) of lsof for this user's processes, after a first line "lsof"; nil when lsof could
     /// not tell. macOS's own watchers (UserEventAgent, Spotlight, fseventsd) keep folders open whether or not their app runs:
     /// their files are left out.
     static func openFiles(_ shell: Shell) -> [String]? {
-        let output = shell.capture(["lsof", "-n", "-P", "-Fcn", "-u", String(getuid())], stdin: .inherit).output
-        guard !output.isEmpty else { return nil }
+        guard let answer = shell.capture(["lsof", "-n", "-P", "-Fcn", "-u", String(getuid())], stdin: .inherit, seconds: shell.probeSeconds),
+              answer.status == 0, !answer.output.isEmpty else { return nil }
+        let output = answer.output
         var watcher = false
         return ["lsof"] + Bash.lines(output).filter { line in
             if line.hasPrefix("p") { watcher = false }

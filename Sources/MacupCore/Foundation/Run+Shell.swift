@@ -68,19 +68,24 @@ public extension Shell {
     /// so a long job does not look hung.
     func tick(_ label: String, _ argv: [String], log: RunLog, output: Output) -> Int32 {
         guard isatty(output.fd) == 1, !output.colors.cl.isEmpty else { return run(argv, log: log, output: output) }
-        let from = lineCount(log.raw) + 2   // past the "$ cmd" line run writes
-        let cols = Int(Bash.substitution(capture(["tput", "cols"]).output)) ?? 80
+        let descriptor = open(log.raw, O_RDONLY | O_CREAT | O_NOFOLLOW, 0o644)
+        let handle = descriptor < 0 ? nil : FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        handle?.seekToEndOfFile()
+        let cols = Int(Bash.substitution(capture(["tput", "cols"], seconds: probeSeconds)?.output ?? "")) ?? 80
         let width = max(10, cols - 30)
         let shown = String(String.UnicodeScalarView(label.unicodeScalars.prefix(width)))   // a wrapped line would stay behind on every redraw
         let done = DispatchSemaphore(value: 0)
         let t0 = Date()
-        let ticker = Thread { [self] in
+        let ticker = Thread {
+            defer { try? handle?.close() }
+            var phase = TickPhase()
             repeat {
-                let ph = latestPhase(log.raw, from: from)
+                if let handle, let contents = try? handle.readToEnd() { phase.append(contents) }
                 let elapsed = Int(Date().timeIntervalSince(t0))
                 let colors = output.colors
-                let phase = ph.isEmpty ? "" : " · " + output.i18n.translate(ph)
-                output.write(colors.cl + "  " + colors.dim + "… " + shown + phase + " · " + String(elapsed / 60) + ":" + String(format: "%02d", elapsed % 60) + colors.reset)
+                let latest = phase.latest
+                let translated = latest.isEmpty ? "" : " · " + output.i18n.translate(latest)
+                output.write(colors.cl + "  " + colors.dim + "… " + shown + translated + " · " + String(elapsed / 60) + ":" + String(format: "%02d", elapsed % 60) + colors.reset)
             } while done.wait(timeout: .now() + 1) == .timedOut
         }
         ticker.start()
@@ -113,17 +118,30 @@ public extension Shell {
         return body()
     }
 
-    private func lineCount(_ path: String) -> Int {
-        FileManager.default.contents(atPath: path).map(Bash.lineCount) ?? 0
-    }
+}
 
-    /// The word after the last "==> " at the start of a line, from line `from` on.
-    private func latestPhase(_ path: String, from: Int) -> String {
-        guard let contents = FileManager.default.contents(atPath: path) else { return "" }
-        var phase = ""
-        for line in Bash.lines(String(decoding: contents, as: UTF8.self)).dropFirst(max(0, from - 1)) where line.hasPrefix("==> ") {
-            phase = String(line.dropFirst(4).unicodeScalars.prefix(while: { ("A"..."Z").contains($0) || ("a"..."z").contains($0) }))
+/// The latest phase from new log bytes, with the unfinished line kept for the next update.
+struct TickPhase {
+    private var commandLine = true
+    private var prefixCount = 0
+    private(set) var latest = ""
+    private static let prefix = Array("==> ".utf8)
+
+    mutating func append(_ contents: Data) {
+        for byte in contents {
+            if byte == 0x0A {
+                commandLine = false
+                prefixCount = 0
+            } else if !commandLine, prefixCount >= 0 {
+                if prefixCount < Self.prefix.count {
+                    prefixCount = byte == Self.prefix[prefixCount] ? prefixCount + 1 : -1
+                    if prefixCount == Self.prefix.count { latest = "" }
+                } else if (65...90).contains(byte) || (97...122).contains(byte) {
+                    latest.unicodeScalars.append(UnicodeScalar(byte))
+                } else {
+                    prefixCount = -1
+                }
+            }
         }
-        return phase
     }
 }

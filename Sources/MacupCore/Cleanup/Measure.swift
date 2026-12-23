@@ -2,22 +2,63 @@ import Darwin
 import Foundation
 
 public final class Measure {
-    private struct Walk {
+    private final class Walk {
         let path: String
         let eachFolder: Bool
         let file: String
-        var pid: pid_t?
+        let timer: Shell.TimedWait?
+        let completion = DispatchGroup()
+        private(set) var stopped = false
+        private var sizes: [String: Int64]?
+
+        init(path: String, eachFolder: Bool, file: String, timer: Shell.TimedWait?) {
+            self.path = path
+            self.eachFolder = eachFolder
+            self.file = file
+            self.timer = timer
+            if let timer {
+                completion.enter()
+                Thread { [self] in
+                    stopped = timer.wait().stopped
+                    completion.leave()
+                }.start()
+            }
+        }
+
+        func size(_ path: String) -> Int64? {
+            if sizes == nil {
+                completion.wait()
+                Interrupt.check()
+                var parsed: [String: Int64] = [:]
+                if !stopped {
+                    let lines = Measure.lines(file)
+                    if eachFolder {
+                        for line in lines {
+                            let fields = line.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false)
+                            if fields.count == 2, let value = Measure.number(String(fields[0])), parsed[String(fields[1])] == nil {
+                                parsed[String(fields[1])] = value
+                            }
+                        }
+                    }
+                    parsed[self.path] = Measure.number(Awk.firstField(lines.last ?? ""))
+                }
+                sizes = parsed
+            }
+            // A stopped walk is no answer. Retrying each of its children could take hours.
+            return stopped ? 0 : sizes?[path]
+        }
     }
 
     private let shell: Shell
     private let body: String
-    private var walks: [Walk] = []
-    private var forgotten: [pid_t] = []
+    private let seconds: Int
+    private var walks: [String: Walk] = [:]
     private var started = 0
 
-    init(shell: Shell, body: String) {
+    init(shell: Shell, body: String, seconds: Int) {
         self.shell = shell
         self.body = body
+        self.seconds = seconds
     }
 
     public func start(_ path: String, eachFolder: Bool = false) {
@@ -25,54 +66,47 @@ public final class Measure {
         let file = "\(body).du.\(started)"
         started += 1
         let pid = shell.spawn(eachFolder ? ["du", "-k", "-d", "1", path] : ["du", "-sk", path], stdin: .null, stdout: .file(file), stderr: .null)
-        walks.append(Walk(path: path, eachFolder: eachFolder, file: file, pid: pid))
+        // The watchdog may need ps while the run is changing its own environment.
+        let watcher = Shell(env: shell.env)
+        watcher.vars = shell.vars
+        watcher.signalsToReset = shell.signalsToReset
+        let timer = pid.map { Shell.TimedWait($0, shell: watcher, seconds: seconds) }
+        walks[path] = Walk(path: path, eachFolder: eachFolder, file: file, timer: timer)
+    }
+
+    private func coveringParent(_ path: String) -> Walk? {
+        guard let parent = walks[Measure.parent(path)], parent.eachFolder else { return nil }
+        return parent
     }
 
     public func has(_ path: String) -> Bool {
-        walks.contains { $0.path == path || ($0.eachFolder && $0.path == Measure.parent(path)) }
+        walks[path] != nil || coveringParent(path) != nil
     }
 
     public func get(_ path: String) -> Int64 {
-        for index in walks.indices {
-            let walk = walks[index]
-            let value: String
-            if walk.path == path {
-                finish(index)
-                value = Awk.firstField(Measure.lines(walk.file).last ?? "")
-            } else if walk.eachFolder, walk.path == Measure.parent(path) {
-                finish(index)
-                value = Measure.lines(walk.file).lazy.compactMap { line -> String? in
-                    let fields = line.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false)
-                    return fields.count == 2 && fields[1] == path ? String(fields[0]) : nil
-                }.first ?? ""
-            } else {
-                continue
-            }
-            if !value.isEmpty, value.unicodeScalars.allSatisfy({ ("0"..."9").contains($0) }), let size = Int64(value) { return size }
-        }
-        return Size.kb(path, shell: shell)
+        if let size = walks[path]?.size(path) ?? coveringParent(path)?.size(path) { return size }
+        return Size.kb(path, shell: shell, seconds: seconds)
     }
 
     public func forget() {
-        forgotten += walks.compactMap(\.pid)
-        walks = []
+        stop()
+        walks.removeAll()
     }
 
-    /// The pids are never reaped before this, so none can belong to another process yet.
     func stop() {
-        for pid in forgotten + walks.compactMap(\.pid) { kill(pid, SIGTERM) }
-    }
-
-    private func finish(_ index: Int) {
-        guard let pid = walks[index].pid else { return }
-        _ = Shell.wait(pid)
-        walks[index].pid = nil
+        for walk in walks.values { walk.timer?.cancel() }
+        for walk in walks.values { walk.completion.wait() }
     }
 
     /// `${path%/*}`, by scalars: a combining mark after a slash stays a name of its own, as bash sees bytes.
     static func parent(_ path: String) -> String {
         guard let slash = path.unicodeScalars.lastIndex(of: "/") else { return path }
         return String(path.unicodeScalars[..<slash])
+    }
+
+    private static func number(_ value: String) -> Int64? {
+        guard value.unicodeScalars.allSatisfy({ ("0"..."9").contains($0) }) else { return nil }
+        return Int64(value)
     }
 
     private static func lines(_ file: String) -> [String] {

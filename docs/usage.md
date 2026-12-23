@@ -56,7 +56,7 @@ Quote task groups in zsh: `--skip 'clean.*'`.
 ## Examples
 
 ```bash
-macup check                         # see what's up; nothing changes unless you pick
+macup check                         # see what's up; pick items to clean or press Enter to skip
 macup all                           # update everything, clean the safe level
 macup clean --level standard        # also Gradle, Maven, Docker, old Node/Ruby/Python patches
 macup update --skip update.mas      # updates without the App Store
@@ -75,7 +75,7 @@ macup schedule weekly               # optional: a check every Monday at 10:00, w
 | `0` | The run finished |
 | `1` | Unknown command, macup is already running, or no temporary file can be made |
 | `2` | Bad arguments |
-| `3` | An update or cleanup step failed |
+| `3` | An update, cleanup, report or history write failed |
 | `130` | Interrupted |
 | `141` | The output lost its reader (`macup check \| head -1`) |
 
@@ -83,7 +83,7 @@ Warnings from the health checks do not change it; read them from `--json` (`need
 
 ## Schedule (optional)
 
-macup runs only when you start it. `macup schedule weekly` (or `daily`) adds a LaunchAgent that runs `macup check --quiet --notify` at 10:00, on Mondays or every day. A check installs and deletes nothing.
+macup runs only when you start it. `macup schedule weekly` (or `daily`) adds a LaunchAgent that runs `macup check --quiet --notify` at 10:00, on Mondays or every day. Scheduled checks [contact update services and test MCP servers](safety.md).
 
 You get a notification only when something needs attention or more than 1 GB can be freed; `macup last` shows the report. `macup schedule off` removes it, and so does `macup uninstall`.
 

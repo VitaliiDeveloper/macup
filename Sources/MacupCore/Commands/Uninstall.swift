@@ -37,7 +37,7 @@ enum Uninstall {
         out.write(i18n.translate("macup uninstall removes:") + "\n")
         if !brewPrefix.isEmpty { out.write("  · brew uninstall macup\n") }
         for file in programs { out.write("  · \(paths.tildify(file))\n") }
-        for dir in dirs { out.write("  · \(paths.tildify(dir))  \(Size.hum(Size.kb(dir, shell: context.shell)))\n") }
+        for dir in dirs { out.write("  · \(paths.tildify(dir))  \(Size.hum(Size.kb(dir, shell: context.shell, seconds: context.shell.probeSeconds)))\n") }
         for entry in pathLines { out.write("  · " + i18n.format("the PATH line in %s", paths.tildify(entry.rc)) + "\n") }
         if !temporary.isEmpty { out.write("  · " + i18n.format("temporary files of interrupted runs: %s", temporary.count) + "\n") }
         if schedule { out.write("  · " + i18n.format("the schedule (%s)", paths.tildify(env.schedPlist)) + "\n") }
@@ -57,9 +57,13 @@ enum Uninstall {
             Launchctl(env: env, shell: context.shell).unload()
             remove(["rm", "-f", env.schedPlist], .inherit)
         }
-        for dir in dirs { remove(["rm", "-rf", dir], .inherit) }
+        let safePaths = SafePaths(home: env.home, projectDirs: "")
+        for dir in dirs { _ = safePaths.remove(dir, shell: context.shell, stderr: .inherit) }
         for entry in pathLines { removeInstallerLine(entry.rc, entry.line) }
-        for file in temporary { remove(["rm", Run.isDirectory(file) ? "-rf" : "-f", file], .inherit) }
+        for file in temporary {
+            if Run.isDirectory(file) { _ = safePaths.remove(file, shell: context.shell, stderr: .inherit) }
+            else { remove(["rm", "-f", file], .inherit) }
+        }
         for file in programs {
             remove(["rm", "-f", file], .null)
             if access(file, F_OK) == 0 {

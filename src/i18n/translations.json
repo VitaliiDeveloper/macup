@@ -583,6 +583,10 @@
     "uk": "Перевіряю MCP-сервери",
     "ru": "Проверяю MCP-серверы"
   },
+  "Claude Code MCP servers: could not check": {
+    "uk": "MCP-сервери Claude Code: не вдалося перевірити",
+    "ru": "MCP-серверы Claude Code: не удалось проверить"
+  },
   "Claude Code MCP servers: none configured": {
     "uk": "MCP-сервери Claude Code: не налаштовані",
     "ru": "MCP-серверы Claude Code: не настроены"
@@ -847,9 +851,9 @@
     "uk": "Оновлено (%s):",
     "ru": "Обновлено (%s):"
   },
-  "Updates: everything was already up to date": {
-    "uk": "Оновлення: усе вже було актуальне",
-    "ru": "Обновления: всё уже было актуально"
+  "Updates: none recorded": {
+    "uk": "Оновлень не зафіксовано",
+    "ru": "Обновлений не зафиксировано"
   },
   "Programs stopped: %s": {
     "uk": "Зупинено програм: %s",
@@ -1231,9 +1235,9 @@
     "uk": "агресивна",
     "ru": "агрессивная"
   },
-  "nothing is installed or deleted unless you pick it": {
-    "uk": "нічого не ставиться й не видаляється без твого вибору",
-    "ru": "ничего не ставится и не удаляется без вашего выбора"
+  "review cleanup items before choosing": {
+    "uk": "переглянь список перед вибором",
+    "ru": "просмотрите список перед выбором"
   },
   "safe": {
     "uk": "безпечна",
@@ -1531,9 +1535,9 @@
     "uk": "Розкладу немає: macup працює, лише коли ти його запускаєш.",
     "ru": "Расписания нет: macup работает, только когда вы его запускаете."
   },
-  "Turn it on: macup schedule weekly (or daily). It runs macup check, which changes nothing, and shows a notification.": {
-    "uk": "Увімкнути: macup schedule weekly (або daily). Запускає macup check, який нічого не змінює, і показує сповіщення.",
-    "ru": "Включить: macup schedule weekly (или daily). Запускает macup check, который ничего не меняет, и показывает уведомление."
+  "Turn it on: macup schedule weekly (or daily). It runs macup check and shows a notification.": {
+    "uk": "Увімкнути: macup schedule weekly (або daily). Запускає macup check і показує сповіщення.",
+    "ru": "Включить: macup schedule weekly (или daily). Запускает macup check и показывает уведомление."
   },
   "Schedule: macup check every Monday at 10:00, with a notification.": {
     "uk": "Розклад: macup check щопонеділка о 10:00, зі сповіщенням.",
@@ -1550,6 +1554,10 @@
   "Schedule removed.": {
     "uk": "Розклад прибрано.",
     "ru": "Расписание убрано."
+  },
+  "The previous schedule was saved but launchd could not reload it.": {
+    "uk": "Попередній розклад збережено, але launchd не вдалося його завантажити.",
+    "ru": "Предыдущее расписание сохранено, но launchd не удалось его загрузить."
   },
   "launchd did not accept the schedule; nothing changed.": {
     "uk": "launchd не прийняв розклад; нічого не змінено.",

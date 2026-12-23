@@ -40,7 +40,7 @@ public final class Run {
     public var notCompared: [String] = []
     /// The apps in the apps folders and, for those that update themselves, whether each is up to date.
     public var apps: [(app: InstalledApp, answer: AppAnswer?)] = []
-    var feedTimeouts = 0
+    var appScan = AppScan()
     public var unseen: [(part: String, what: String)] = []
     var lastMeasuring = ""
     public var potAuto: Int64 = 0
@@ -69,7 +69,8 @@ public final class Run {
         self.started = started
         self.previous = previous
         log = RunLog(raw: report.raw, stepSeconds: settings.stepSeconds)
-        measure = Measure(shell: shell, body: report.body)
+        shell.probeSeconds = settings.stepSeconds > 0 ? min(60, settings.stepSeconds) : 60
+        measure = Measure(shell: shell, body: report.body, seconds: settings.stepSeconds)
         sudo = SudoKeep(shell: shell)
         mode = Run.mode(arguments)
     }
@@ -114,7 +115,7 @@ public final class Run {
     public func kb(_ path: String) -> Int64 { Size.kb(path, shell: shell, seconds: log.stepSeconds) }
 
     /// How long a tool that only answers a question (a version, a status) may take: a hung one would keep the lock.
-    var probeSeconds: Int { log.stepSeconds > 0 ? min(60, log.stepSeconds) : 60 }
+    var probeSeconds: Int { shell.probeSeconds }
 
     public func kbl(_ paths: String) -> Int64 {
         Bash.lines(paths).filter { !$0.isEmpty && !Run.isSymlink($0) }.reduce(0) { $0 + kb($1) }

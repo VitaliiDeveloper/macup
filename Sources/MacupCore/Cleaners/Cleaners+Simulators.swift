@@ -37,7 +37,7 @@ extension Cleaners {
                 run.register(task: "clean.sim_erase", level: 3, label: format(run, "Erase simulator %s (%s): its apps and data are removed", name, runtimeName(fields[3])),
                              kb: size, kind: .cmd, paths: "simerase:\(id)", measureDir: folder)
             }
-            if !find(run, [folder, "-maxdepth", "4", "-mtime", "-\(run.settings.simulatorDays)", "-print", "-quit"]).isEmpty { continue }
+            if !foundNone(run, [folder, "-maxdepth", "4", "-mtime", "-\(run.settings.simulatorDays)"]) { continue }
             unused.append(id)
             names += (names.isEmpty ? "" : ", ") + name
         }

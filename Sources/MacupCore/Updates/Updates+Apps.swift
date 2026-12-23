@@ -14,8 +14,12 @@ extension Updates {
         out.step("App Store")
         // "497799835 Xcode (27.1 → 27.2)": the id for mas, the rest for people
         let answer = timedOutput(run, 180, ["mas", "outdated"])
+        guard answer.status == 0 else {
+            run.source("app_store", "unavailable")
+            return out.warn("%s: could not check for updates", out.i18n.translate("App Store"))
+        }
         let outdated = Bash.substitution(Bash.lines(answer.text).map(masLine).joined(separator: "\n"))
-        run.source("app_store", answer.status == 124 || (answer.status != 0 && outdated.isEmpty) ? "unavailable" : "ok")
+        run.source("app_store", "ok")
         if run.events != nil { for line in Bash.lines(outdated) { if let update = appStoreUpdate(run, masLine: line) { run.found(update) } } }
         let count = Run.count(outdated)
         let names = Bash.lines(outdated).map { line in
@@ -38,7 +42,7 @@ extension Updates {
             number += 1
             // mas runs itself through sudo, which would ask a bare "Password:" in the middle of the step line
             if !shell.sudoCached {
-                var given = Terminal.available
+                var given = !run.arguments.quiet && Terminal.available
                 if given {
                     out.write(out.colors.cl)
                     given = shell.askSudo("  " + Bash.substitution(out.i18n.translate("Mac password to install App Store updates:")) + " ")
@@ -63,6 +67,7 @@ extension Updates {
             }
         }
         run.sudo.stop()
+        run.appScan.inventory = nil
     }
 
     /// One line `masLine` made, "497799835 Xcode (27.1 → 27.2)", as an update; the app's bundle when an apps folder has it.
@@ -81,7 +86,8 @@ extension Updates {
     }
 
     static func appBundle(_ run: Run, _ name: String) -> String? {
-        run.env.apps.split(separator: ":").map { "\($0)/\(name).app" }.first(where: Run.isDirectory)
+        let matches = installedApps(run).apps.filter { $0.name == name }
+        return matches.first(where: { $0.origin == .appStore })?.path ?? matches.first?.path
     }
 
     /// Without mas: Apple's public lookup by bundle id gives the newest version of each App Store app. It does not know every
@@ -90,12 +96,21 @@ extension Updates {
         let out = run.out
         out.step("App Store")
         var behind: [UpdateItem] = [], unknown: [String] = [], answered = 0
-        let apps = appStoreApps(run), country = storeCountry(Locale.current.region?.identifier)
+        let inventory = installedApps(run), country = storeCountry(Locale.current.region?.identifier)
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_")
+        let apps = inventory.apps.filter { $0.origin == .appStore }
         for app in apps {
+            guard !app.id.isEmpty, app.id.unicodeScalars.allSatisfy(allowed.contains), !app.version.isEmpty else {
+                unknown.append(app.name)
+                continue
+            }
             let answer = timedOutput(run, 30, ["curl", "-fsS", "--max-time", "20", lookupURL(bundleID: app.id, country: country)])
             guard answer.status == 0 else {
-                // offline: no need to wait out the time limit once for every app
-                if answered == 0 { break }
+                if answered == 0 {
+                    run.source("app_store", "offline")
+                    out.info("%s: could not check for updates", "App Store")
+                    return
+                }
                 unknown.append(app.name)
                 continue
             }
@@ -103,38 +118,16 @@ extension Updates {
             guard let newest = lookupVersion(answer.text) else { unknown.append(app.name); continue }
             if isNewer(newest, than: app.version) { behind.append(UpdateItem(source: "app_store", name: app.name, from: app.version, to: newest, path: app.path)) }
         }
-        if !apps.isEmpty, answered == 0 {
-            run.source("app_store", "offline")
-            out.info("%s: could not check for updates", "App Store")
-            return
-        }
-        run.source("app_store", "ok")
+        run.source("app_store", inventory.unreadable.isEmpty ? "ok" : "unavailable")
         run.notCompared += unknown
+        if !inventory.unreadable.isEmpty { out.info("%s: could not check for updates", "App Store") }
         for update in behind { run.found(update) }
         if !behind.isEmpty {
             out.warn("App Store: updates: %s", String(behind.count))
             run.lines(behind.map { "\($0.name) (\($0.from) → \($0.to))" }.joined(separator: "\n"))
-        } else if unknown.isEmpty {
+        } else if unknown.isEmpty && inventory.unreadable.isEmpty {
             out.ok("App Store: up to date")
         }
-    }
-
-    /// The apps in the apps folders that came from the App Store: name, bundle, bundle id and version.
-    static func appStoreApps(_ run: Run) -> [(name: String, path: String, id: String, version: String)] {
-        var found: [(name: String, path: String, id: String, version: String)] = []
-        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_")
-        for folder in run.env.apps.split(separator: ":").map(String.init) where Run.isDirectory(folder) {
-            for entry in ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).sorted(by: Names.codePointOrder) where entry.hasSuffix(".app") {
-                let path = folder + "/" + entry
-                guard Run.isDirectory(path + "/Contents/_MASReceipt"), let data = FileManager.default.contents(atPath: path + "/Contents/Info.plist"),
-                      let info = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any],
-                      let id = info["CFBundleIdentifier"] as? String, !id.isEmpty, id.unicodeScalars.allSatisfy(allowed.contains) else { continue }
-                let version = (info["CFBundleShortVersionString"] as? String) ?? (info["CFBundleVersion"] as? String) ?? ""
-                guard !version.isEmpty else { continue }
-                found.append((String(entry.dropLast(4)), path, id, version))
-            }
-        }
-        return found
     }
 
     /// The App Store of the Mac's region; the US one when the region is unknown or no country (001 is the world).

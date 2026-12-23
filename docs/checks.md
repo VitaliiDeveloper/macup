@@ -2,7 +2,7 @@
 
 [← README](../README.md) · [What it updates](updates.md) · [What it cleans](what-it-cleans.md) · [Safety](safety.md)
 
-`macup check` runs every check below. A check changes nothing on your Mac; it only tidies macup's own old reports ([`clean.reports`](what-it-cleans.md#every-run)). A warning does not change the exit status; a script reads it from `--json` (`needs_attention`). Each check has an id: turn one off with `skip = check.docker` in the config or `--skip check.docker` for one run.
+`macup check` runs every check below. See [what runs during a check](safety.md), including network and MCP probes. A warning does not change the exit status; a script reads it from `--json` (`needs_attention`). Each check has an id: turn one off with `skip = check.docker` in the config or `--skip check.docker` for one run.
 
 ## The Mac
 

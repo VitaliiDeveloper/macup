@@ -41,7 +41,7 @@ Building needs Xcode 16 or later, or its Command Line Tools.
 
 - ShellCheck on Ubuntu.
 - The build, XCTest and the release archive on macOS 26; `tools/release.sh` runs on every pull request.
-- The suite, an install from the checkout and smoke runs on macOS 15 and 26, Apple silicon.
+- The suite, an install from the checkout and smoke runs on macOS 15 and 26 for Apple silicon and macOS 15 for Intel.
 
 ## Releases
 

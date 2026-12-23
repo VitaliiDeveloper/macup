@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds a macup release: the universal binary, stripped and ad hoc signed, packed as macup-VERSION-macos-universal.tar.gz
+# Builds a macup release: the universal binary, stripped and signed, packed as macup-VERSION-macos-universal.tar.gz
 # next to its SHA-256, then unpacked again and checked as a user gets it. It uploads nothing.
 #   tools/release.sh OUTDIR [VERSION]
 # VERSION (the release workflow passes the tag without its v) must be the binary's own. CI runs this on every pull request
@@ -30,7 +30,16 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/macup-release.XXXXXX"); trap 'rm -rf "$work"' 
 mkdir "$work/stage" "$work/unpacked"
 cp "$built" "$work/stage/macup"
 strip "$work/stage/macup"
-codesign --force --sign - "$work/stage/macup"   # strip drops the linker's signature, and arm64 runs no unsigned code
+if [ -n "${MACUP_SIGNING_IDENTITY:-}${MACUP_NOTARY_PROFILE:-}" ]; then
+  : "${MACUP_SIGNING_IDENTITY:?Set the Developer ID Application identity}"
+  : "${MACUP_NOTARY_PROFILE:?Set the notarytool keychain profile}"
+  codesign --force --options runtime --timestamp --sign "$MACUP_SIGNING_IDENTITY" "$work/stage/macup"
+  ditto -c -k --keepParent "$work/stage/macup" "$work/macup.zip"
+  xcrun notarytool submit "$work/macup.zip" --keychain-profile "$MACUP_NOTARY_PROFILE" --wait --output-format plist >"$work/notary.plist"
+  [ "$(plutil -extract status raw "$work/notary.plist")" = Accepted ] || die "Apple rejected the submission"
+else
+  codesign --force --sign - "$work/stage/macup"
+fi
 cp LICENSE "$work/stage/"
 name="macup-$version-macos-universal.tar.gz"
 mkdir -p "$out"
@@ -44,7 +53,7 @@ for arch in arm64 x86_64; do
   lipo "$binary" -thin "$arch" -output "$work/$arch" || die "no $arch slice"
   codesign -v "$work/$arch" || die "the $arch slice is not signed"
   # install.sh and uninstall recognise macup by these two lines (Env.marker): a literal the compiler must not drop
-  LC_ALL=C grep -a -A1 -x '# macup' "$work/$arch" | grep -qx "MACUP_VERSION=\"$version\"" || die "the $arch slice has no marker"
+  LC_ALL=C grep -a -A1 -x '# macup' "$work/$arch" | grep -x "MACUP_VERSION=\"$version\"" >/dev/null || die "the $arch slice has no marker"
   if arch "-$arch" /usr/bin/true 2>/dev/null; then
     [ "$(arch "-$arch" "$work/$arch" version)" = "macup $version" ] || die "the $arch slice does not run"
   else echo "release: the $arch slice not run: this Mac cannot (no Rosetta)"; fi

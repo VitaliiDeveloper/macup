@@ -16,7 +16,7 @@ extension Cleaners {
     static func aiWorktrees(_ run: Run) {
         guard run.taskAllowed(worktreeTask), run.shell.have("git") else { return }
         let folders = run.safePaths.projectRoots().flatMap { root in
-            Bash.lines(find(run, [root, "-maxdepth", "5", "-type", "d", "-path", "*/.claude/worktrees", "-prune", "-print"])).filter { !$0.isEmpty }
+            Bash.lines(find(run, [root, "-maxdepth", "5", "-type", "d", "-path", "*/.claude/worktrees", "-prune"])).filter { !$0.isEmpty }
         }.flatMap { holder in (sortedNames(holder) ?? []).map { holder + "/" + $0 } }
         guard !folders.isEmpty else { return }
         let scan = AIChatScan.load(run), files = Cleanup.openFiles(run.shell)

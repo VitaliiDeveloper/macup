@@ -132,11 +132,6 @@ extension Leftovers {
         return ""
     }
 
-    static func find(_ run: Run, _ arguments: [String]) -> (status: Int32, lines: [String]) {
-        let result = run.shell.capture(["find"] + arguments)
-        return (result.status, Bash.lines(result.output).filter { !$0.isEmpty })
-    }
-
     static func exists(_ path: String) -> Bool {
         var info = stat()
         return !path.isEmpty && stat(path, &info) == 0

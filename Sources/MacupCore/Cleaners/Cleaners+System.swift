@@ -32,13 +32,11 @@ extension Cleaners {
     static func logs(_ run: Run) {
         guard run.taskAllowed("clean.logs") else { return }
         let home = run.env.home
-        let old = Bash.substitution(
-            run.shell.capture(["find", home + "/Library/Logs", "-type", "f", "-mtime", "+30", "-not", "-path", run.env.logDir + "/*"], stdin: .inherit).output
-                + run.shell.capture(["find", home + "/.npm/_logs", home + "/.gradle/daemon", "-type", "f", "-name", "*.log", "-mtime", "+30"], stdin: .inherit).output)
+        let logs = find(run, [home + "/Library/Logs", "-type", "f", "-mtime", "+30", "-not", "-path", run.env.logDir + "/*"])
+        let tools = ["/.npm/_logs", "/.gradle/daemon"].map { find(run, [home + $0, "-type", "f", "-name", "*.log", "-mtime", "+30"]) }
+        let old = ([logs] + tools).filter { !$0.isEmpty }.joined(separator: "\n")
         guard !old.isEmpty else { return }
-        let sizes = filter(run, ["xargs", "-0", "du", "-sk"], (old + "\n").replacingOccurrences(of: "\n", with: "\0"))
-        let total = Bash.lines(sizes).reduce(0.0) { $0 + Awk.number(Awk.firstField($1)) }
-        let size = Int64(Checks.awkNumber(total)) ?? 0
+        let size = Size.kbMany(Bash.lines(old))
         guard size >= 1024 else { return }
         run.register(task: "clean.logs", level: 1, label: format(run, "Old logs & crash reports (%s files)", String(Run.count(old))), kb: size, kind: .rm,
                      paths: old, keySource: "logs")
@@ -75,7 +73,7 @@ extension Cleaners {
 
     /// Python's `sorted(os.listdir(folder))`: by code point.
     static func sortedNames(_ folder: String) -> [String]? {
-        (try? FileManager.default.contentsOfDirectory(atPath: folder))?.sorted(by: Names.codePointOrder)
+        (try? FileManager.default.contentsOfDirectory(atPath: folder))?.filter(SafePaths.singleLine).sorted(by: Names.codePointOrder)
     }
 
     /// `os.path.isfile`: a regular file, through a link.

@@ -9,7 +9,7 @@ extension Leftovers {
         state.appsUnknown = false
         state.apps = run.env.apps.split(separator: ":", omittingEmptySubsequences: false).map(String.init).filter(Run.isDirectory).flatMap { root in
             // -L: Nix and home-manager link apps, or a whole folder of them, into the app folders
-            let found = find(run, ["-L", root, "-maxdepth", "3", "-type", "d", "-name", "*.app", "-prune"])
+            let found = Files.find(run, ["-L", root, "-maxdepth", "3", "-type", "d", "-name", "*.app", "-prune"])
             if found.status != 0 { state.appsUnknown = true }
             return found.lines.compactMap { path -> App? in
                 guard let id = raw(plist("\(path)/Contents/Info.plist"), "CFBundleIdentifier"), !id.isEmpty else { return nil }

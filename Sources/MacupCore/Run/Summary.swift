@@ -10,23 +10,13 @@ enum Summary {
         let newer = run.task("check.self_update") ? Version.newerRelease(run) : ""
         let warnings = out.warnings
         let seconds = run.seconds, took = Run.duration(seconds)
-        let history = [Run.date("%Y-%m-%d %H:%M"), run.mode, String(freeAfter), String(run.diskTotal), run.memFree, String(run.swap),
-                       run.batteryCycles, run.batteryMax, String(run.updated.count), String(run.freed), String(warnings.count),
-                       // the report last: its path may hold a comma
-                       String(run.trashed), run.env.by, run.report.path].joined(separator: ",")
-        if let handle = FileHandle(forWritingAtPath: run.env.history) ?? create(run.env.history) {
-            handle.seekToEndOfFile()
-            handle.write(Data((history + "\n").utf8))
-            try? handle.close()
-        }
-
         let couldClean = run.wantsCleanup
         var text = "# " + i18n.format("macup report — %s", args: [Run.date("%Y-%m-%d %H:%M")]) + "\n\n"
         text += i18n.format("Mode: %s · macup %s · took %s", args: [run.mode, Env.version, took]) + "\n\n## " + i18n.translate("Summary") + "\n\n"
         if !run.updated.isEmpty {
             text += "- **" + i18n.format("Updated (%s):", args: [String(run.updated.count)]) + "**\n" + run.updated.map { "    - \($0)\n" }.joined()
         } else if run.updates {
-            text += "- " + i18n.translate("Updates: everything was already up to date") + "\n"
+            text += "- " + i18n.translate("Updates: none recorded") + "\n"
         }
         if run.stopped > 0 { text += "- **" + i18n.format("Programs stopped: %s", args: [String(run.stopped)]) + "**\n" }
         if run.showsFreed { if !onlyTrashed(run) { text += "- **" + i18n.format("Freed: %s", args: [Size.hum(run.freed)]) + "**\n" } }
@@ -48,7 +38,23 @@ enum Summary {
         }
         if !newer.isEmpty { text += "- " + i18n.format("macup %s is available: %s", args: [newer, Version.updateCommand()]) + "\n" }
         run.writeReport(text, sayingSedErrors: true)
-        run.reportDone = true
+        if !run.reportDone { out.err("Couldn't write %s", run.env.paths.tildify(run.report.path)) }
+        let history = [Run.date("%Y-%m-%d %H:%M"), run.mode, String(freeAfter), String(run.diskTotal), run.memFree, String(run.swap),
+                       run.batteryCycles, run.batteryMax, String(run.updated.count), String(run.freed), String(out.warnings.count),
+                       // the report last: its path may hold a comma
+                       String(run.trashed), run.env.by, run.reportDone ? run.report.path : ""].joined(separator: ",")
+        let descriptor = open(run.env.history, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW | O_NONBLOCK, 0o600)
+        if descriptor >= 0 {
+            let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+            do {
+                try handle.write(contentsOf: Data((history + "\n").utf8))
+                try handle.close()
+            } catch {
+                out.err("Couldn't write %s", run.env.paths.tildify(run.env.history))
+            }
+        } else {
+            out.err("Couldn't write %s", run.env.paths.tildify(run.env.history))
+        }
 
         if let saved = run.quietDescriptor { dup2(saved, 1); close(saved) }
         if let events = run.events {
@@ -60,21 +66,17 @@ enum Summary {
             terminal(run, freeAfter: freeAfter, percent: percent, newer: newer, took: took)
         }
         notify(run)
-        run.end(out.errors > 0 ? 3 : 0)   // 3: an update or cleanup step failed; warnings from the checks are not failures
+        run.end(out.errors > 0 ? 3 : 0)
     }
 
     /// What `df` says is free on the data volume now, in KB.
     static func freeKB(_ run: Run) -> Int64 {
-        let data = Bash.lines(run.shell.capture(["df", "-k", "/System/Volumes/Data"], stdin: .inherit).output)
+        let data = Bash.lines(run.shell.capture(["df", "-k", "/System/Volumes/Data"], stdin: .inherit, seconds: run.probeSeconds)?.output ?? "")
         return Int64(data.count > 1 ? Awk.field(data[1], 4) : "") ?? 0
     }
 
     /// Nothing freed but something in the Trash: "Freed: 0 KB" next to the Trash line would read as if nothing happened.
     private static func onlyTrashed(_ run: Run) -> Bool { run.freed == 0 && run.trashed > 0 }
-
-    private static func create(_ path: String) -> FileHandle? {
-        FileManager.default.createFile(atPath: path, contents: nil) ? FileHandle(forWritingAtPath: path) : nil
-    }
 
     static func trends(_ run: Run, freeAfter: Int64) {
         let out = run.out
@@ -152,7 +154,7 @@ enum Summary {
         let items = out.items.map { item in
             "{\"section\":\"\(JSON.str(item.section))\",\"kind\":\"\(item.kind)\",\"text\":\"\(JSON.str(item.text))\",\"details\":\(JSON.lines(item.details.joined(separator: "\n")))}"
         }.joined(separator: ",")
-        let report = JSON.str(run.report.path)
+        let report = run.reportDone ? JSON.str(run.report.path) : ""
         return "{\"schema\":1,\"version\":\"\(Env.version)\",\"mode\":\"\(run.mode)\",\"date\":\"\(Run.date("%Y-%m-%d %H:%M"))\",\"seconds\":\(seconds),"
             + "\"free_kb\":\(freeAfter),\"total_kb\":\(run.diskTotal),\"freed_kb\":\(run.freed),\"could_free_kb\":\(run.potAuto),"
             + "\"could_free_more_kb\":\(run.potMore),\"to_trash_kb\":\(run.potTrash),\"trashed_kb\":\(run.trashed),\"stopped_programs\":\(run.stopped),"
@@ -170,7 +172,7 @@ enum Summary {
             line(colors.green, i18n.format("Updated: %s", args: [String(run.updated.count)]))
             for entry in run.updated { out.write("    · \(entry)\n") }
         } else if run.updates {
-            line(colors.green, i18n.translate("Updates: everything was already up to date"))
+            line(colors.green, i18n.translate("Updates: none recorded"))
         }
         if run.stopped > 0 { line(colors.green, i18n.format("Programs stopped: %s", args: [String(run.stopped)])) }
         if run.showsFreed { if !onlyTrashed(run) { line(colors.green, i18n.format("Freed: %s", args: [Size.hum(run.freed)])) } }
@@ -192,7 +194,7 @@ enum Summary {
             line(colors.green, i18n.translate("Needs attention: nothing"))
         }
         if !newer.isEmpty { line(colors.cyan, i18n.format("macup %s is available: %s", args: [newer, Version.updateCommand()])) }
-        line(colors.dim, i18n.format("Report: %s · %s", args: [run.env.paths.tildify(run.report.path), took]))
+        if run.reportDone { line(colors.dim, i18n.format("Report: %s · %s", args: [run.env.paths.tildify(run.report.path), took])) }
         line(colors.dim, i18n.translate("Menu: macup · trends: macup history · help: macup help"))
     }
 

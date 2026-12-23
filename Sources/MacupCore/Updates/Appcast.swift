@@ -86,13 +86,14 @@ extension Updates {
         let cached = "\(folder)/\(name)", fresh = cached + ".new"
         if let changed = (try? FileManager.default.attributesOfItem(atPath: cached))?[.modificationDate] as? Date,
            (0..<feedCacheSeconds).contains(Date().timeIntervalSince(changed)), let feed = read(cached) { return feed }
-        guard run.feedTimeouts < feedTimeoutsAllowed else { return nil }
+        guard run.appScan.feedTimeouts < feedTimeoutsAllowed else { return nil }
         try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        unlink(fresh)
         defer { unlink(fresh) }
         // the url comes from the app: -g takes its brackets as they are, =https refuses a redirect to http
         let curl = ["curl", "-fsSLg", "--compressed", "--proto", "=https", "--connect-timeout", "10", "--max-time", "20", "--max-filesize", "20000000", "-o", fresh, url]
         let status = run.shell.tl(30, curl, stderr: .null)
-        if [28, 124].contains(status) { run.feedTimeouts += 1 }   // curl's own time limit, or tl's
+        if [28, 124].contains(status) { run.appScan.feedTimeouts += 1 }   // curl's own time limit, or tl's
         guard status == 0, let feed = read(fresh) else { return nil }
         rename(fresh, cached)
         return feed

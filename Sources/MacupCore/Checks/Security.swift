@@ -51,7 +51,7 @@ extension Checks {
         if shared("com.openssh.sshd") { run.out.info("Remote Login (SSH) is on: other computers can log in to this Mac (System Settings → General → Sharing)") }
         if shared("com.apple.screensharing") { run.out.info("Screen Sharing is on: other computers can see and control this Mac (System Settings → General → Sharing)") }
         if shared("com.apple.RemoteDesktop.agent")
-            || (!listed("com.apple.RemoteDesktop.agent") && run.shell.tl(0, ["pgrep", "-x", "ARDAgent"], stdout: .null, stderr: .null) == 0) {
+            || (!listed("com.apple.RemoteDesktop.agent") && run.shell.tl(run.probeSeconds, ["pgrep", "-x", "ARDAgent"], stdout: .null, stderr: .null) == 0) {
             run.out.info("Remote Management is on: other computers can see and control this Mac with Apple Remote Desktop (System Settings → General → Sharing)")
         }
     }

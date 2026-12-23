@@ -20,9 +20,10 @@ extension Cleanup {
         }
         switch key {
         case "brew":
-            let output = Cleaners.outputAndErrors(run, ["brew", "cleanup", "-s", "--prune=7"]).output
-            run.log.echo(output)
-            let amount = Cleaners.matches(brewFreed, in: text(output)).last.map { Awk.field($0, 3) } ?? ""
+            let result = Cleaners.outputAndErrors(run, ["brew", "cleanup", "-s", "--prune=7"])
+            run.log.echo(result.output)
+            guard result.status == 0 else { return (1, nil) }
+            let amount = Cleaners.matches(brewFreed, in: text(result.output)).last.map { Awk.field($0, 3) } ?? ""
             return (0, Int64(Size.tokb(amount)))
         case "npm": return plain(["npm", "cache", "verify"])
         case "pnpm": return plain(["pnpm", "store", "prune"])

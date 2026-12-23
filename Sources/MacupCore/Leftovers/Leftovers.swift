@@ -24,7 +24,7 @@ public enum Leftovers {
     private static func registerAgent(_ run: Run, _ state: State, _ index: Int) {
         let orphan = state.orphans[index]
         if orphan.system, !(state.interactive && systemOK(run, orphan)) { return }
-        guard orphan.reason != .broken else { return }
+        guard orphan.reason != .broken, run.safePaths.pathStatus(orphan.plist) == 0, SafePaths.singleLine(orphan.program) else { return }
         run.measuring("clean.orphan_agents", orphan.name)
         let folder = orphan.reason == .gone ? ownFolder(run, orphan.program) : ""   // a missing program proves nothing about its folder
         state.orphans[index].folder = folder
@@ -113,14 +113,23 @@ public enum Leftovers {
 
     static func helper(_ run: Run, _ orphan: Orphan) -> String {
         let path = "\(run.env.sysLib)/PrivilegedHelperTools/\(orphan.label)"
-        return orphan.system && !orphan.label.isEmpty && isFile(path) && !Run.isSymlink(path) ? path : ""
+        return orphan.system && isLabel(orphan.label) && run.safePaths.pathStatus(path) == 0 && isFile(path) ? path : ""
     }
 
     static func sudoCommands(_ run: Run, _ orphan: Orphan) -> [String] {
         var lines: [String] = []
-        if !orphan.label.isEmpty { lines.append("sudo launchctl bootout \(domain(orphan))/\(orphan.label)") }
-        lines.append("sudo mv \"\(run.env.paths.tildify(orphan.plist))\" ~/.Trash/")
-        for path in [helper(run, orphan), orphan.folder] where !path.isEmpty { lines.append("sudo mv \"\(path)\" ~/.Trash/") }
+        if isLabel(orphan.label) { lines.append("sudo launchctl bootout \(domain(orphan))/\(orphan.label)") }
+        func quoted(_ path: String) -> String { "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        var sources = [orphan.plist, helper(run, orphan), orphan.folder]
+        if !orphan.folder.isEmpty {
+            let parent = Measure.parent(orphan.folder)
+            if (try? FileManager.default.contentsOfDirectory(atPath: parent)) == [basename(orphan.folder)] { sources.append(parent) }
+        }
+        for path in sources where !path.isEmpty {
+            let target = Cleanup.freeTrashName(run, Cleanup.trashName(path))
+            lines.append("sudo mv -n \(quoted(path)) \(quoted(target))")
+            lines.append("sudo chown -R -P -h \(getuid()) \(quoted(target))")
+        }
         return lines
     }
 

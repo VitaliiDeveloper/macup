@@ -41,7 +41,7 @@ It installs the same release binary. There are no installer questions here. The 
 
 ## Not from a browser
 
-Don't download the release archive in a browser: the binary is ad hoc signed, not notarized, so Gatekeeper blocks a copy the browser has quarantined. The installer and Homebrew don't quarantine it.
+Use Homebrew or the installer for ad hoc signed releases. Gatekeeper can block browser downloads of those builds. See [release verification and signing](development.md#releases).
 
 ## From source
 

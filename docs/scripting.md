@@ -34,8 +34,8 @@ Add `--events` to either command to get the run as it goes, one JSON object per 
 | `could_free_kb`, `could_free_more_kb`, `to_trash_kb` | What a plain clean could delete; what more a higher level or a pick could; what a plain clean would move to the Trash. Busy items are left out |
 | `updated`, `skipped_open` | What was updated; apps skipped because they were open |
 | `needs_attention` | Warnings from the health checks |
-| `failed_steps` | How many update or cleanup steps failed |
-| `report` | The report's path; `log` is the same path (the command output is at the end of the report) |
+| `failed_steps` | Number of failed update, cleanup, report or history steps |
+| `report` | The report's path, empty on write failure; `log` is the same path (the command output is at the end of the report) |
 | `items` | Every line of the run with its `section`, `kind` (`ok`, `info`, `warn`, `fail`), `text` and `details` |
 | `cleanable` | Every item that can be cleaned, [below](#cleanable-items) |
 

@@ -22,7 +22,7 @@ extension Leftovers {
         for (vendor, name) in vendors where !vendorInstalled(state, vendor) {
             run.measuring("clean.orphan_data", name)
             var seen = Set<[UInt8]>()
-            let found = dataPaths(run, state, names, vendor).filter { seen.insert(Array($0.utf8)).inserted }
+            let found = dataPaths(run, state, names, vendor).filter { run.safePaths.pathStatus($0) == 0 && seen.insert(Array($0.utf8)).inserted }
             guard !found.isEmpty else { continue }
             let paths = found.joined(separator: "\n")
             let index = state.data.count
@@ -30,7 +30,7 @@ extension Leftovers {
             state.allow += paths + "\n"
             var note = [i18n.format("What: settings, history, saved passwords and cookies of %s.", args: [name]),
                         i18n.format("Why: no app from %s is installed anymore.", args: [name])]
-            if found.contains(where: { !find(run, [$0, "-maxdepth", "4", "(", "-name", "Login Data", "-o", "-name", "History", "-o", "-name", "Cookies", ")"]).lines.isEmpty }) {
+            if found.contains(where: { !Files.find(run, [$0, "-maxdepth", "4", "(", "-name", "Login Data", "-o", "-name", "History", "-o", "-name", "Cookies", ")"]).lines.isEmpty }) {
                 note.append(i18n.translate("Note: move your passwords to another browser first if you need them."))
             }
             if found.contains(where: { $0.contains("/Containers/") || $0.contains("/Group Containers/") }) {
@@ -110,7 +110,7 @@ extension Leftovers {
 
     /// A folder that cannot all be read counts as held, and so does any while the apps were not all seen.
     static func held(_ run: Run, _ state: State, _ names: Taken, _ folder: String) -> Bool {
-        let listing = find(run, [folder, "-maxdepth", "3"])
+        let listing = Files.find(run, [folder, "-maxdepth", "3"])
         guard listing.status == 0, !state.appsUnknown else { return true }
         let ids = state.apps.map(\.id)
         guard !ids.isEmpty else { return false }

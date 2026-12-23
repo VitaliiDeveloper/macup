@@ -4,15 +4,17 @@
 
 ## Nothing changes without a command
 
-Only `all`, `update`, `clean`, the menu, or your pick after a check change anything.
+A check waits for your selection before running cleanup tasks on your projects or apps.
 
-`macup check` installs and deletes nothing on your Mac. It tidies only macup's own old reports. It does go online: it asks Homebrew, npm, the App Store, Apple, GitHub and Grok for versions, and briefly starts your MCP servers to test them.
+Checks maintain local reports, history and caches, query update services including app feeds, and can briefly start configured Claude MCP servers. This also applies to scheduled checks. Set `skip = check.mcp` to exclude server checks. On startup macup can migrate a legacy LaunchAgent.
 
 `clean` and `all` stop at `safe` unless you set `--level` or `clean_level`. Aggressive and opt-in picks ask for a yes.
 
 ## Only listed cache folders
 
 Settings, chat history, keys, `gradle.properties`, Maven's `settings.xml`, browser profiles and pending app updates are never touched. Symlinks are never followed. Every path is checked against an allow-list again right before it is deleted.
+
+For direct cleanup, macup opens the parent directory without following links below your home folder and runs removal relative to that directory. A renamed parent cannot redirect the operation through a replacement link. Ordinary moves to the Trash refuse to overwrite an existing entry. If the source and Trash are on different volumes, the move fails and the source stays in place.
 
 The exceptions go to the Trash, and only when you pick them by their number: what a deleted app left (its background programs, their folders and its data), the containers of apps that are no longer installed (your own dev builds too), the data of an editor workspace whose folder is gone, Claude Code chats of folders that are gone, or old ones archived in Claude.app or never opened there, and a merged Claude Code worktree. Backups and unfinished writes of AI coding tools go to the Trash as well, in a plain `clean` too. The full list: [What it cleans](what-it-cleans.md#only-after-macup-check-never-with-enable).
 

@@ -63,12 +63,18 @@ public enum Tidy {
     /// Keeps the last `keep` lines of a file that has more than twice as many; the file stays the same file.
     static func trim(_ path: String, keep: Int) {
         defer { unlink(path + ".tmp") }
-        guard let contents = Bash.regularFileContents(path), Bash.lineCount(contents) > keep * 2 else { return }
+        let descriptor = open(path, O_RDWR | O_NOFOLLOW | O_NONBLOCK)
+        guard descriptor >= 0 else { return }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1,
+              let contents = try? handle.readToEnd(), Bash.lineCount(contents) > keep * 2 else { return }
         let tail = lastLines(contents, keep)
-        guard let handle = FileHandle(forWritingAtPath: path) else { return }
-        try? handle.truncate(atOffset: 0)
-        try? handle.write(contentsOf: tail)
-        try? handle.close()
+        do {
+            try handle.seek(toOffset: 0)
+            try handle.write(contentsOf: tail)
+            try handle.truncate(atOffset: UInt64(tail.count))
+        } catch { return }
     }
 
     /// `tail -n keep`: a last line without a newline counts as a line.

@@ -31,7 +31,7 @@ With `--json --events`, a check and a clean print one JSON object per line while
 
 No last line at all means macup broke off (it was killed or crashed): what the lines said until then is all there is, and a new check tells the rest. Exit status 141 means the output lost its reader: there is no report and no `stopped` line.
 
-SIGTERM stops a check at once: the tool it waits for and what that tool started get SIGTERM, whatever is left SIGKILL 5 seconds later, and `stopped` comes after that (a check changes nothing). A clean first finishes the item it is on.
+SIGTERM stops a check at once: the tool it waits for and what that tool started get SIGTERM, whatever is left SIGKILL 5 seconds later, and `stopped` comes after that. A clean first finishes the item it is on.
 
 ## New fields of the result
 
@@ -66,7 +66,7 @@ In a clean, `gone` means nothing had this key any more (it went after the check)
 - `measuring` comes once per cleaner step and per app, not per item, and not twice in a row with the same line. Steps without a size of their own send none.
 - A clean has `part` `cleanup` `started` and `done` around its items; its `start.parts` is `["cleanup"]`.
 - An `item` `done` for a `gone` key has no `started` line before it.
-- `reason: open` also covers an item still in use or changed since the check. A failed item has `kb: 0`, even when part of it went.
+- `reason: open` also covers an item still in use or changed since the check. A failed item has `kb: 0`. The totals still include measured space recovered before the failure.
 - A field without a value is left out, not sent empty: `from`, `to`, `path` and `via` of an update, `id` and `version` of an app, `action` of a `gone` item, `reason` and `detail` when there is none.
 - `crashes` is always `ok`; its `names` are the apps that crashed 3 or more times in the last 7 days.
 - `startup_orphans.names` has each app once, however many launch agents it left.

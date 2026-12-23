@@ -6,7 +6,7 @@ enum Checks {
     static func system(_ run: Run) {
         run.out.beginSection("System")
         if run.task("check.system") { macOS(run) }
-        let data = Bash.lines(run.shell.capture(["df", "-k", "/System/Volumes/Data"], stdin: .inherit).output)
+        let data = Bash.lines(run.shell.capture(["df", "-k", "/System/Volumes/Data"], stdin: .inherit, seconds: run.probeSeconds)?.output ?? "")
         let line = data.count > 1 ? data[1] : ""
         let total = Int64(Awk.field(line, 2)), free = Int64(Awk.field(line, 4))
         run.diskTotal = total ?? 1
@@ -48,7 +48,7 @@ enum Checks {
             run.look("disk", .unknown)
             out.info("Disk: free space could not be read")
         }
-        let swapLines = Bash.lines(run.shell.capture(["df", "-k", "/System/Volumes/VM"], stdin: .inherit).output)
+        let swapLines = Bash.lines(run.shell.capture(["df", "-k", "/System/Volumes/VM"], stdin: .inherit, seconds: run.probeSeconds)?.output ?? "")
         if swapLines.count > 1, let swapFiles = Int64(Awk.field(swapLines[1], 3)), swapFiles >= 1_048_576 {
             out.info("Swap files: %s of the used space (macOS removes them on restart)", Size.hum(swapFiles))
         }

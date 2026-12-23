@@ -92,36 +92,60 @@ extension Cleanup {
         var before: Int64 = 0, after: Int64 = 0
         // what safe_path refused stays, and the item is partial: the Trash's Backups or a database in a cache folder is normal
         var refused = false, stayed = false
-        func left(_ path: String) -> Bool { access(path, F_OK) == 0 && !Run.isSymlink(path) }
         switch candidate.kind {
-        case .empty:
-            before = run.kbl(candidate.paths)
-            for folder in paths where Run.isDirectory(folder) && !Run.isSymlink(folder) && run.safePaths.allows(folder) {
-                // find … | while read -r: a name with a line break in it falls apart into paths that are not there or refused
-                let entries = run.shell.capture(["find", folder, "-mindepth", "1", "-maxdepth", "1"]).output
-                for entry in Bash.lines(entries) where !entry.isEmpty {
-                    if !delete(run, entry) { refused = true } else if left(entry) { stayed = true }
+        case .empty, .rm, .trash:
+            var removed = false, listed = false
+            func canRemove(_ path: String) -> Bool {
+                let status = run.safePaths.pathStatus(path)
+                if status == ENOENT { return false }
+                if status == ELOOP || status == EINVAL || !run.safePaths.allowsLocation(path) {
+                    run.log.append("macup refused to remove: \(path)\n")
+                    refused = true
+                    return false
                 }
+                guard status == 0 else {
+                    run.log.append("\(path): \(String(cString: strerror(status)))\n")
+                    stayed = true
+                    return false
+                }
+                return true
             }
-            after = run.kbl(candidate.paths)
-        case .rm, .trash:
             // a session candidate can hold thousands of paths: one du each would take minutes
             func size() -> Int64 { candidate.perPathBusy ? Size.kbMany(paths) : run.kbl(candidate.paths) }
             before = size()
-            for path in paths where !path.isEmpty {
-                let done = candidate.kind == .trash ? moveToTrash(run, path, native: candidate.perPathBusy) : delete(run, path)
-                if !done { refused = true }
+            for path in paths where !path.isEmpty && canRemove(path) {
+                let targets: [String]
+                if candidate.kind == .empty {
+                    guard Run.isDirectory(path),
+                          let entries = Cleaners.findPaths(run, [path, "-mindepth", "1", "-maxdepth", "1"]),
+                          entries.allSatisfy({ Cleaners.same(Measure.parent($0), path) }) else {
+                        run.log.append("macup could not list: \(path)\n")
+                        stayed = true
+                        continue
+                    }
+                    listed = true
+                    targets = entries
+                } else {
+                    targets = [path]
+                }
+                for target in targets {
+                    if candidate.kind == .empty && !canRemove(target) { continue }
+                    let done = candidate.kind == .trash ? moveToTrash(run, target)
+                        : run.safePaths.remove(target, shell: run.shell, stderr: .file(run.log.raw))
+                    if done && run.safePaths.pathStatus(target) == ENOENT { removed = true } else { stayed = true }
+                }
             }
             after = size()
-            // never "cleaned" for something macup would not touch
-            if refused, after >= before {
-                out.err("%s: nothing removed, the path is outside what macup may delete (see the report)", candidate.label)
-                return (.failed, 0, .outside)
-            }
-            // a removal that macOS refused (a locked file): a failure, never "cleaned"
-            if paths.contains(where: { !$0.isEmpty && left($0) && run.safePaths.allows($0) }) {
+            if stayed && (candidate.kind != .empty || (!removed && after >= before)) {
+                let recovered = max(0, before - after)
+                if candidate.movesToTrash { run.trashed += recovered } else { run.freed += recovered }
+                if recovered > 0 { run.didClean = true }
                 out.err("%s: could not remove all of it (see the report)", candidate.label)
                 return (.failed, 0, nil)
+            }
+            if !removed, after >= before, refused, !listed {
+                out.err("%s: nothing removed, the path is outside what macup may delete (see the report)", candidate.label)
+                return (.failed, 0, .outside)
             }
         case .cmd:
             if !candidate.measureDir.isEmpty { before = run.kbl(candidate.measureDir) }
@@ -152,7 +176,7 @@ extension Cleanup {
             out.ok("%s: moved %s to the Trash", candidate.label, Size.hum(freed))
         } else {
             run.freed += freed
-            if freed >= 1024 { out.ok("%s: freed %s", candidate.label, Size.hum(freed)) } else if !stayed { out.ok("%s: cleaned", candidate.label) }
+            if freed >= 1024 { out.ok("%s: freed %s", candidate.label, Size.hum(freed)) } else if !stayed && !refused { out.ok("%s: cleaned", candidate.label) }
         }
         if stayed { out.info("%s: some of it stays, macOS did not let macup remove it (see the report)", candidate.label) }
         else if refused { out.info("%s: some of it stays, macup never deletes it (see the report)", candidate.label) }
@@ -183,30 +207,20 @@ extension Cleanup {
         return records
     }
 
-    /// `del`: false only when safe_path refused the path (the report says so).
-    static func delete(_ run: Run, _ path: String) -> Bool {
-        if Run.isSymlink(path) || access(path, F_OK) != 0 { return true }
-        guard run.safePaths.allows(path) else {
-            run.log.append("macup refused to delete: \(path)\n")
-            return false
-        }
-        _ = run.shell.tl(0, ["rm", "-rf", path], stderr: .file(run.log.raw))
-        return true
-    }
-
-    /// `to_trash_path`: checked like `delete`, then moved into the Trash under a free name.
-    static func moveToTrash(_ run: Run, _ path: String, native: Bool = false) -> Bool {
-        if Run.isSymlink(path) || access(path, F_OK) != 0 { return true }
-        guard run.safePaths.allows(path) else {
+    static func moveToTrash(_ run: Run, _ path: String) -> Bool {
+        guard run.safePaths.allows(path), !Run.isSymlink(run.env.home + "/.Trash") else {
             run.log.append("macup refused to move: \(path)\n")
             return false
         }
         let target = freeTrashName(run, trashName(path))
-        // two processes per path are too slow for thousands of chat paths; mv still moves what rename cannot (another disk)
-        if native, mkdir(run.env.home + "/.Trash", 0o700) == 0 || errno == EEXIST, rename(path, target) == 0 { return true }
-        _ = run.shell.tl(0, ["mkdir", "-p", run.env.home + "/.Trash"])
-        _ = run.shell.tl(0, ["mv", path, target], stderr: .file(run.log.raw))
-        return true
+        guard mkdir(run.env.home + "/.Trash", 0o700) == 0 || errno == EEXIST else { return false }
+        return move(run, path, to: target)
+    }
+
+    static func move(_ run: Run, _ path: String, to target: String) -> Bool {
+        if run.safePaths.move(path, to: target) { return true }
+        run.log.append("mv: rename \(path) to \(target): \(String(cString: strerror(errno)))\n")
+        return false
     }
 
     static func trashName(_ path: String) -> String {

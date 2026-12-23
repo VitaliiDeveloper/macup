@@ -50,26 +50,105 @@ final class UpdatesTests: XCTestCase {
         try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(atPath: root + "/linked", withDestinationPath: home)
         let mixed = #"{"zlib":{"current":"1.0.0","latest":"1.1.0"},"aaa":{"current":"2.0.0","latest":"3.0.0-beta.1"},"linked":{"current":"1.0.0","latest":"2.0.0"},"git":{"current":"git","latest":"1.0.0"},"same":{"current":"1.0.0","latest":"1.0.0"},"num":{"current":1.5,"latest":"2.0.0"},"@scope/pkg":{"current":"10.20.30x","latest":"10.20.31"}}"#
-        let cases = [
+        let cases: [(String, String?)] = [
             (mixed, "zlib 1.0.0 1.1.0\naaa 2.0.0 3.0.0-beta.1\n@scope/pkg 10.20.30x 10.20.31"),
-            (#"{"a":{"current":"1.0.0","latest":"2.0.0"},"b":"oops","c":{"current":"1.0.0","latest":"2.0.0"}}"#, "a 1.0.0 2.0.0"),
+            (#"{"a":{"current":"1.0.0","latest":"2.0.0"},"b":"oops","c":{"current":"1.0.0","latest":"2.0.0"}}"#, nil),
             (#"{"a":{"latest":"2.0.0"},"b":{"current":null,"latest":"2.0.0"}}"#, ""),
             (#"  {"a" : {"current" : "1.0.0" , "latest" : "1.0.1"} }  "#, "a 1.0.0 1.0.1"),
-            ("{}", ""), ("[]", ""), ("", ""), ("npm ERR! offline", ""), (#"{"a":{"current":"1.0.0","latest":"2.0.0"}} trailing"#, ""),
+            ("{}", ""), ("[]", nil), ("", nil), ("npm ERR! offline", nil), (#"{"a":{"current":"1.0.0","latest":"2.0.0"}} trailing"#, nil),
         ]
         for (json, expected) in cases {
             XCTAssertEqual(Updates.npmOutdated(json, root: root), expected, json)
         }
+        XCTAssertNil(Updates.npmOutdated("{}", root: root, status: 1))
         XCTAssertEqual(Updates.npmOutdated(mixed, root: ""), "zlib 1.0.0 1.1.0\naaa 2.0.0 3.0.0-beta.1\nlinked 1.0.0 2.0.0\n@scope/pkg 10.20.30x 10.20.31")
     }
 
-    func makeRun() throws -> Run {
+    func makeRun(_ argv: [String] = ["check"]) throws -> Run {
         let env = try Env(["HOME": home, "PATH": "\(home)/bin:/usr/bin:/bin", "MACUP_PATH": "keep"])
-        let arguments = try Arguments.parse(["check"])
+        let arguments = try Arguments.parse(argv)
         let settings = Settings(config: Config(env: env), env: env, cliSkip: arguments.cliSkip, cliOnly: arguments.cliOnly, cliEnable: arguments.cliEnable, cliLevel: arguments.level)
-        let out = Output(i18n: I18n(lang: .en, translations: [:]), colors: .off, fd: open("/dev/null", O_WRONLY))
+        let out = makeTestOutput()
+        out.json = true
         return Run(env: env, arguments: arguments, settings: settings, shell: Shell(env: env), out: out, report: Report(path: home + "/report.md", body: home + "/body"),
                    lock: RunLock(dir: home + "/lock", held: false), started: Date(), previous: "")
+    }
+
+    func testFailedUpdateChecksDoNotReportCurrent() throws {
+        for tool in ["brew", "npm", "mas", "claude"] {
+            let path = try write("#!/bin/bash\nexit 2\n", "bin/" + tool)
+            chmod(path, 0o755)
+        }
+        let run = try makeRun()
+        run.parts = ["updates"]
+        Updates.brew(run)
+        Updates.npm(run)
+        Updates.appStore(run)
+        Tools.mcp(run)
+        XCTAssertFalse(run.out.items.contains { $0.kind == "ok" })
+        XCTAssertEqual(run.out.warnings.count, 4)
+        XCTAssertEqual(run.updateSources["app_store"], "unavailable")
+        XCTAssertTrue(run.updateItems.isEmpty)
+    }
+
+    func testFailedRootLookupPreventsNpmInstall() throws {
+        let path = try write("""
+            #!/bin/sh
+            case "$1" in
+                root) echo /wrong; exit 1 ;;
+                outdated) echo '{"package":{"current":"1.0.0","latest":"2.0.0"}}' ;;
+                install) touch "$HOME/installed" ;;
+            esac
+            """, "bin/npm")
+        chmod(path, 0o755)
+        let run = try makeRun(["update"])
+        Updates.npm(run)
+        XCTAssertEqual(run.out.warnings.count, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: home + "/installed"))
+    }
+
+    func testNpmOutdatedExitOneWithValidJSONMeansUpdatesAvailable() throws {
+        let path = try write("""
+            #!/bin/bash
+            if [ "$1" = root ]; then echo "$HOME/root"; exit 0; fi
+            printf '%s\\n' '{"package":{"current":"1.0.0","latest":"2.0.0"}}'
+            exit 1
+            """, "bin/npm")
+        chmod(path, 0o755)
+        let run = try makeRun()
+        Updates.npm(run)
+        XCTAssertEqual(run.out.warnings, ["npm globals: 1 outdated"])
+    }
+
+    func testNpmErrorJSONIsNotAListOfUpdates() throws {
+        let path = try write("""
+            #!/bin/bash
+            printf '%s\\n' '{"error":{"code":"ENOTFOUND","summary":"offline"}}'
+            exit 1
+            """, "bin/npm")
+        chmod(path, 0o755)
+        let run = try makeRun()
+        Updates.npm(run)
+        XCTAssertEqual(run.out.warnings, ["npm globals: could not check for updates"])
+    }
+
+    func testQuietAppStoreUpdateNeverAsksForSudo() throws {
+        let mas = try write("""
+            #!/bin/bash
+            if [ "$1" = outdated ]; then echo '1 Example (1.0 -> 2.0)'; else echo "$*" >>"$HOME/mas.log"; fi
+            """, "bin/mas")
+        let sudo = try write("""
+            #!/bin/bash
+            echo "$*" >>"$HOME/sudo.log"
+            exit 1
+            """, "bin/sudo")
+        chmod(mas, 0o755)
+        chmod(sudo, 0o755)
+        let run = try makeRun(["update", "--quiet"])
+        Updates.appStore(run)
+        XCTAssertEqual(try String(contentsOfFile: home + "/sudo.log", encoding: .utf8), "-n true\n")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: home + "/mas.log"))
+        XCTAssertEqual(run.out.errors, 1)
     }
 
     func testGrokFieldsAsSedReadsThem() throws {

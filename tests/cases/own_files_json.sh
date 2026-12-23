@@ -129,3 +129,11 @@ home="$work/en"; tests/fixture.sh "$home"
 env HOME="$home" macup_run clean --level aggressive --only clean.trash --no-color </dev/null >/dev/null 2>&1; [ -f "$home/.Trash/thing/blob" ] && pass "an opt-in task stays off without --enable" || fail "opt-in task ran without --enable"
 env HOME="$home" macup_run clean --level aggressive --only clean.trash --enable clean.trash --no-color </dev/null >/dev/null 2>&1; [ ! -e "$home/.Trash/thing" ] && pass "--enable turns it on for this run" || fail "--enable"
 
+
+home="$work/report-failure"
+mkdir -p "$home/Library/Logs"
+touch "$home/Library/Logs/macup"
+env HOME="$home" MACUP_LANG=en macup_run check --only check.disk --json </dev/null >"$work/report-failure.json"
+report_status=$?
+[ "$report_status" = 3 ] && jq "$work/report-failure.json" 'assert data["report"] == data["log"] == "" and data["failed_steps"] == 1' \
+  && pass "unwritable report has no advertised path" || fail "report failure ($report_status)"

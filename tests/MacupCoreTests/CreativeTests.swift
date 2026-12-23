@@ -9,7 +9,7 @@ final class CreativeTests: AIChatsTestCase {
         let arguments = try Arguments.parse(["check"])
         let settings = Settings(config: Config(env: env), env: env, cliSkip: arguments.cliSkip, cliOnly: arguments.cliOnly, cliEnable: arguments.cliEnable,
                                 cliLevel: arguments.level)
-        let out = Output(i18n: I18n(lang: .en, translations: [:]), colors: .off, fd: open(home + "/out.txt", O_WRONLY | O_CREAT | O_TRUNC, 0o644))
+        let out = makeTestOutput(to: home + "/out.txt")
         return Run(env: env, arguments: arguments, settings: settings, shell: Shell(env: env), out: out,
                    report: Report(path: home + "/report.md", body: home + "/body"), lock: RunLock(dir: home + "/lock", held: false), started: Date(), previous: "")
     }

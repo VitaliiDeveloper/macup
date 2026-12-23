@@ -65,7 +65,7 @@ public enum MainPass {
         run.startEvent()
 
         let colorsNow = out.colors
-        let note = arguments.dry ? " · " + i18n.translate("nothing is installed or deleted unless you pick it") : ""
+        let note = arguments.dry ? " · " + i18n.translate("review cleanup items before choosing") : ""
         out.write("\(colorsNow.bold)macup \(Env.version)\(colorsNow.reset) · \(run.mode)\(note)\n")
         if !unknownInConfig.isEmpty {
             out.warn("Unknown task in %s: %s (see every id with: macup tasks)", env.paths.tildify(env.conf), unknownInConfig)
@@ -105,7 +105,8 @@ public enum MainPass {
             run.writeReport(text, sayingSedErrors: false)
         }
         let colors = run.out.colors
-        Shell.writeText("\n\(colors.yellow)\(run.out.i18n.format("Interrupted. Report: %s", args: [run.env.paths.tildify(run.report.path)]))\(colors.reset)\n", to: 2)
+        let message = run.reportDone ? "Interrupted. Report: %s" : "Couldn't write %s"
+        Shell.writeText("\n\(colors.yellow)\(run.out.i18n.format(message, args: [run.env.paths.tildify(run.report.path)]))\(colors.reset)\n", to: 2)
         if let events = run.events, !events.ended {
             events.end("{\"event\":\"stopped\",\"free_kb\":\(Summary.freeKB(run)),\"outcomes\":\(Cleanup.outcomesJSON(run, full: true))}")
         }
@@ -114,13 +115,19 @@ public enum MainPass {
 }
 
 extension Run {
-    /// In place and through a symlink, as `>"$REPORT"` writes it.
     func writeReport(_ header: String, sayingSedErrors: Bool) {
-        let body = FileManager.default.contents(atPath: report.body) ?? Data()
-        let descriptor = open(report.path, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
+        guard out.body != nil, !out.bodyWriteFailed, let body = FileManager.default.contents(atPath: report.body) else { return }
+        let contents = Data(header.utf8) + body + Summary.rawSection(self, sayingSedErrors: sayingSedErrors)
+        let descriptor = open(report.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
         guard descriptor >= 0 else { return }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-        try? handle.write(contentsOf: Data(header.utf8) + body + Summary.rawSection(self, sayingSedErrors: sayingSedErrors))
+        do {
+            try handle.write(contentsOf: contents)
+            try handle.close()
+            reportDone = true
+        } catch {
+            unlink(report.path)
+        }
     }
 
     func end(_ status: Int32) -> Never {

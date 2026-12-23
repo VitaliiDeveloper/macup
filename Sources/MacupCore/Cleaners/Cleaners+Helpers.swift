@@ -7,25 +7,24 @@ extension Cleaners {
 
     static func format(_ run: Run, _ fmt: String, _ args: String...) -> String { run.out.i18n.format(fmt, args: args) }
 
-    static func realFolder(_ path: String) -> Bool { Run.isDirectory(path) && !Run.isSymlink(path) }
+    static func realFolder(_ path: String) -> Bool { SafePaths.singleLine(path) && Run.isDirectory(path) && !Run.isSymlink(path) }
 
     /// A link counts as what it points to: one that points nowhere does not exist.
     static func exists(_ path: String) -> Bool { access(path, F_OK) == 0 }
 
-    /// `$(find …  2>/dev/null)`.
-    static func find(_ run: Run, _ arguments: [String]) -> String { Checks.output(run, ["find"] + arguments) }
+    static func findPaths(_ run: Run, _ arguments: [String]) -> [String]? {
+        let result = Files.find(run, arguments)
+        return result.status == 0 ? result.lines : nil
+    }
 
-    /// `$(printf '%s' "$text" | tool…)`, the tool's output as it is.
-    static func filter(_ run: Run, _ argv: [String], _ text: String) -> String {
-        var ends: [Int32] = [0, 0]
-        guard pipe(&ends) == 0 else { return "" }
-        _ = fcntl(ends[1], F_SETNOSIGPIPE, 1)
-        let writer = FileHandle(fileDescriptor: ends[1], closeOnDealloc: true)
-        // from another thread: a tool that reads everything before it writes would fill both pipes
-        Thread { try? writer.write(contentsOf: Data(text.utf8)); try? writer.close() }.start()
-        let output = run.shell.capture(argv, stdin: .fd(ends[0])).output
-        close(ends[0])
-        return output
+    static func find(_ run: Run, _ arguments: [String]) -> String {
+        (findPaths(run, arguments) ?? []).filter(SafePaths.singleLine).joined(separator: "\n")
+    }
+
+    /// A failed search cannot prove that a project is stale or a cache contains no user data.
+    static func foundNone(_ run: Run, _ arguments: [String]) -> Bool {
+        let result = run.shell.capture(["find"] + arguments + ["-print", "-quit"])
+        return result.status == 0 && result.output.isEmpty
     }
 
     /// `$(tool 2>&1)`: both streams on one pipe; 127 when the tool is not there.
@@ -66,9 +65,8 @@ extension Cleaners {
         lines.joined(separator: ",").replacingOccurrences(of: ",", with: ", ")
     }
 
-    /// `sed "s|^|$prefix/|"` on every line.
     static func prefixed(_ lines: [String], _ folder: String) -> [String] {
-        lines.map { Paths.sedReplacement(folder + "/", match: "") + $0 }
+        lines.map { folder + "/" + $0 }
     }
 
     /// `[ "$1" = "$2" ]`: the same bytes, where Swift's == would also take a composed and a decomposed é as one.

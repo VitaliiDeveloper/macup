@@ -48,6 +48,16 @@ Building needs Xcode 16 or later, or its Command Line Tools.
 - `tools/release.sh OUTDIR [VERSION]` builds the universal binary, strips and signs it, and packs `macup-<version>-macos-universal.tar.gz` with its SHA-256. CI runs it on every pull request, and `.github/workflows/release.yml` runs it on a `v*` tag and attests and uploads the archive.
 - Local builds use an ad hoc signature by default. To sign and notarize, set both `MACUP_SIGNING_IDENTITY` (Developer ID Application) and `MACUP_NOTARY_PROFILE` (a notarytool keychain profile). A rejected submission stops packaging.
 - The release runner enables Apple signing when the repository variable `MACUP_SIGNING_IDENTITY` is set. Configure `MACUP_NOTARY_KEY_ID` and `MACUP_NOTARY_ISSUER` as variables and `MACUP_CERTIFICATE_BASE64` (PKCS#12), `MACUP_CERTIFICATE_PASSWORD` and `MACUP_NOTARY_KEY_BASE64` (App Store Connect team API private key) as Actions secrets. Pull requests use ad hoc signing.
+- Without a signing identity in Actions, sign locally from the tested main commit using the two local variables above. Stage only the signed executable in a draft before pushing the annotated tag. The workflow checks the digest, Developer ID team and Apple notarization before running the executable. It packages the executable with the tagged license and removes the staging file before publication. The GitHub attestation covers archive packaging. Compilation and signing in this mode happen on the release Mac.
+
+  ```bash
+  tools/release.sh dist "$version"
+  tar -xzf "dist/macup-$version-macos-universal.tar.gz" -C dist macup
+  gh release create "v$version" --draft --target "$(git rev-parse HEAD)" --title "macup $version" --notes-file "$notes" dist/macup
+  git tag -a "v$version" -m "macup $version" -m "Macup-SHA256: $(shasum -a 256 dist/macup | cut -d' ' -f1)"
+  git push origin "refs/tags/v$version"
+  ```
+
 - Verify a release archive with `gh attestation verify ARCHIVE --repo VitaliiDeveloper/macup` for releases built with attestations.
 - After the release is published, `tools/bump-formula.sh X.Y.Z [TAP_DIR]` points the Homebrew tap's `Formula/macup.rb` at that archive (URL and SHA-256, once the asset exists), shows the diff and prints the commit and push commands; `--commit` commits in the tap, nothing is ever pushed. The tap defaults to `~/Documents/Work-Projects/homebrew-macup`.
 - `tools/screenshots.sh` makes the screenshots in `docs/images` from the binary in the checkout, run against a made-up Mac (fake home, sizes and free space), so nothing of your own Mac shows up.

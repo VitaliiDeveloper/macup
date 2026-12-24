@@ -43,7 +43,13 @@ jobs:
       - name: XCTest
         run: swift test
       - name: The release archive, as a tag would build it (universal, stripped, signed, packed, checked; not uploaded)
-        run: tools/release.sh "$RUNNER_TEMP/dist"
+        run: |
+          tools/release.sh "$RUNNER_TEMP/dist"
+          tar -xzf "$RUNNER_TEMP"/dist/*.tar.gz -C "$RUNNER_TEMP" macup
+          if MACUP_SIGNED_BINARY="$RUNNER_TEMP/macup" tools/release.sh "$RUNNER_TEMP/repacked"; then
+            echo "::error::Accepted an ad hoc executable as a notarized release"
+            exit 1
+          fi
 
   suite:
     strategy:

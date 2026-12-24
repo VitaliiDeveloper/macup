@@ -39,9 +39,9 @@ brew install vitaliideveloper/macup/macup
 
 It installs the same release binary. There are no installer questions here. The language follows macOS. Use `macup lang` to change it and `macup config` to set your project folders.
 
-## Not from a browser
+## Release signatures
 
-Use Homebrew or the installer for ad hoc signed releases. Gatekeeper can block browser downloads of those builds. See [release verification and signing](development.md#releases).
+Starting with 3.7.2, the universal executable is signed with Developer ID and notarized by Apple. The first Gatekeeper check may need an internet connection. For earlier ad hoc signed releases, use Homebrew or the installer. See [release verification and signing](development.md#releases).
 
 ## From source
 

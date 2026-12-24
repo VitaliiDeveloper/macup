@@ -53,13 +53,13 @@ extension Cleaners {
                      kb: run.kbl(artifacts), kind: .rm, paths: artifacts, keySource: itemsKey("stale_art", artifacts))
     }
 
-    /// Anything but "not a git repository (or any of the parent directories)" keeps the folder: tracked files, a repository git
+    /// Anything but Git's no-repository discovery error keeps the folder: tracked files, a repository git
     /// refuses to read, or a worktree whose record is gone ("not a git repository: <path>").
     static func tracked(_ run: Run, _ folder: String) -> Bool {
         let result = run.shell.timedCapture(run.log.stepSeconds, ["git", "-C", folder, "ls-files", "."], stdin: .null, errorsToo: true)
         if result.status == 0 { return !result.data.isEmpty }
         let message = String(decoding: result.data, as: UTF8.self)
-        return result.status != 128 || message != "fatal: not a git repository (or any of the parent directories): .git\n"
+        return result.status != 128 || !message.hasPrefix("fatal: not a git repository (or any ")
     }
 
     static let threeNumbers = try! NSRegularExpression(pattern: "[0-9]+\\.[0-9]+\\.[0-9]+")
@@ -106,21 +106,28 @@ extension Cleaners {
 
     static func pinSources(_ run: Run) -> String? {
         let home = run.env.home
-        var unreadable = false
+        var skipped = false
+        func skip(_ message: String, _ path: String) {
+            if !skipped { run.out.warn(message, run.env.paths.tildify(path)) }
+            skipped = true
+        }
         func text(_ path: String) -> String {
             var info = stat()
             guard stat(path, &info) == 0 else {
-                if errno != ENOENT || Run.isSymlink(path) { unreadable = true }
+                if errno != ENOENT || Run.isSymlink(path) { skip("clean.old_versions skipped: could not read %s", path) }
                 return ""
             }
             guard info.st_mode & S_IFMT == S_IFREG, let data = FileManager.default.contents(atPath: path) else {
-                unreadable = true
+                skip("clean.old_versions skipped: could not read %s", path)
                 return ""
             }
             return String(decoding: data, as: UTF8.self) + "\n"
         }
         func found(_ arguments: [String]) -> [String] {
-            guard let paths = findPaths(run, arguments) else { unreadable = true; return [] }
+            guard let paths = findPaths(run, arguments) else {
+                skip("clean.old_versions skipped: incomplete scan of %s", arguments[0])
+                return []
+            }
             return paths
         }
         var source = [".rbenv/version", ".pyenv/version", ".tool-versions", ".config/mise/config.toml"].map { text(home + "/" + $0) }.joined() + "\n"
@@ -134,11 +141,14 @@ extension Cleaners {
         // pipx, uv tools, poetry, pipenv, virtualenvwrapper, hatch
         let environments = [".local/pipx/venvs", ".local/share/uv/tools", "Library/Caches/pypoetry/virtualenvs", ".local/share/virtualenvs", ".virtualenvs",
                          "Library/Application Support/hatch/env/virtual"].map { home + "/" + $0 }.filter(Run.isDirectory)
-        if !environments.isEmpty { source += found(environments + ["-maxdepth", "3", "-name", "pyvenv.cfg"]).map(text).joined() }
+        for folder in environments { source += found([folder, "-maxdepth", "3", "-name", "pyvenv.cfg"]).map(text).joined() }
         let roots = run.safePaths.projectRoots()
         func projectFiles(_ test: [String]) -> [String] {
             let files = roots.flatMap { found([$0, "-maxdepth", "4", "(", "-name", "node_modules", "-o", "-name", ".git", ")", "-prune", "-o", "(", "-type", "f", "-o", "-type", "l", ")"] + test) }
-            guard files.count <= 2000 else { unreadable = true; return [] }
+            guard files.count <= 2000 else {
+                skip("clean.old_versions skipped: more than 2000 files at %s", files[2000])
+                return []
+            }
             return files
         }
         source += projectFiles(["(", "-name", ".nvmrc", "-o", "-name", ".node-version", "-o", "-name", ".ruby-version", "-o", "-name", ".python-version",
@@ -147,12 +157,15 @@ extension Cleaners {
         for file in projectFiles(["-name", "package.json"]) {
             let contents = text(file)
             if contents.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
-            guard let package = try? JSONSerialization.jsonObject(with: Data(contents.utf8)) as? [String: Any] else { return nil }
+            guard let package = try? JSONSerialization.jsonObject(with: Data(contents.utf8)) as? [String: Any] else {
+                skip("clean.old_versions skipped: invalid JSON in %s", file)
+                return nil
+            }
             for section in ["volta", "engines"] {
                 if let version = (package[section] as? [String: Any])?["node"] as? String { source += version + "\n" }
             }
         }
-        return unreadable ? nil : source
+        return skipped ? nil : source
     }
 
     /// old_versions: the older patch versions in a manager's folder that nothing pins; series 1 is per major, 2 per major.minor.

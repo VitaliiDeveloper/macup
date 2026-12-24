@@ -17,6 +17,7 @@ final class StaleFoldersTests: AIChatsTestCase {
         XCTAssertTrue(pins.contains("3.10.1\n3.11.2"))
         folder(".rbenv/version")
         XCTAssertNil(Cleaners.pinSources(run))
+        XCTAssertTrue(run.out.warnings.contains { $0.contains("could not read") && $0.contains(".rbenv/version") })
     }
 
     func stale(_ project: String, packageJSON: Bool = true, committed: Bool = false) {

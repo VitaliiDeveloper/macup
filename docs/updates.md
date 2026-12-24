@@ -16,6 +16,8 @@ macOS updates are reported, never installed ([`check.macos_updates`](checks.md#u
 | `update.mas` | App Store apps | `mas upgrade <id>` for each outdated app | no [`mas`](https://github.com/mas-cli/mas), or no Mac password: it is asked once, in a terminal, and [forgotten right after](safety.md#no-sudo-with-two-exceptions) |
 | `update.apps` | Apps outside Homebrew and the App Store that update themselves (OBS, VS Code, Postman, …) | nothing: [their own update feeds and the Homebrew cask catalog](#apps-that-update-themselves) say which are behind, to open or restart | no `curl`, or no source can be read. Apps Homebrew installed and App Store apps are left to their own steps |
 
+If `brew update` fails, macup records the error, runs `brew outdated` and still tries `brew upgrade` if outdated packages are found. The run exits with status 3 even if the upgrade succeeds.
+
 ### Apps that update themselves
 
 `macup apps` shows only these, with the reason for each app it cannot compare; `macup check` only counts those, their names and the reasons are in its report. Both only look. An app gets its answer from the first of these that has one:
@@ -26,7 +28,7 @@ macOS updates are reported, never installed ([`check.macos_updates`](checks.md#u
 
 - **What goes out:** requests to the addresses the apps themselves name, only over https; an `http` feed is skipped. Feeds are kept for 3 hours in `~/Library/Caches/macup/feeds`. After three servers that do not answer in time, the run asks no more of them.
 - **No guessing:** when every source is older than the installed app, cannot be read or does not know the app, the app is listed as one macup cannot compare, never as up to date.
-- **Apps Homebrew installed** are left to `update.brew`. macup knows them by the app a cask installs; for a cask with a `.pkg` or an installer of its own, by the app it deletes on uninstall, or by its name together with the bundle id. When the cask says neither (Microsoft Word), the app is compared like any other and mostly ends up as one macup cannot compare.
+- **Apps Homebrew installed** are left to `update.brew`. For relative cask paths macup checks `/Applications` and then `~/Applications`, using the first matching app so a second copy stays independent. macup knows them by the app a cask installs; for a cask with a `.pkg` or an installer of its own, by the app it deletes on uninstall, or by its name together with the bundle id. When the cask says neither (Microsoft Word), the app is compared like any other and mostly ends up as one macup cannot compare.
 - **Homebrew can take an app over.** When a cask installs an outdated app as a plain `.app`, `macup apps` prints `brew install --cask --adopt <cask>` next to it and never runs it. Update the app first: Homebrew refuses an app of another version, or takes it over without updating it. For apps from a `.pkg` (Tailscale, TeamViewer) there is no such command.
 - **Without the Homebrew catalog** macup cannot tell which apps Homebrew installed, so those are compared too.
 

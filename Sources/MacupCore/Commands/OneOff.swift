@@ -63,7 +63,7 @@ public enum OneOff {
         case .lang:
             return ConfigLang.choose(context)
         case .uninstall:
-            Uninstall.run(context, selfPath: SelfPath.current())
+            return Uninstall.run(context, selfPath: SelfPath.current())
         case .selfUpdate:
             return SelfUpdate.run(context)
         case .schedule:

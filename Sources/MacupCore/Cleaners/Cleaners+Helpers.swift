@@ -18,7 +18,7 @@ extension Cleaners {
     }
 
     static func find(_ run: Run, _ arguments: [String]) -> String {
-        (findPaths(run, arguments) ?? []).filter(SafePaths.singleLine).joined(separator: "\n")
+        Files.find(run, arguments).lines.filter(SafePaths.singleLine).joined(separator: "\n")
     }
 
     /// A failed search cannot prove that a project is stale or a cache contains no user data.

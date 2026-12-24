@@ -51,6 +51,12 @@ real_copy(){ [ -e "$1" ] && case "$(readlink "$1" 2>/dev/null)" in */Cellar/macu
 if real_copy /usr/local/bin/macup || real_copy /opt/homebrew/bin/macup; then echo "SKIP uninstall: a real macup that is not Homebrew's is in /usr/local/bin or /opt/homebrew/bin"
 elif [ -e "$MACUP_SYSROOT/usr/local/bin/macup" ] || [ -e "$MACUP_SYSROOT/opt/homebrew/bin/macup" ]; then echo "SKIP uninstall: a macup is in the test's system folders"
 else
+  home="$work/unlinked"; mkdir -p "$home/dotfiles/macup" "$home/Logs/macup" "$home/Library" "$home/.local/bin"
+  ln -s "$home/dotfiles" "$home/.config"; ln -s "$home/Logs" "$home/Library/Logs"; cp "$build_path" "$home/.local/bin/macup"
+  env HOME="$home" TMPDIR="$home/" MACUP_AT="$home/.local/bin/macup" macup_run uninstall --yes --lang en --no-color </dev/null >"$work/unlinked.out" 2>&1
+  [ "$?" = 3 ] && [ -d "$home/dotfiles/macup" ] && [ -d "$home/Logs/macup" ] && ! grep -Eq 'Removed\.|sudo rm' "$work/unlinked.out" \
+    && grep -Fq 'Could not remove folder: ~/.config/macup' "$work/unlinked.out" && grep -Fq 'Could not remove folder: ~/Library/Logs/macup' "$work/unlinked.out" \
+    && pass "uninstall reports each folder behind a symlink" || { fail "uninstall linked folders"; cat "$work/unlinked.out"; }
   home="$work/un"; tmp_dir="$home/tmp"; mkdir -p "$tmp_dir" "$home/.local/bin" "$home/.npm-global/bin" "$home/.config/macup" "$home/Library/Logs/macup" "$home/Library/Application Support/macup"
   cp "$build_path" "$home/.local/bin/macup"; cp "$build_path" "$home/.npm-global/bin/macup"; printf 'language = en\n' >"$home/.config/macup/config"
   echo r >"$home/Library/Logs/macup/macup_x.md"; echo h >"$home/Library/Application Support/macup/history.csv"

@@ -31,15 +31,15 @@ struct CaskCatalog {
     /// The catalog on this Mac, refreshed when Homebrew has a newer one; a failed download keeps the last copy.
     static func download(_ run: Run) -> CaskCatalog? {
         guard let installed = installedCasks(run) else { return nil }
-        let catalog = path(run), fresh = catalog + ".new", folder = appFolder(run)
+        let catalog = path(run), fresh = catalog + ".new", folders = appFolders(run)
         try? FileManager.default.createDirectory(atPath: run.env.cacheDir, withIntermediateDirectories: true)
         unlink(fresh)
         defer { unlink(fresh) }
-        let cached = read(catalog, installed: installed, folder: folder)
+        let cached = read(catalog, installed: installed, folders: folders)
         // -z: downloads the catalog (about 20 MB) only when it changed
         let ifNewer = cached != nil ? ["-z", catalog] : []
         let curl = ["curl", "-fsSL", "--compressed", "--max-time", "60"] + ifNewer + ["-o", fresh, "https://formulae.brew.sh/api/cask.json"]
-        if run.shell.tl(0, curl, stderr: .null) == 0, let replacement = read(fresh, installed: installed, folder: folder),
+        if run.shell.tl(0, curl, stderr: .null) == 0, let replacement = read(fresh, installed: installed, folders: folders),
            !replacement.casks.isEmpty || !replacement.titles.isEmpty || !replacement.deleted.isEmpty {
             rename(fresh, catalog)
             return replacement
@@ -49,7 +49,10 @@ struct CaskCatalog {
 
     static func path(_ run: Run) -> String { run.env.cacheDir + "/cask.json" }
 
-    private static func appFolder(_ run: Run) -> String { run.env.apps.split(separator: ":").first.map(String.init) ?? "/Applications" }
+    private static func appFolders(_ run: Run) -> [String] {
+        let folders = run.env.apps.split(separator: ":").map(String.init)
+        return folders.isEmpty ? ["/Applications"] : folders
+    }
 
     private static func installedCasks(_ run: Run) -> Set<String>? {
         guard run.shell.have("brew") else { return [] }
@@ -60,15 +63,17 @@ struct CaskCatalog {
     /// nil when the file is no catalog, or brew does not answer.
     static func read(_ run: Run, _ path: String) -> CaskCatalog? {
         guard let installed = installedCasks(run) else { return nil }
-        return read(path, installed: installed, folder: appFolder(run))
+        return read(path, installed: installed, folders: appFolders(run))
     }
 
-    private static func read(_ path: String, installed: Set<String>, folder: String) -> CaskCatalog? {
+    private static func read(_ path: String, installed: Set<String>, folders: [String]) -> CaskCatalog? {
         guard case .array(let entries)? = JSONValue.parse(file: path) else { return nil }
         var catalog = CaskCatalog()
         func appPath(_ name: String) -> String {
-            let path = name.hasPrefix("/") ? name : name.hasPrefix("$APPDIR/") ? folder + "/" + name.dropFirst("$APPDIR/".count) : folder + "/" + name
-            return (path as NSString).standardizingPath
+            if name.hasPrefix("/") { return (name as NSString).standardizingPath }
+            let relative = name.hasPrefix("$APPDIR/") ? String(name.dropFirst("$APPDIR/".count)) : name
+            let paths = folders.map { (($0 + "/" + relative) as NSString).standardizingPath }
+            return paths.first(where: Run.isDirectory) ?? paths[0]
         }
         for cask in entries {
             guard case .object = cask, let token = cask["token"]?.string else { return nil }

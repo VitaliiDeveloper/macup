@@ -28,7 +28,7 @@ public struct SafePaths {
             errno = EINVAL
             return -1
         }
-        let flags = O_RDONLY | O_DIRECTORY | O_CLOEXEC
+        let flags = O_SEARCH | O_CLOEXEC
         if Cleaners.same(path, home) { return open(home, flags) }
         guard Bash.starts(path, home + "/") else { return open(path, flags | O_NOFOLLOW_ANY) }
         let root = open(home, flags)

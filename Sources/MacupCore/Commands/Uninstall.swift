@@ -3,7 +3,7 @@ import Foundation
 /// `macup uninstall` (2.9's commands.sh `uninstall`, `sched_off`): macup, older copies, settings, history, reports, the schedule,
 /// the installer's PATH line, leftover temp files.
 enum Uninstall {
-    static func run(_ context: OneOff.Context, selfPath: String) {
+    static func run(_ context: OneOff.Context, selfPath: String) -> Int32 {
         let env = context.env, i18n = context.i18n, out = context.out, paths = env.paths
         let brewPrefix = SelfPath.brewPrefix(selfPath)
         let target = SelfPath.isBuildOutput(selfPath) ? "" : selfPath
@@ -44,11 +44,11 @@ enum Uninstall {
         for line in kept { out.write("  \(line)\n") }
         if brewPrefix.isEmpty, programs.isEmpty, dirs.isEmpty, pathLines.isEmpty, temporary.isEmpty, !schedule {
             out.write(i18n.translate("Nothing to remove.") + "\n")
-            return
+            return 0
         }
         if !context.arguments.yes, !Terminal.isYes(Terminal.ask(i18n.translate("Remove all of this? [y/N] "))) {
             out.write(i18n.translate("Nothing removed.") + "\n")
-            return
+            return 0
         }
 
         // rm as a tool: it goes on past what it cannot remove and says why, as bash's did
@@ -58,28 +58,38 @@ enum Uninstall {
             remove(["rm", "-f", env.schedPlist], .inherit)
         }
         let safePaths = SafePaths(home: env.home, projectDirs: "")
-        for dir in dirs { _ = safePaths.remove(dir, shell: context.shell, stderr: .inherit) }
+        var failed = false
+        func removeFolder(_ path: String) {
+            if safePaths.remove(path, shell: context.shell, stderr: .inherit) { return }
+            failed = true
+            out.write(i18n.format("Could not remove folder: %s", paths.tildify(path)) + "\n")
+        }
+        for dir in dirs { removeFolder(dir) }
         for entry in pathLines { removeInstallerLine(entry.rc, entry.line) }
         for file in temporary {
-            if Run.isDirectory(file) { _ = safePaths.remove(file, shell: context.shell, stderr: .inherit) }
+            if Run.isDirectory(file) { removeFolder(file) }
             else { remove(["rm", "-f", file], .inherit) }
         }
         for file in programs {
             remove(["rm", "-f", file], .null)
             if access(file, F_OK) == 0 {
+                failed = true
                 out.write(i18n.format("Couldn't remove %s, remove it yourself: sudo rm %s", paths.tildify(file), file) + "\n")
             }
         }
         if !brewPrefix.isEmpty {
             let brew = brewPrefix + "/bin/brew"
             if context.shell.spawn([brew, "uninstall", "macup"], stdout: .null, stderr: .null).map(Shell.wait) != 0 {
+                failed = true
                 out.write(i18n.translate("brew uninstall macup failed; run it yourself.") + "\n")
             }
             let owner = env.repo.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
             let tap = owner.lowercased() + "/macup"
             if Bash.lines(context.shell.capture([brew, "tap"]).output).contains(tap) { _ = context.shell.spawn([brew, "untap", tap], stdout: .null, stderr: .null).map(Shell.wait) }
         }
+        if failed { return 3 }
         out.write(i18n.translate("Removed.") + "\n")
+        return 0
     }
 
     /// The `export PATH="…"` line the installer put right after a "# macup" line; nil when there is none.

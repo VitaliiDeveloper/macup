@@ -35,6 +35,8 @@ BB="$work/brewbin"; mkdir -p "$BB"
 cat >"$BB/brew" <<'FAKE'
 #!/bin/bash
 echo "brew $* NO_AUTO_UPDATE=${HOMEBREW_NO_AUTO_UPDATE:-}" >>"$BREWLOG"
+[ "$1" = update ] && exit 1
+[ "$1 $2" = "outdated --formula" ] && [ -n "$FAKE_OUTDATED" ] && echo "example (1) < 2"
 [ "$1" = --repository ] && echo "$BREWREPO"
 [ "$1" = --cache ] && echo "$BREWREPO/cache"
 exit 0
@@ -44,6 +46,10 @@ fake_first "$BB" brew MACUP_PATH=keep HOME="$home" PATH="$BB:$SB:$PATH" || retur
 env MACUP_PATH=keep HOME="$home" PATH="$BB:$SB:$PATH" BREWLOG="$work/brew.log" BREWREPO="$work/brewrepo" macup_run check --only update.brew --no-color </dev/null >"$work/brewchk.out" 2>&1
 grep -q 'brew outdated' "$work/brew.log" && ! grep -q '^brew update' "$work/brew.log" && ! grep 'brew outdated' "$work/brew.log" | grep -qv 'NO_AUTO_UPDATE=1$' \
   && grep -q 'package list is from 2020-01-01' "$work/brewchk.out" && pass "check never runs brew update, calls brew with HOMEBREW_NO_AUTO_UPDATE=1 and says how old the list is" || { fail "check leaves Homebrew alone"; cat "$work/brew.log" "$work/brewchk.out"; }
+fakes "$BB" sudo
+env MACUP_PATH=keep HOME="$home" PATH="$BB:$SB:$PATH" BREWLOG="$work/refresh.log" FAKE_OUTDATED=1 macup_run update --only update.brew --no-color </dev/null >"$work/refresh.out" 2>&1
+[ "$?" = 3 ] && grep -q '^brew outdated' "$work/refresh.log" && grep -q '^brew upgrade' "$work/refresh.log" \
+  && pass "a failed brew update records an error and still upgrades" || { fail "brew refresh failure"; cat "$work/refresh.log" "$work/refresh.out"; }
 sys --only check.battery | grep -q 'Battery: 83% charged, 612 cycles, 76% capacity, Normal — capacity under 80%' && pass "battery: cycles and capacity read from system_profiler" || { fail "battery parsing"; sys --only check.battery; }
 sys --only check.memory | grep -q '! Memory: .* 9% free, .* memory is tight' && pass "memory: free percentage read from memory_pressure" || { fail "memory parsing"; sys --only check.memory; }
 

@@ -75,7 +75,7 @@ macup schedule weekly               # optional: a check every Monday at 10:00, w
 | `0` | The run finished |
 | `1` | Unknown command, macup is already running, or no temporary file can be made |
 | `2` | Bad arguments |
-| `3` | An update, cleanup, report or history write failed |
+| `3` | An update, cleanup, uninstall, report or history write failed |
 | `130` | Interrupted |
 | `141` | The output lost its reader (`macup check \| head -1`) |
 

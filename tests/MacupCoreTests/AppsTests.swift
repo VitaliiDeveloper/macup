@@ -95,6 +95,14 @@ final class AppsTests: XCTestCase {
         XCTAssertEqual(found.unreadable, [locked])
     }
 
+    func testCaskInstalledInSecondAppFolderIsBrewed() throws {
+        try app("Renamed", version("1.0"), in: "User/Applications")
+        let path = try catalog([cask("macup-renamed", #""1""#, #"["Original.app",{"target":"Renamed.app"}]"#)])
+        let run = try makeRun(apps: "\(home)/Applications:\(home)/User/Applications")
+        let catalog = try XCTUnwrap(CaskCatalog.read(run, path))
+        XCTAssertTrue(catalog.installed(home + "/User/Applications/Renamed.app", id: ""))
+    }
+
     func testBrewedAppsGoByTheNameHomebrewInstallsThemUnder() throws {
         let path = try catalog([cask("macup-brewed", #""1""#, #"["Brewed.app"]"#), cask("macup-renamed", #""1""#, #"["Source.app",{"target":"Renamed.app"}]"#),
                                 cask("macup-beta@beta", #""1""#, #"["Beta.app"]"#), cask("macup-own", #""1""#, #"["Own.app"]"#)])

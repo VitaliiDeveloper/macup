@@ -179,6 +179,26 @@
     "uk": "Не вдалося записати %s",
     "ru": "Не удалось записать %s"
   },
+  "Could not remove folder: %s": {
+    "uk": "Не вдалося видалити папку: %s",
+    "ru": "Не удалось удалить папку: %s"
+  },
+  "clean.old_versions skipped: could not read %s": {
+    "uk": "clean.old_versions пропущено: не вдалося прочитати %s",
+    "ru": "clean.old_versions пропущено: не удалось прочитать %s"
+  },
+  "clean.old_versions skipped: incomplete scan of %s": {
+    "uk": "clean.old_versions пропущено: не вдалося повністю перевірити %s",
+    "ru": "clean.old_versions пропущено: не удалось полностью проверить %s"
+  },
+  "clean.old_versions skipped: more than 2000 files at %s": {
+    "uk": "clean.old_versions пропущено: перевищено ліміт у 2000 файлів на %s",
+    "ru": "clean.old_versions пропущено: превышен лимит в 2000 файлов на %s"
+  },
+  "clean.old_versions skipped: invalid JSON in %s": {
+    "uk": "clean.old_versions пропущено: некоректний JSON у %s",
+    "ru": "clean.old_versions пропущено: некорректный JSON в %s"
+  },
   "Removed.": {
     "uk": "Видалено.",
     "ru": "Удалено."

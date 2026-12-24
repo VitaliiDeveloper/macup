@@ -14,13 +14,15 @@ Checks maintain local reports, history and caches, query update services includi
 
 Settings, chat history, keys, `gradle.properties`, Maven's `settings.xml`, browser profiles and pending app updates are never touched. Symlinks are never followed. Every path is checked against an allow-list again right before it is deleted.
 
-For direct cleanup, macup opens the parent directory without following links below your home folder and runs removal relative to that directory. A renamed parent cannot redirect the operation through a replacement link. Ordinary moves to the Trash refuse to overwrite an existing entry. If the source and Trash are on different volumes, the move fails and the source stays in place.
+For direct cleanup, macup opens the parent directory without following links below your home folder and runs removal relative to that directory. A renamed parent cannot redirect the operation through a replacement link. Moving an item to the Trash requires search and write access to its destination, without listing the folder. Ordinary moves to the Trash refuse to overwrite an existing entry. If the source and Trash are on different volumes, the move fails and the source stays in place.
 
 The exceptions go to the Trash, and only when you pick them by their number: what a deleted app left (its background programs, their folders and its data), the containers of apps that are no longer installed (your own dev builds too), the data of an editor workspace whose folder is gone, Claude Code chats of folders that are gone, or old ones archived in Claude.app or never opened there, and a merged Claude Code worktree. Backups and unfinished writes of AI coding tools go to the Trash as well, in a plain `clean` too. The full list: [What it cleans](what-it-cleans.md#only-after-macup-check-never-with-enable).
 
 ## Pinned versions
 
 Versions named in `.nvmrc`, `.tool-versions`, `.python-version`, `package.json` (`volta`, `engines`), virtualenvs and similar files are kept. A pin without the patch (`20.5`) keeps the newest `20.5.x`.
+
+If a version file cannot be read, a scan fails, a package manifest contains invalid JSON or a project scan exceeds 2,000 matching files, `clean.old_versions` keeps all versions and reports the first reason and path.
 
 ## Apps that are open are skipped
 
@@ -45,6 +47,8 @@ A JetBrains IDE cache, an old Node, Ruby or Python version, a container and a Cl
 A check already marks such items in its list and leaves them out of what could be freed.
 
 ## Build folders in projects
+
+Unreadable folders do not hide candidates in readable folders. Checks that must prove the absence of recent files or user data still require a complete search. Git stopping at a mount point counts as finding no repository.
 
 Deleted only on request, and only:
 

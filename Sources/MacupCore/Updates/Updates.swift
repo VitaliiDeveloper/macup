@@ -31,11 +31,11 @@ enum Updates {
 
     static func brew(_ run: Run) {
         let out = run.out
+        var refreshFailed = false
         if run.updates {
             out.step("brew update")
-            guard run.run(["brew", "update"]) == 0 else {
-                return out.warn("%s: could not check for updates", "Homebrew")
-            }
+            refreshFailed = run.run(["brew", "update"]) != 0
+            if refreshFailed { out.err("%s: failed (see the report)", "brew update") }
         } else {
             run.shell.vars["HOMEBREW_NO_AUTO_UPDATE"] = "1"   // brew update also updates Homebrew itself and its taps
         }
@@ -46,7 +46,7 @@ enum Updates {
         let formulae = formulaAnswer.text, casks = caskAnswer.text
         let formulaCount = String(Run.count(formulae)), caskCount = String(Run.count(casks))
         if Run.count(formulae) + Run.count(casks) == 0 {
-            out.ok("Homebrew: up to date")
+            if !refreshFailed { out.ok("Homebrew: up to date") }
         } else {
             if run.updates {
                 out.step("brew upgrade (formulae: %s, casks: %s)", formulaCount, caskCount)

@@ -8,6 +8,55 @@ final class FailClosedTests: AIChatsTestCase {
         chmod(home + "/bin/" + name, 0o755)
     }
 
+    func testTrashMovesNeedSearchAndWriteButNotReadPermission() throws {
+        let run = try makeRun()
+        let trash = home + "/.Trash"
+        folder(".Trash/Container")
+        for directory in [trash, trash + "/Container"] {
+            XCTAssertEqual(chmod(directory, 0o300), 0)
+            defer { chmod(directory, 0o700) }
+            let descriptor = open(directory, O_RDONLY | O_DIRECTORY)
+            if descriptor >= 0 { close(descriptor) }
+            XCTAssertEqual(descriptor, -1)
+            write("Library/Caches/item")
+            XCTAssertTrue(run.safePaths.move(home + "/Library/Caches/item", to: directory + "/item"))
+            XCTAssertTrue(exists(directory + "/item"))
+        }
+    }
+
+    func testPartialFindListsCandidatesButCannotProveAbsence() throws {
+        tool("find", #"printf 'good\0bad\nname\0'; exit 1"#)
+        let run = try makeRun()
+        XCTAssertEqual(Cleaners.find(run, [home]), "good")
+        XCTAssertNil(Cleaners.findPaths(run, [home]))
+        XCTAssertFalse(Cleaners.foundNone(run, [home]))
+    }
+
+    func testNoVersionFoldersSkipPinWarnings() throws {
+        write("Projects/broken/package.json", "{")
+        let run = try makeRun()
+        Cleaners.oldVersions(run)
+        XCTAssertTrue(run.out.warnings.isEmpty)
+    }
+
+    func testSkippedOldVersionsExplainThePinFailure() throws {
+        folder(".pyenv/versions")
+        let run = try makeRun()
+        write("Projects/broken/package.json", "{")
+        Cleaners.oldVersions(run)
+        XCTAssertTrue(run.candidates.list.isEmpty)
+        XCTAssertTrue(run.out.warnings.contains { $0.contains("clean.old_versions") && $0.contains("invalid JSON") && $0.contains("Projects/broken/package.json") })
+    }
+
+    func testGitDiscoveryStoppingAtMountPointIsNotATrackedFolder() throws {
+        tool("git", """
+        echo 'fatal: not a git repository (or any parent up to mount point /Volumes/Projects)'
+        echo 'Stopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set).'
+        exit 128
+        """)
+        XCTAssertFalse(Cleaners.tracked(try makeRun(), home))
+    }
+
     func testGitFailureCannotProveFolderIsUntracked() throws {
         let run = try makeRun()
         for script in ["exit 1", "exit 128", "echo 'not a git repository (or any file)'"] {
@@ -83,6 +132,7 @@ final class FailClosedTests: AIChatsTestCase {
                 XCTAssertEqual(try XCTUnwrap(pins).split(separator: "\n").count, count)
             } else {
                 XCTAssertNil(pins)
+                XCTAssertTrue(run.out.warnings.contains { $0.contains("2000") && $0.contains("/pin") })
             }
         }
     }
@@ -240,6 +290,7 @@ final class FailClosedTests: AIChatsTestCase {
         XCTAssertTrue(exists(home + "/Library/Caches/App/keep"))
         folder("Projects")
         XCTAssertNil(Cleaners.pinSources(run))
+        XCTAssertTrue(run.out.warnings.contains { $0.contains("incomplete scan") && $0.contains("Projects") })
     }
 
     func testFailedAccessAndRemovalNeverCountAsCleaned() throws {

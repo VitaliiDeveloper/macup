@@ -11,9 +11,14 @@ want=${2:-}
 die(){ echo "release: $*" >&2; exit 1; }
 sum256(){ shasum -a 256 "$1" | awk '{print $1}'; }
 
-./build.sh >/dev/null
-swift build -c release --arch arm64 --arch x86_64
-built="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/macup"
+if [ -n "${MACUP_SIGNED_BINARY:-}" ]; then
+  built=$MACUP_SIGNED_BINARY
+  codesign --verify --strict --all-architectures --check-notarization -R='anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "7AKVKJERBW"' "$built"
+else
+  ./build.sh >/dev/null
+  swift build -c release --arch arm64 --arch x86_64
+  built="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/macup"
+fi
 version=$("$built" version | sed -n 's/^macup //p')
 [ -n "$version" ] || die "$built does not say its version"
 [ -z "$want" ] || [ "$want" = "$version" ] || die "the tag says $want, the binary says $version"
@@ -29,7 +34,9 @@ git diff --quiet HEAD -- macup macup.sha256 || die "the root macup differs from 
 work=$(mktemp -d "${TMPDIR:-/tmp}/macup-release.XXXXXX"); trap 'rm -rf "$work"' EXIT
 mkdir "$work/stage" "$work/unpacked"
 cp "$built" "$work/stage/macup"
-strip "$work/stage/macup"
+if [ -z "${MACUP_SIGNED_BINARY:-}" ]; then
+  strip "$work/stage/macup"
+fi
 if [ -n "${MACUP_SIGNING_IDENTITY:-}${MACUP_NOTARY_PROFILE:-}" ]; then
   : "${MACUP_SIGNING_IDENTITY:?Set the Developer ID Application identity}"
   : "${MACUP_NOTARY_PROFILE:?Set the notarytool keychain profile}"
@@ -37,7 +44,7 @@ if [ -n "${MACUP_SIGNING_IDENTITY:-}${MACUP_NOTARY_PROFILE:-}" ]; then
   ditto -c -k --keepParent "$work/stage/macup" "$work/macup.zip"
   xcrun notarytool submit "$work/macup.zip" --keychain-profile "$MACUP_NOTARY_PROFILE" --wait --output-format plist >"$work/notary.plist"
   [ "$(plutil -extract status raw "$work/notary.plist")" = Accepted ] || die "Apple rejected the submission"
-else
+elif [ -z "${MACUP_SIGNED_BINARY:-}" ]; then
   codesign --force --sign - "$work/stage/macup"
 fi
 cp LICENSE "$work/stage/"

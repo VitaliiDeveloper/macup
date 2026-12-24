@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.7.2 — 2026-12-24
+
+The universal macOS executable is signed with Developer ID and notarized by Apple. No changes to cleanup or update behavior.
+
 ## 3.7.1 — 2026-12-24
 
 Fixed:

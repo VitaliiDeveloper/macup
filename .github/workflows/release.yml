@@ -54,10 +54,23 @@ jobs:
           printf '%s' "$API_KEY" | base64 -D > "$RUNNER_TEMP/notary.p8"
           xcrun notarytool store-credentials macup-release --key "$RUNNER_TEMP/notary.p8" --key-id "$KEY_ID" --issuer "$ISSUER"
           echo "MACUP_NOTARY_PROFILE=macup-release" >> "$GITHUB_ENV"
-      - name: Build, strip, sign, pack and check
+      - name: Verify the locally signed executable against the annotated tag
+        if: vars.MACUP_SIGNING_IDENTITY == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          digest=$(git tag -l "$GITHUB_REF_NAME" --format='%(contents:trailers:key=Macup-SHA256,valueonly)' | sed '/^$/d')
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || exit 1
+          gh release download "$GITHUB_REF_NAME" --pattern macup --dir "$RUNNER_TEMP"
+          echo "$digest  $RUNNER_TEMP/macup" | shasum -a 256 -c -
+          chmod 755 "$RUNNER_TEMP/macup"
+          echo "MACUP_SIGNED_BINARY=$RUNNER_TEMP/macup" >> "$GITHUB_ENV"
+      - name: Pack and check the notarized executable
         env:
           MACUP_SIGNING_IDENTITY: ${{ vars.MACUP_SIGNING_IDENTITY }}
-        run: tools/release.sh dist "${GITHUB_REF_NAME#v}"
+        run: |
+          test -n "${MACUP_SIGNED_BINARY:-}${MACUP_SIGNING_IDENTITY:-}"
+          tools/release.sh dist "${GITHUB_REF_NAME#v}"
       - name: Attest the release archive
         uses: actions/attest@v4
         with:
@@ -67,6 +80,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         # never replaces an asset: a rebuild has other bytes than the SHA-256 the formula and the bootstraps may already hold
         run: |
+          if [ -n "${MACUP_SIGNED_BINARY:-}" ]; then
+            test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true
+            gh release delete-asset "$GITHUB_REF_NAME" macup --yes
+          fi
           if gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' 2>/dev/null | grep -q .; then
             echo "::error::$GITHUB_REF_NAME already has assets; delete them in the release to build them again"; exit 1
           fi

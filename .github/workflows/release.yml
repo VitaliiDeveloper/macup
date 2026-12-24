@@ -20,7 +20,8 @@ concurrency:
 jobs:
   release:
     runs-on: macos-26
-    timeout-minutes: 30
+    environment: release
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
@@ -30,6 +31,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-check)?$ ]] || exit 1
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$GITHUB_REF_NAME is not on main"; exit 1; }
           passed=$(gh run list --workflow ci.yml --branch main --event push --commit "$GITHUB_SHA" --status success --json databaseId --jq length)
           [ "$passed" -gt 0 ] || { echo "::error::CI has not passed on main for $GITHUB_SHA; re-run this workflow once it has"; exit 1; }
@@ -42,10 +44,12 @@ jobs:
           KEY_ID: ${{ vars.MACUP_NOTARY_KEY_ID }}
           ISSUER: ${{ vars.MACUP_NOTARY_ISSUER }}
         run: |
+          : "${CERTIFICATE:?}" "${CERTIFICATE_PASSWORD:?}" "${API_KEY:?}" "${KEY_ID:?}" "${ISSUER:?}"
           umask 077
           keychain="$RUNNER_TEMP/release.keychain-db"
           password=$(openssl rand -hex 32)
           security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
           security unlock-keychain -p "$password" "$keychain"
           security list-keychains -d user -s "$keychain" login.keychain-db
           printf '%s' "$CERTIFICATE" | base64 -D > "$RUNNER_TEMP/cert.p12"
@@ -53,12 +57,14 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
           printf '%s' "$API_KEY" | base64 -D > "$RUNNER_TEMP/notary.p8"
           xcrun notarytool store-credentials macup-release --key "$RUNNER_TEMP/notary.p8" --key-id "$KEY_ID" --issuer "$ISSUER"
+          rm "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/notary.p8"
           echo "MACUP_NOTARY_PROFILE=macup-release" >> "$GITHUB_ENV"
       - name: Verify the locally signed executable against the annotated tag
         if: vars.MACUP_SIGNING_IDENTITY == ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          [[ "$GITHUB_REF_NAME" != *-check ]] || { echo "::error::Configure Apple signing in the release environment"; exit 1; }
           digest=$(git tag -l "$GITHUB_REF_NAME" --format='%(contents:trailers:key=Macup-SHA256,valueonly)' | sed '/^$/d')
           [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || exit 1
           gh release download "$GITHUB_REF_NAME" --pattern macup --dir "$RUNNER_TEMP"
@@ -70,16 +76,27 @@ jobs:
           MACUP_SIGNING_IDENTITY: ${{ vars.MACUP_SIGNING_IDENTITY }}
         run: |
           test -n "${MACUP_SIGNED_BINARY:-}${MACUP_SIGNING_IDENTITY:-}"
-          tools/release.sh dist "${GITHUB_REF_NAME#v}"
+          version=${GITHUB_REF_NAME#v}
+          tools/release.sh dist "${version%-check}"
+      - name: Remove the temporary signing keychain
+        if: always() && vars.MACUP_SIGNING_IDENTITY != ''
+        run: |
+          keychain="$RUNNER_TEMP/release.keychain-db"
+          rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/notary.p8"
+          if [ -f "$keychain" ]; then security delete-keychain "$keychain"; fi
       - name: Attest the release archive
+        if: "!endsWith(github.ref_name, '-check')"
         uses: actions/attest@v4
         with:
           subject-path: dist/*.tar.gz
       - name: Attach to the release
+        if: "!endsWith(github.ref_name, '-check')"
         env:
           GH_TOKEN: ${{ github.token }}
         # never replaces an asset: a rebuild has other bytes than the SHA-256 the formula and the bootstraps may already hold
         run: |
+          awk -v version="${GITHUB_REF_NAME#v}" '/^## / { if (printing) exit; printing=($2==version); next } printing' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md" || { echo "::error::No changelog entry"; exit 1; }
           if [ -n "${MACUP_SIGNED_BINARY:-}" ]; then
             test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true
             gh release delete-asset "$GITHUB_REF_NAME" macup --yes
@@ -87,6 +104,6 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' 2>/dev/null | grep -q .; then
             echo "::error::$GITHUB_REF_NAME already has assets; delete them in the release to build them again"; exit 1
           fi
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "macup ${GITHUB_REF_NAME#v}" --notes "See CHANGELOG.md."
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "macup ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md"
           gh release upload "$GITHUB_REF_NAME" dist/*
           gh release edit "$GITHUB_REF_NAME" --draft=false

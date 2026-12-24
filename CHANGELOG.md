@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.7.1 — 2026-12-24
+
+Fixed:
+
+- **Safer cleanup.** Replacing a parent folder with a symlink during removal can no longer redirect cleanup to another folder. File names with line breaks cannot turn into separate cleanup targets. Ordinary Trash moves refuse to overwrite existing files and leave the source in place across volumes.
+- **Keep pinned runtimes and tracked build files.** macup reads linked version files and multi-line Node manifests, distinguishes Python 3.1 from 3.10, and skips removal when Git, a pin scan or version sorting cannot give a reliable answer.
+- **Report failed operations accurately.** Update checks distinguish tool failures from an up-to-date result. Cleanup totals count only the space recovered, and failed report or history writes return an error.
+- **Keep the previous schedule** if launchd rejects its replacement. System probes now have time limits to keep a stalled tool from blocking a check.
+
+You can now verify the origin of release archives with GitHub build attestations. [Verification instructions](docs/development.md#releases).
+
 ## 3.7.0 — 2026-12-21
 
 Fixed:

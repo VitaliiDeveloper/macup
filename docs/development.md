@@ -48,7 +48,7 @@ Building needs Xcode 16 or later, or its Command Line Tools.
 - `tools/release.sh OUTDIR [VERSION]` builds the universal binary, strips and signs it, and packs `macup-<version>-macos-universal.tar.gz` with its SHA-256. CI runs it on every pull request, and `.github/workflows/release.yml` runs it on a `v*` tag and attests and uploads the archive.
 - Local builds use an ad hoc signature by default. To sign and notarize, set both `MACUP_SIGNING_IDENTITY` (Developer ID Application) and `MACUP_NOTARY_PROFILE` (a notarytool keychain profile). A rejected submission stops packaging.
 - The release job uses the GitHub environment `release`, restricted to protected `v*` tags. It enables Apple signing when the environment variable `MACUP_SIGNING_IDENTITY` is set. Configure `MACUP_NOTARY_KEY_ID` and `MACUP_NOTARY_ISSUER` as variables and `MACUP_CERTIFICATE_BASE64` (PKCS#12), `MACUP_CERTIFICATE_PASSWORD` and `MACUP_NOTARY_KEY_BASE64` (App Store Connect team API private key) as environment secrets. Use a dedicated Developer ID Application certificate and its SHA-1 fingerprint as the identity. Set the identity last. Pull requests use ad hoc signing.
-- After CI passes on main, push `vX.Y.Z` for the version in the binary, bootstrap and changelog. Actions builds, signs, waits for Apple, checks the team and notarization, attests the archive and publishes the matching changelog section. To exercise signing without publishing, push `vX.Y.Z-check` instead. This still submits the build to Apple. A check tag cannot fall back to a local binary. Re-run a failed job on the original tag instead of moving it.
+- After CI passes on main, push `vX.Y.Z` for the version in the binary, bootstrap and changelog. Actions builds, signs, waits for Apple, checks the team and notarization, attests the archive and publishes the matching changelog section. To exercise signing without publishing, push `vX.Y.Z-check` instead. This still submits the build to Apple. A check tag cannot fall back to a local binary. If a job fails before uploading release assets, re-run it on the original tag. If a draft already contains an archive, the workflow refuses to replace it. Verify the draft archive against its draft checksum file and the workflow attestation for the tagged commit, then publish the verified draft. Stop if files are missing or verification fails. Never move a published tag or replace published assets.
 - Without a signing identity in Actions, sign locally from the tested main commit using the two local variables above. Stage only the signed executable in a draft before pushing the annotated tag. The workflow checks the digest, Developer ID team and Apple notarization before running the executable. It packages the executable with the tagged license and removes the staging file before publication. The GitHub attestation covers archive packaging. Compilation and signing in this mode happen on the release Mac.
 
   ```bash
@@ -65,3 +65,15 @@ Building needs Xcode 16 or later, or its Command Line Tools.
 - `tools/screenshots.sh` makes the screenshots in `docs/images` from the binary in the checkout, run against a made-up Mac (fake home, sizes and free space), so nothing of your own Mac shows up.
 
 Release notes are in [CHANGELOG.md](../CHANGELOG.md); the history of the port from bash is in [swift-port-plan.md](swift-port-plan.md).
+
+### One-time Apple setup
+
+Create an environment named `release` in the macup repository. Restrict it to tags matching `v*` and restrict tag creation, editing and deletion to release administrators. Use a dedicated Developer ID Application certificate with its private key exported as a password-protected PKCS#12 file. Create a team API key in App Store Connect and retain its key ID and issuer ID. Never commit either file.
+
+From a trusted terminal, use the paths to those two files. The password prompt accepts the PKCS#12 export password. Enter the key ID, issuer ID and certificate SHA-1 fingerprint as environment variables in GitHub Settings → Environments → release using the names above. Set the fingerprint last. Check signing with the nonpublishing tag before a production release.
+
+```bash
+base64 -i /path/to/macup-ci.p12 | gh secret set MACUP_CERTIFICATE_BASE64 --env release --repo VitaliiDeveloper/macup
+gh secret set MACUP_CERTIFICATE_PASSWORD --env release --repo VitaliiDeveloper/macup
+base64 -i /path/to/AuthKey_KEYID.p8 | gh secret set MACUP_NOTARY_KEY_BASE64 --env release --repo VitaliiDeveloper/macup
+```

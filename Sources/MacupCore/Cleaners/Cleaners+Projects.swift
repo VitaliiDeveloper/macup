@@ -73,15 +73,29 @@ extension Cleaners {
     /// global setting or in a project's pin file (.nvmrc, .tool-versions, …).
     static func oldVersions(_ run: Run) {
         guard run.taskAllowed("clean.old_versions") else { return }
-        guard let source = pinSources(run) else { return }
         let home = run.env.home
+        var folders = [
+            ("Node.js", "nvm", home + "/.nvm/versions/node", 1),
+            ("Node.js", "fnm", home + "/.local/share/fnm/node-versions", 1),
+            ("Node.js", "fnm", home + "/.fnm/node-versions", 1),
+            ("Node.js", "Volta", home + "/.volta/tools/image/node", 1),
+            ("Ruby", "rbenv", home + "/.rbenv/versions", 2),
+            ("Python", "pyenv", home + "/.pyenv/versions", 2)
+        ].filter { Run.isDirectory($0.2) }
+        for (installs, manager) in [(home + "/.local/share/mise/installs", "mise"), (home + "/.asdf/installs", "asdf")] {
+            for tool in Names.glob(installs, "*") where realFolder(tool) {
+                let name = base(tool)
+                folders.append((name, manager, tool, name == "node" ? 1 : 2))
+            }
+        }
+        guard !folders.isEmpty, let source = pinSources(run) else { return }
         // " a b  ": as bash builds them, so a version is looked up the same way
         let pins = " " + Set(matches(threeNumbers, in: source)).sorted().map { $0 + " " }.joined() + " "
         // a pin without the patch ("20.5" in an .nvmrc) means the newest installed 20.5.x
         let minorPins = " " + Set(matches(twoNumbers, in: matches(twoNumbersAlone, in: source).joined(separator: "\n"))).sorted().map { $0 + " " }.joined() + " "
-        func versions(_ tool: String, _ manager: String, _ folder: String, _ series: Int) {
+        for (tool, manager, folder, series) in folders {
             let old = olderVersions(run, folder, series, pins: pins, minorPins: minorPins)
-            guard !old.isEmpty else { return }
+            guard !old.isEmpty else { continue }
             let names = old.map { line -> String in
                 guard let slash = line.unicodeScalars.lastIndex(of: "/") else { return line }
                 return String(String.UnicodeScalarView(line.unicodeScalars[line.unicodeScalars.index(after: slash)...].drop { $0 == "v" }))
@@ -90,17 +104,6 @@ extension Cleaners {
             run.register(task: "clean.old_versions", level: 2, label: format(run, "Older %s versions (%s): %s", tool, manager, commaList(names)),
                          kb: run.kbl(old.joined(separator: "\n")), kind: .rm, paths: old.joined(separator: "\n"), open: old.joined(separator: "\n"),
                          keySource: itemsKey("ver|\(folder)", old.joined(separator: "\n")))
-        }
-        versions("Node.js", "nvm", home + "/.nvm/versions/node", 1)
-        versions("Node.js", "fnm", home + "/.local/share/fnm/node-versions", 1)
-        versions("Node.js", "fnm", home + "/.fnm/node-versions", 1)
-        versions("Node.js", "Volta", home + "/.volta/tools/image/node", 1)
-        versions("Ruby", "rbenv", home + "/.rbenv/versions", 2)
-        versions("Python", "pyenv", home + "/.pyenv/versions", 2)
-        for (installs, manager) in [(home + "/.local/share/mise/installs", "mise"), (home + "/.asdf/installs", "asdf")] {
-            for tool in Names.glob(installs, "*") where realFolder(tool) {
-                versions(base(tool), manager, tool, base(tool) == "node" ? 1 : 2)
-            }
         }
     }
 

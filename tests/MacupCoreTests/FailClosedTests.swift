@@ -32,7 +32,15 @@ final class FailClosedTests: AIChatsTestCase {
         XCTAssertFalse(Cleaners.foundNone(run, [home]))
     }
 
+    func testNoVersionFoldersSkipPinWarnings() throws {
+        write("Projects/broken/package.json", "{")
+        let run = try makeRun()
+        Cleaners.oldVersions(run)
+        XCTAssertTrue(run.out.warnings.isEmpty)
+    }
+
     func testSkippedOldVersionsExplainThePinFailure() throws {
+        folder(".pyenv/versions")
         let run = try makeRun()
         write("Projects/broken/package.json", "{")
         Cleaners.oldVersions(run)

@@ -73,12 +73,14 @@ enum Uninstall {
         for file in programs {
             remove(["rm", "-f", file], .null)
             if access(file, F_OK) == 0 {
+                failed = true
                 out.write(i18n.format("Couldn't remove %s, remove it yourself: sudo rm %s", paths.tildify(file), file) + "\n")
             }
         }
         if !brewPrefix.isEmpty {
             let brew = brewPrefix + "/bin/brew"
             if context.shell.spawn([brew, "uninstall", "macup"], stdout: .null, stderr: .null).map(Shell.wait) != 0 {
+                failed = true
                 out.write(i18n.translate("brew uninstall macup failed; run it yourself.") + "\n")
             }
             let owner = env.repo.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""

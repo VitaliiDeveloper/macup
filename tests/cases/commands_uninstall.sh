@@ -99,6 +99,16 @@ else
   env HOME="$home" TMPDIR="$home/" MACUP_AT="$home/brew/bin/macup" macup_run uninstall --yes --no-color </dev/null >>"$work/un3.out" 2>&1
   grep -q 'installed with Homebrew. Update it with: brew upgrade macup' "$work/un3.out" && grep -qx 'brew uninstall macup' "$home/brew.log" \
     && pass "a Homebrew install: self-update points to brew upgrade, uninstall runs brew uninstall" || { fail "uninstall: Homebrew"; cat "$work/un3.out" "$home/brew.log"; }
+  echo 'exit 1' >>"$home/brew/bin/brew"
+  env HOME="$home" TMPDIR="$home/" MACUP_AT="$home/brew/bin/macup" macup_run uninstall --yes --lang en --no-color </dev/null >"$work/unbrew.out" 2>&1
+  brew_status=$?
+  cp "$build_path" "$home/.local/bin/macup"; chmod 555 "$home/.local/bin"
+  env HOME="$home" TMPDIR="$home/" MACUP_AT="$home/.local/bin/macup" macup_run uninstall --yes --lang en --no-color </dev/null >"$work/uncopy.out" 2>&1
+  copy_status=$?
+  chmod 755 "$home/.local/bin"
+  [ "$brew_status" = 3 ] && [ "$copy_status" = 3 ] && grep -q 'brew uninstall macup failed' "$work/unbrew.out" && grep -q 'sudo rm' "$work/uncopy.out" \
+    && ! grep -Fxq 'Removed.' "$work/unbrew.out" "$work/uncopy.out" && pass "uninstall reports failed brew and program removals separately" \
+    || { fail "uninstall failure status"; cat "$work/unbrew.out" "$work/uncopy.out"; }
   # the PATH line install.sh writes to $ZDOTDIR/.zshrc or ~/.zshrc and, for bash, the first of .bash_profile, .bash_login, .profile
   home="$work/un5"; mkdir -p "$home/.local/bin" "$home/zdot"; cp "$build_path" "$home/.local/bin/macup"
   printf 'x=1\n\n# macup\nexport PATH="$HOME/.local/bin:$PATH"\n' | tee "$home/zdot/.zshrc" "$home/.zshrc" "$home/.bash_login" "$home/.profile" >"$home/.bash_profile"

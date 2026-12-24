@@ -67,7 +67,7 @@ macup uninstall
 
 `self-update` installs the latest release from GitHub when it is newer: the binary attached to that release, checked against its published SHA-256 and required to report that version. It then takes the old file's place by a rename, so a macup that is running at that moment is not disturbed. For a Homebrew install it tells you to run `brew upgrade macup`.
 
-`uninstall` lists everything it will remove and asks once (`--yes` skips the question): the binary, settings, history, reports, the schedule and the installer's `PATH` line. It keeps the `PATH` line if other programs live in that folder. For a Homebrew install it runs `brew uninstall macup`. If a folder cannot be removed, for example because `~/.config` is a symlink, macup lists each affected folder and exits with status 3.
+`uninstall` lists everything it will remove and asks once (`--yes` skips the question): the binary, settings, history, reports, the schedule and the installer's `PATH` line. It keeps the `PATH` line if other programs live in that folder. For a Homebrew install it runs `brew uninstall macup`. macup reports each folder or program copy it cannot remove, including folders behind symlinks such as `~/.config`. If any of these removals or `brew uninstall macup` fails, it exits with status 3 and skips the success message.
 
 ## From 2.9 to 3.0
 

@@ -11,9 +11,13 @@ want=${2:-}
 die(){ echo "release: $*" >&2; exit 1; }
 sum256(){ shasum -a 256 "$1" | awk '{print $1}'; }
 
+verifyNotarization(){
+  codesign --verify --strict --all-architectures --check-notarization -R='notarized and anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "7AKVKJERBW"' "$1"
+}
+
 if [ -n "${MACUP_SIGNED_BINARY:-}" ]; then
   built=$MACUP_SIGNED_BINARY
-  codesign --verify --strict --all-architectures --check-notarization -R='anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "7AKVKJERBW"' "$built"
+  verifyNotarization "$built"
 else
   ./build.sh >/dev/null
   swift build -c release --arch arm64 --arch x86_64
@@ -44,6 +48,7 @@ if [ -n "${MACUP_SIGNING_IDENTITY:-}${MACUP_NOTARY_PROFILE:-}" ]; then
   ditto -c -k --keepParent "$work/stage/macup" "$work/macup.zip"
   xcrun notarytool submit "$work/macup.zip" --keychain-profile "$MACUP_NOTARY_PROFILE" --wait --output-format plist >"$work/notary.plist"
   [ "$(plutil -extract status raw "$work/notary.plist")" = Accepted ] || die "Apple rejected the submission"
+  verifyNotarization "$work/stage/macup"
 elif [ -z "${MACUP_SIGNED_BINARY:-}" ]; then
   codesign --force --sign - "$work/stage/macup"
 fi

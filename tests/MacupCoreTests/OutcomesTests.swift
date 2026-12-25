@@ -46,6 +46,28 @@ final class OutcomesTests: AIChatsTestCase {
         XCTAssertTrue(exists(home + "/Library/Caches/App/locked/f"))
     }
 
+    func testDeniedTrashCreationReportsTheErrorAndKeepsTheSource() throws {
+        let run = try makeRun(["clean"])
+        let source = home + "/Library/Caches/item"
+        write(source)
+        write(run.log.raw, "")
+        run.register(task: "clean.test", level: 1, label: "Test", kb: 4, kind: .trash, paths: source)
+        let null = open("/dev/null", O_WRONLY)
+        defer { close(null) }
+        run.events = Events(fd: null)
+        XCTAssertEqual(chmod(home, 0o555), 0)
+        defer { chmod(home, 0o700) }
+
+        Cleanup.execute(run, 0)
+
+        let outcome = try XCTUnwrap(run.outcomes.first)
+        XCTAssertEqual(outcome.outcome, .failed)
+        XCTAssertEqual(outcome.reason, .notAllowed)
+        XCTAssertTrue(outcome.detail.contains(".Trash: Permission denied"), outcome.detail)
+        XCTAssertEqual(run.trashed, 0)
+        XCTAssertTrue(exists(source))
+    }
+
     func testPathsPartlyRefusedArePartial() throws {
         write("Library/Caches/App/a", String(repeating: "x", count: 4096))
         write("Library/Caches/x.sqlite")

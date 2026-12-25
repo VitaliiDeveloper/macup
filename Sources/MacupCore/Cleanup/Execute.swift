@@ -208,12 +208,17 @@ extension Cleanup {
     }
 
     static func moveToTrash(_ run: Run, _ path: String) -> Bool {
-        guard run.safePaths.allows(path), !Run.isSymlink(run.env.home + "/.Trash") else {
+        let trash = run.env.home + "/.Trash"
+        guard run.safePaths.allows(path), !Run.isSymlink(trash) else {
             run.log.append("macup refused to move: \(path)\n")
             return false
         }
         let target = freeTrashName(run, trashName(path))
-        guard mkdir(run.env.home + "/.Trash", 0o700) == 0 || errno == EEXIST else { return false }
+        guard mkdir(trash, 0o700) == 0 || errno == EEXIST else {
+            let error = errno
+            run.log.append("mkdir: \(trash): \(String(cString: strerror(error)))\n")
+            return false
+        }
         return move(run, path, to: target)
     }
 

@@ -323,6 +323,22 @@ final class FailClosedTests: AIChatsTestCase {
         XCTAssertFalse(exists(folder + "/free"))
     }
 
+    func testSystemTrashRejectsAnotherVolumeBeforeInvokingSudo() throws {
+        let run = try makeRun()
+        tool("sudo", #"echo "$*" > "$HOME/sudo.log"; exit 1"#)
+        guard run.shell.which("sudo") == home + "/bin/sudo" else { return XCTFail("Missing fake sudo") }
+        // A pipe in devfs gives us a different device without mounting a volume.
+        let channel = Pipe()
+        let source = "/dev/fd/\(channel.fileHandleForReading.fileDescriptor)"
+        Leftovers.state(run).allow = source + "\n"
+        withExtendedLifetime(channel) {
+            XCTAssertFalse(Leftovers.toTrash(run, source, sudo: true))
+        }
+        XCTAssertFalse(exists(home + "/sudo.log"))
+        let log = try String(contentsOfFile: run.log.raw, encoding: .utf8)
+        XCTAssertTrue(log.contains(String(cString: strerror(EXDEV))), log)
+    }
+
     func testSudoPreviewIncludesOwnershipOfTheFreeTrashName() throws {
         let run = try makeRun()
         write(".Trash/com.example.helper.plist")

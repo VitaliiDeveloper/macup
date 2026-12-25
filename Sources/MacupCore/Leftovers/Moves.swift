@@ -32,9 +32,15 @@ extension Leftovers {
                 guard let process = run.shell.spawn(["sudo"] + arguments, stderr: .file(run.log.raw), directory: trash) else { return false }
                 return Shell.wait(process) == 0
             }
-            var source = stat(), moved = stat()
+            var source = stat(), trashInfo = stat(), moved = stat()
             guard lstat(path, &source) == 0, source.st_mode & S_IFMT != S_IFLNK,
-                  fstatat(trash, name, &moved, AT_SYMLINK_NOFOLLOW) != 0, errno == ENOENT,
+                  fstat(trash, &trashInfo) == 0 else { return false }
+            // Across volumes mv would remove the source before the identity check can reject the copy.
+            guard source.st_dev == trashInfo.st_dev else {
+                run.log.append("mv: \(path) to \(target): \(String(cString: strerror(EXDEV)))\n")
+                return false
+            }
+            guard fstatat(trash, name, &moved, AT_SYMLINK_NOFOLLOW) != 0, errno == ENOENT,
                   sudoInTrash(["mv", "-n", path, name]),
                   fstatat(trash, name, &moved, AT_SYMLINK_NOFOLLOW) == 0,
                   moved.st_dev == source.st_dev, moved.st_ino == source.st_ino else { return false }

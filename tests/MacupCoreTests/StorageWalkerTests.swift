@@ -1,0 +1,222 @@
+import Darwin
+import XCTest
+@testable import MacupCore
+
+final class StorageWalkerTests: XCTestCase {
+    let files = FileManager.default
+    let root = "/private/tmp/walker-" + UUID().uuidString
+
+    override func setUpWithError() throws {
+        try files.createDirectory(atPath: root, withIntermediateDirectories: false)
+    }
+
+    override func tearDownWithError() throws {
+        try files.removeItem(atPath: root)
+    }
+
+    private func walker(excluding paths: [String] = [], seconds: Int = 0) throws -> StorageWalker {
+        StorageWalker(exclusions: try ScanExclusions(paths: paths), seconds: seconds)
+    }
+
+    private func directory(_ name: String) throws {
+        try files.createDirectory(atPath: root + "/" + name, withIntermediateDirectories: true)
+    }
+
+    @discardableResult
+    private func file(_ name: String, size: Int = 7) throws -> stat {
+        let path = root + "/" + name
+        let descriptor = open(path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
+        guard descriptor >= 0 else { throw POSIXError(.EIO) }
+        defer { close(descriptor) }
+        let contents = [UInt8](repeating: 42, count: size)
+        XCTAssertEqual(write(descriptor, contents, size), size)
+        var info = stat()
+        XCTAssertEqual(fstat(descriptor, &info), 0)
+        return info
+    }
+
+    func testPhysicalNamesSizesAndHardLinks() throws {
+        let folder = " \t雪\n "
+        try directory(folder)
+        let name = folder + "/\u{301}é\t\n"
+        let first = try file(name)
+        let second = try file("a")
+        XCTAssertEqual(link(root + "/a", root + "/hard link"), 0)
+        XCTAssertEqual(symlink(root + "/a", root + "/alias"), 0)
+        XCTAssertEqual(mkfifo(root + "/pipe", 0o600), 0)
+        let sparse = root + "/sparse"
+        try file("sparse")
+        XCTAssertEqual(truncate(sparse, 1 << 31), 0)
+        var sparseInfo = stat(), folderInfo = stat()
+        XCTAssertEqual(lstat(sparse, &sparseInfo), 0)
+        XCTAssertEqual(lstat(root + "/" + folder, &folderInfo), 0)
+        var paths = [[UInt8]]()
+        let report = try walker().scan(scope: root + "/") { item, info, depth in
+            paths.append(Array(item.path.utf8))
+            XCTAssertEqual(item.modified, Int64(info.st_mtimespec.tv_sec))
+            XCTAssertEqual(depth, info.st_ino == first.st_ino ? 2 : 1)
+        }
+        let children = try XCTUnwrap(report.groups.first)
+        XCTAssertFalse(report.incomplete)
+        XCTAssertEqual(children.group, "children")
+        XCTAssertFalse(children.truncated)
+        XCTAssertEqual(children.items.count, 3)
+        XCTAssertEqual(paths.count, 4)
+        XCTAssertTrue(paths.contains(Array((root + "/" + name).utf8)))
+        XCTAssertEqual(children.logicalBytes, 14 + sparseInfo.st_size)
+        XCTAssertEqual(children.allocatedBytes, (first.st_blocks + second.st_blocks + sparseInfo.st_blocks + folderInfo.st_blocks) * 512)
+        XCTAssertEqual(children.items.first { $0.path == root + "/" + folder }?.logicalBytes, 7)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: root + "/a")), Data(repeating: 42, count: 7))
+        XCTAssertFalse(report.json.contains("pick"))
+    }
+
+    func testPrunesBeforeEnumerationAndAggregation() throws {
+        try directory("folder/private/child")
+        try directory("folder/private2")
+        try directory("folder/Example.app/Contents")
+        try directory("folder/.Folder.icloud/nested")
+        for path in ["private/child/secret", "private2/visible", "Example.app/Contents/hidden", ".document.icloud",
+                     "download.icloud", ".Folder.icloud/nested/hidden"] {
+            try file("folder/" + path)
+        }
+        let excluded = root + "/folder/private"
+        XCTAssertEqual(symlink(excluded, root + "/folder/link"), 0)
+        let scan = try walker(excluding: [excluded, excluded])
+        var seen = [String]()
+        let result = scan.scan(scope: root) { item, _, _ in seen.append(item.path) }
+        XCTAssertFalse(result.incomplete)
+        XCTAssertEqual(seen, [root + "/folder/private2/visible", root + "/folder/private2", root + "/folder"])
+        XCTAssertEqual(result.groups.first?.logicalBytes, 7)
+        for scope in [excluded, excluded + "/child"] {
+            XCTAssertEqual(scan.walk(scope: scope) { _, _, _ in XCTFail() }, .excluded)
+            let report = scan.scan(scope: scope)
+            XCTAssertFalse(report.incomplete)
+            XCTAssertEqual(report.groups.first?.items.count, 0)
+        }
+        for scope in [root + "/folder/Example.app/Contents", root + "/folder/.Folder.icloud"] {
+            XCTAssertTrue(scan.scan(scope: scope).incomplete)
+        }
+    }
+
+    func testVolumeAndDatalessMetadata() {
+        var metadata = stat()
+        metadata.st_dev = 17
+        XCTAssertTrue(StorageWalker.available("file", metadata, on: 17))
+        XCTAssertFalse(StorageWalker.available("file", metadata, on: 18))
+        metadata.st_flags = UInt32(SF_DATALESS)
+        XCTAssertFalse(StorageWalker.available("remote", metadata, on: 17))
+    }
+
+    func testInvalidAndUnreadableRootsWithActiveExclusions() throws {
+        try directory("excluded")
+        try directory("physical/inside")
+        try file("regular")
+        XCTAssertEqual(symlink(root + "/physical", root + "/alias"), 0)
+        let scan = try walker(excluding: [root + "/excluded"])
+        XCTAssertEqual(scan.walk(scope: root + "/physical/inside") { _, _, _ in XCTFail() }, .complete)
+        for path in ["", "relative", root + "/regular", root + "/missing/child", root + "/alias/inside",
+                     root + "/excluded/../physical", root + "\0suffix", root + "/PHYSICAL/inside"] {
+            let report = scan.scan(scope: path)
+            XCTAssertTrue(report.incomplete, path)
+            XCTAssertEqual(report.groups.first?.incomplete, true)
+            XCTAssertEqual(report.groups.first?.items.count, 0)
+        }
+        guard geteuid() != 0 else { throw XCTSkip("Permission tests require a non-root account") }
+        let denied = root + "/physical"
+        XCTAssertEqual(chmod(denied, 0), 0)
+        defer { XCTAssertEqual(chmod(denied, 0o700), 0) }
+        XCTAssertTrue(scan.scan(scope: denied).incomplete)
+        XCTAssertTrue(scan.scan(scope: root).incomplete)
+    }
+
+    func testRankedCapDoesNotLimitVisitorsOrTotals() throws {
+        var allocated: Int64 = 0
+        for index in 0..<1200 {
+            allocated += try file("item-\(index)").st_blocks * 512
+        }
+        let large = try file("winner", size: 131072)
+        var visited = 0
+        let report = try walker().scan(scope: root) { _, _, _ in visited += 1 }
+        let children = try XCTUnwrap(report.groups.first)
+        XCTAssertFalse(report.incomplete)
+        XCTAssertTrue(children.truncated)
+        XCTAssertEqual(visited, 1201)
+        XCTAssertEqual(children.items.count, 100)
+        XCTAssertEqual(children.logicalBytes, 1200 * 7 + large.st_size)
+        XCTAssertEqual(children.allocatedBytes, allocated + large.st_blocks * 512)
+        XCTAssertEqual(children.items.first?.path, root + "/winner")
+        let expected = (0..<1200).map { root + "/item-\($0)" }.sorted()
+        XCTAssertEqual(children.items.dropFirst().map(\.path), Array(expected.prefix(99)))
+    }
+
+    func testPrunedProjectStillMeasuresItsDescendants() throws {
+        try directory("project/.build/nested/.build")
+        try directory("skip")
+        try file("project/.build/nested/.build/output")
+        try file("skip/hidden")
+        var visited = [StorageItem]()
+        let status = try walker().walk(scope: root, directory: { path, depth in
+            if path.hasSuffix("/skip") { return .skip }
+            if depth == 2 { return .measure }
+            XCTAssertEqual(depth, 1)
+            return .descend
+        }) { item, _, _ in visited.append(item) }
+        XCTAssertEqual(status, .complete)
+        XCTAssertEqual(visited.map(\.path), [root + "/project/.build", root + "/project"])
+        XCTAssertEqual(visited.map(\.logicalBytes), [7, 7])
+    }
+
+    func testTiesUseBytesAndTotalsRefuseOverflow() {
+        var group = StorageGroup(group: "children", scope: root)
+        for name in ["é", "e\u{301}"] {
+            group.include(StorageItem(path: root + "/" + name, logicalBytes: 1, allocatedBytes: 0, modified: 0), limit: 1)
+        }
+        XCTAssertEqual(group.items.first.map { Array($0.path.utf8) }, Array((root + "/e\u{301}").utf8))
+        XCTAssertTrue(group.truncated)
+        XCTAssertEqual(group.logicalBytes, 2)
+        group.include(StorageItem(path: root + "/huge", logicalBytes: .max, allocatedBytes: 0, modified: 0), limit: 1)
+        XCTAssertTrue(group.incomplete)
+        XCTAssertEqual(group.logicalBytes, 2)
+    }
+
+    func testFileDisappearsDuringEnumeration() throws {
+        try file("temporary")
+        try files.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_600_000_000)], ofItemAtPath: root)
+        let report = try walker().scan(scope: root) { item, _, _ in
+            XCTAssertEqual(unlink(item.path), 0)
+        }
+        XCTAssertTrue(report.incomplete)
+        XCTAssertTrue(try XCTUnwrap(report.groups.first).incomplete)
+    }
+
+    func testDisappearanceAndReplacementBeforeOpen() throws {
+        for replacement in ["gone", "symlink", "excluded"] {
+            try directory("candidate")
+            try directory("excluded")
+            try file("excluded/secret")
+            let candidate = root + "/candidate", excluded = root + "/excluded"
+            let status = try walker(excluding: [excluded]).walk(scope: root, directory: { path, _ in
+                XCTAssertEqual(path, candidate)
+                XCTAssertEqual(rmdir(candidate), 0)
+                if replacement == "symlink" { XCTAssertEqual(symlink(excluded, candidate), 0) }
+                if replacement == "excluded" { XCTAssertEqual(rename(excluded, candidate), 0) }
+                return .descend
+            }) { _, _, _ in XCTFail("Replacement escaped validation") }
+            XCTAssertEqual(status, .incomplete)
+            for path in try files.contentsOfDirectory(atPath: root) { try files.removeItem(atPath: root + "/" + path) }
+        }
+    }
+
+    func testTimeoutStopsBetweenEntries() throws {
+        try file("first")
+        try file("second")
+        var count = 0
+        let report = try walker(seconds: 1).scan(scope: root) { _, _, _ in
+            count += 1
+            Thread.sleep(forTimeInterval: 1.05)
+        }
+        XCTAssertEqual(count, 1)
+        XCTAssertTrue(report.incomplete)
+        XCTAssertEqual(report.groups.first?.incomplete, true)
+    }
+}

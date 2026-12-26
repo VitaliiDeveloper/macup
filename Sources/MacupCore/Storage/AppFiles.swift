@@ -1,0 +1,116 @@
+import CryptoKit
+import Darwin
+import Foundation
+
+/// A reviewed app can contain directories. Every descendant must be safe to move with it.
+struct AppFiles {
+    typealias Directory = ReviewedTrash.Directory
+    typealias Stamp = ReviewedTrash.Stamp
+    typealias Failure = ReviewedTrash.Failure
+
+    let device: dev_t
+
+    func directory(_ path: String) throws -> Directory {
+        guard path.utf8.count < MAXPATHLEN else { throw Failure.unsupported }
+        errno = 0
+        let folder = try Directory(path)
+        guard folder.info.st_dev == device, folder.chain.dropFirst().allSatisfy({ $0.device == device }) else { throw Failure.unsupported }
+        return folder
+    }
+
+    func optionalNames(_ path: String) throws -> [String] {
+        let folder: Directory
+        do { folder = try directory(path) }
+        catch Failure.unavailable where errno == ENOENT { return [] }
+        return try names(folder)
+    }
+
+    func names(_ folder: Directory) throws -> [String] {
+        let file = openat(folder.descriptor, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard file >= 0 else { throw Failure.unavailable }
+        guard let handle = fdopendir(file) else { close(file); throw Failure.unavailable }
+        defer { closedir(handle) }
+        var entries = [String]()
+        while true {
+            Interrupt.check()
+            errno = 0
+            guard let entry = readdir(handle) else {
+                guard errno == 0 else { throw Failure.unavailable }
+                return entries.sorted(by: Names.codePointOrder)
+            }
+            let start = UnsafeRawPointer(entry) + MemoryLayout<dirent>.offset(of: \dirent.d_name)!
+            let bytes = UnsafeRawBufferPointer(start: start, count: Int(entry.pointee.d_namlen))
+            guard let name = String(bytes: bytes, encoding: .utf8) else { throw Failure.unsupported }
+            if name != ".", name != ".." { entries.append(name) }
+        }
+    }
+
+    func stamp(_ parent: Directory, _ name: String) throws -> Stamp {
+        guard let entry = parent.stamp(name), entry.identity.device == device,
+              entry.flags & UInt32(SF_DATALESS) == 0 else { throw Failure.unavailable }
+        return entry
+    }
+
+    private func read(_ parent: Directory, _ name: String, _ expected: Stamp, visit: (Data) -> Void) throws {
+        guard expected.mode & S_IFMT == S_IFREG, expected.links == 1 else { throw Failure.unsupported }
+        let file = openat(parent.descriptor, name, O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)
+        guard file >= 0 else { throw Failure.unavailable }
+        defer { close(file) }
+        var info = stat()
+        guard fstat(file, &info) == 0, Stamp(info) == expected else { throw Failure.changed }
+        let handle = FileHandle(fileDescriptor: file, closeOnDealloc: false)
+        var remaining = expected.size
+        while remaining > 0 {
+            Interrupt.check()
+            guard let bytes = try handle.read(upToCount: Int(min(remaining, 1_048_576))), !bytes.isEmpty else { throw Failure.unavailable }
+            remaining -= off_t(bytes.count)
+            visit(bytes)
+        }
+        guard fstat(file, &info) == 0, Stamp(info) == expected else { throw Failure.changed }
+    }
+
+    func plist(_ path: String) throws -> [String: Any] {
+        let parent = try directory(Measure.parent(path)), name = Leftovers.basename(path)
+        let entry = try stamp(parent, name)
+        guard entry.size <= 4_194_304 else { throw Failure.unsupported }
+        var bytes = Data()
+        try read(parent, name, entry) { bytes.append($0) }
+        guard let info = try PropertyListSerialization.propertyList(from: bytes, format: nil) as? [String: Any] else { throw Failure.unsupported }
+        return info
+    }
+
+    static func protected(_ entry: Stamp) -> Bool {
+        entry.owner != getuid() || entry.flags & UInt32(SF_RESTRICTED | SF_IMMUTABLE | UF_IMMUTABLE | SF_APPEND | UF_APPEND) != 0
+    }
+
+    func evidence(_ path: String, moving: Bool, bundle: Bool) throws -> String {
+        var digest = SHA256()
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        func inspect(_ parent: Directory, _ name: String, _ relative: String) throws {
+            let entry = try stamp(parent, name)
+            guard !Self.protected(entry) else { throw Failure.unsupported }
+            var bound = entry
+            if moving && relative.isEmpty {
+                // Both exclusive renames change the selected root's ctime. ReviewedTrash watches that vnode.
+                bound.changed = 0
+                bound.changedNanos = 0
+            }
+            digest.update(data: Data((relative + "\0").utf8))
+            digest.update(data: try encoder.encode(bound))
+            if entry.mode & S_IFMT == S_IFDIR {
+                let folder = try directory(path + relative)
+                guard Stamp(folder.info) == entry else { throw Failure.changed }
+                for child in try names(folder) {
+                    if child.lowercased().hasSuffix(".app") || (bundle && child.lowercased().contains("uninstall")) { throw Failure.unsupported }
+                    try inspect(folder, child, relative + "/" + child)
+                }
+            } else {
+                try read(parent, name, entry) { digest.update(data: $0) }
+            }
+            guard parent.stamp(name) == entry else { throw Failure.changed }
+        }
+        try inspect(directory(Measure.parent(path)), Leftovers.basename(path), "")
+        return Data(digest.finalize()).base64EncodedString()
+    }
+}

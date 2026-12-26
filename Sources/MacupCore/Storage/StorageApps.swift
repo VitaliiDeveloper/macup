@@ -1,0 +1,241 @@
+import Darwin
+import Foundation
+
+struct StorageApps {
+    let shell: Shell
+    private var env: Env { shell.env }
+    private var library: String { env.home + "/Library" }
+    private var roots: [String] { env.apps.split(separator: ":").map(String.init) }
+    private typealias Failure = ReviewedTrash.Failure
+
+    func review(app: String, related: [String] = []) throws -> [ReviewedTrash.Selection] {
+        let paths = related + [app]
+        guard related.count <= 2, paths.allSatisfy(ReviewedTrash.Directory.valid), Set(paths).count == paths.count,
+              roots.contains(where: { Bash.starts(app, $0 + "/") }), Bash.ends(app, ".app"),
+              related.allSatisfy({ [library + "/Caches", library + "/Preferences"].contains(Measure.parent($0)) })
+        else { throw Failure.appRefused }
+        let service = ReviewedTrash(env: env)
+        return try paths.map { path in
+            try service.reviewApp(scope: Measure.parent(path), path: path, app: app, validate: validate)
+        }
+    }
+
+    func validate(_ item: ReviewedTrash.AppItem) throws -> String {
+        let movingApp = Leftovers.same(item.app, item.originalPath)
+        let owner = movingApp ? item.currentPath : item.app
+        guard Leftovers.same(item.scope, Measure.parent(item.originalPath)) else { throw Failure.appRefused }
+        let report = inventory(moving: item)
+        guard !report.incomplete, let app = report.apps.first(where: { Leftovers.same($0.path, item.app) }), app.reviewable,
+              movingApp || app.related.contains(where: { $0.selectable && Leftovers.same($0.path, item.originalPath) })
+        else { throw Failure.appRefused }
+        let files = try AppFiles(device: ReviewedTrash.Directory(env.home).info.st_dev)
+        var evidence = try files.evidence(owner, moving: movingApp, bundle: true)
+        if !movingApp { evidence += try files.evidence(item.currentPath, moving: true, bundle: false) }
+        guard try !running(app, processes: processes()) else { throw Failure.appRefused }
+        return app.bundleID + ":" + evidence
+    }
+
+    private func processes() throws -> Set<String> {
+        guard let answer = shell.capture(["ps", "-Aww", "-o", "comm="], seconds: 10), answer.status == 0,
+              answer.output.contains("/"), !answer.output.contains("\u{fffd}") else { throw Failure.unavailable }
+        var names = Set<String>()
+        for line in Bash.lines(answer.output.lowercased()) where !line.isEmpty {
+            let command = line.trimmingCharacters(in: .whitespaces)
+            names.insert(Leftovers.basename(command))
+            for name in command.split(separator: "/") where name.hasSuffix(".app") { names.insert(String(name)) }
+        }
+        return names
+    }
+
+    private func running(_ app: AppInventory.App, processes: Set<String>) -> Bool {
+        processes.contains(Leftovers.basename(app.path).lowercased()) || processes.contains(app.executable.lowercased())
+    }
+
+    func inventory() -> AppInventory { inventory(moving: nil) }
+
+    private func inventory(moving item: ReviewedTrash.AppItem?) -> AppInventory {
+        var report = AppInventory()
+        do {
+            let home = try ReviewedTrash.Directory(env.home)
+            var volume = statfs()
+            guard fstatfs(home.descriptor, &volume) == 0, volume.f_flags & UInt32(MNT_LOCAL) != 0 else { throw Failure.unsupported }
+            let files = AppFiles(device: home.info.st_dev)
+            let moved = item.flatMap { Leftovers.same($0.originalPath, $0.currentPath) ? nil : $0 }
+            let movedApp = moved.flatMap { Leftovers.same($0.originalPath, $0.app) ? $0 : nil }
+            var paths = Set<String>()
+            func collect(_ folder: String, depth: Int) throws {
+                let parent: ReviewedTrash.Directory
+                do { parent = try files.directory(folder) }
+                catch Failure.unavailable where folder == env.home + "/Applications" && depth == 1 && errno == ENOENT { return }
+                for name in try files.names(parent) {
+                    let path = folder + "/" + name
+                    if let movedApp, Leftovers.same(path, Measure.parent(movedApp.currentPath)) { continue }
+                    let entry = try files.stamp(parent, name)
+                    if name.lowercased().hasSuffix(".app") {
+                        guard entry.mode & S_IFMT == S_IFDIR else { report.incomplete = true; continue }
+                        paths.insert(path)
+                    } else if depth < 3 && entry.mode & S_IFMT == S_IFDIR {
+                        try collect(path, depth: depth + 1)
+                    }
+                }
+            }
+            for root in roots {
+                do { try collect(root, depth: 1) }
+                catch { report.incomplete = true }
+            }
+            if let movedApp { paths.insert(movedApp.app) }
+            let commands = try? processes()
+            if commands == nil || roots.isEmpty { report.incomplete = true }
+            for path in paths.sorted(by: Names.codePointOrder) {
+                let current = movedApp.flatMap { Leftovers.same($0.app, path) ? $0.currentPath : nil } ?? path
+                do {
+                    var app = try bundle(path, current: current, files: files)
+                    app.running = commands.map { running(app, processes: $0) }
+                    report.apps.append(app)
+                } catch {
+                    report.incomplete = true
+                    report.apps.append(.init(path: path, bundleID: "", vendor: "", protected: true))
+                }
+            }
+            try services(&report, files: files)
+            try data(&report, files: files, moved: moved, owner: item?.app)
+        } catch { report.incomplete = true }
+        if report.incomplete {
+            for index in report.apps.indices {
+                for entry in report.apps[index].related.indices { report.apps[index].related[entry].selectable = false }
+            }
+        }
+        return report
+    }
+
+    private func bundle(_ path: String, current: String, files: AppFiles) throws -> AppInventory.App {
+        let root = try files.directory(current)
+        let contents = current + "/Contents"
+        let info = try files.plist(contents + "/Info.plist")
+        guard let identifier = info["CFBundleIdentifier"] as? String, identifier.utf8.count <= NAME_MAX,
+              Leftovers.isLabel(identifier) else { throw Failure.unsupported }
+        let vendor = Leftovers.vendorOf(identifier)
+        let executable = info["CFBundleExecutable"] as? String ?? ""
+        let supported = getuid() != 0 && !vendor.isEmpty && vendor != "com.apple" && vendor != Leftovers.lc(identifier)
+            && !identifier.contains("..") && !identifier.hasSuffix(".") && info["CFBundlePackageType"] as? String == "APPL"
+            && !executable.isEmpty && !executable.contains("/") && executable != "." && executable != ".." && SafePaths.singleLine(executable)
+            && Bash.ends(path, ".app") && !path.hasPrefix("/System/") && !path.contains("/.Trash/")
+            && !path.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
+        var app = AppInventory.App(path: path, bundleID: identifier, vendor: vendor, protected: !supported || AppFiles.protected(.init(root.info)))
+        app.executable = executable
+        if !app.protected {
+            let program = try files.stamp(files.directory(contents + "/MacOS"), executable)
+            app.protected = program.mode & S_IFMT != S_IFREG || program.mode & 0o111 == 0 || AppFiles.protected(program)
+        }
+        if info["SMPrivilegedExecutables"] != nil { app.privilegedServices.append(path + "/Contents/Info.plist") }
+        if Leftovers.basename(path).lowercased().contains("uninstall") { app.uninstallers.append(path) }
+        for subfolder in ["", "/Contents", "/Contents/MacOS", "/Contents/Resources", "/Contents/Library"] {
+            for name in try files.optionalNames(current + subfolder) {
+                let child = path + subfolder + "/" + name
+                if name.lowercased().contains("uninstall") { app.uninstallers.append(child) }
+                if name == "_MASReceipt" { app.protected = true }
+                if subfolder == "/Contents/Library" && ["LaunchDaemons", "LaunchServices", "SystemExtensions"].contains(name) {
+                    app.privilegedServices.append(child)
+                }
+            }
+        }
+        return app
+    }
+
+    private func services(_ report: inout AppInventory, files: AppFiles) throws {
+        for folder in ["LaunchDaemons", "PrivilegedHelperTools"] {
+            let directory = env.sysLib + "/" + folder
+            for name in try files.optionalNames(directory) {
+                let path = directory + "/" + name
+                var ids = [Leftovers.plistName(path)]
+                var program = ""
+                if folder == "LaunchDaemons" && name.hasSuffix(".plist") {
+                    let info = try files.plist(path)
+                    ids += Leftovers.associatedIDs(info) + [Leftovers.raw(info, "Label") ?? ""]
+                    program = Leftovers.raw(info, "Program") ?? Leftovers.raw(info, "ProgramArguments.0") ?? ""
+                }
+                let vendors = Set(ids.map(Leftovers.vendorOf).filter { !$0.isEmpty })
+                for index in report.apps.indices {
+                    let app = report.apps[index]
+                    if vendors.contains(app.vendor) || Bash.starts(program, app.path + "/") {
+                        report.apps[index].privilegedServices.append(path)
+                    }
+                }
+            }
+        }
+        let uninstallers = report.apps.filter { $0.uninstallers.contains($0.path) }
+        var support = [String: [String]]()
+        for base in [library, env.sysLib] {
+            let directory = base + "/Application Support"
+            for name in try files.optionalNames(directory) {
+                support[Leftovers.lc(name), default: []].append(directory + "/" + name)
+            }
+        }
+        for index in report.apps.indices {
+            let app = report.apps[index]
+            guard !app.vendor.isEmpty, app.vendor != "com.apple" else { continue }
+            for other in uninstallers where other.path != app.path && other.vendor == app.vendor {
+                report.apps[index].uninstallers.append(other.path)
+            }
+            let title = Leftovers.lc(String(Leftovers.basename(app.path).dropLast(4)))
+            let names = Set([title, Leftovers.lastComponent(app.vendor), app.vendor, Leftovers.lc(app.bundleID)])
+            for path in names.flatMap({ support[$0] ?? [] }).sorted(by: Names.codePointOrder) {
+                let entry = try files.stamp(files.directory(Measure.parent(path)), Leftovers.basename(path))
+                guard entry.mode & S_IFMT == S_IFDIR else { continue }
+                for name in try files.names(files.directory(path)) where name.lowercased().contains("uninstall") {
+                    report.apps[index].uninstallers.append(path + "/" + name)
+                }
+            }
+        }
+    }
+
+    private func data(_ report: inout AppInventory, files: AppFiles, moved: ReviewedTrash.AppItem?, owner: String?) throws {
+        let folders = ["Application Support", "Caches", "Containers", "Group Containers", "HTTPStorages", "Logs", "Preferences", "Saved Application State", "WebKit"]
+        var entries = [(folder: String, name: String, lower: String)]()
+        for folder in folders {
+            let directory = library + "/" + folder
+            var names = try files.optionalNames(directory)
+            if let moved, Leftovers.same(Measure.parent(moved.originalPath), directory) { names.append(Leftovers.basename(moved.originalPath)) }
+            entries += names.map { (folder, $0, Leftovers.lc($0)) }
+        }
+        let installed = Set(report.apps.map { Leftovers.lc($0.bundleID) })
+        for index in report.apps.indices {
+            Interrupt.check()
+            let app = report.apps[index], vendor = app.vendor, identifier = Leftovers.lc(app.bundleID)
+            if let owner, !Leftovers.same(owner, app.path) { continue }
+            guard !vendor.isEmpty else { continue }
+            let shared = identifier.hasPrefix("group.") || ["shared", "common", "group"].contains(Leftovers.lastComponent(identifier))
+            let unique = !shared && !report.apps.contains { other in
+                guard app.path != other.path else { return false }
+                let otherID = Leftovers.lc(other.bundleID)
+                return Leftovers.owned(app.bundleID, [otherID]) || Leftovers.owned(other.bundleID, [identifier])
+            }
+            let short = Leftovers.lastComponent(vendor)
+            let title = Leftovers.lc(String(Leftovers.basename(app.path).dropLast(4)))
+            for (folder, name, lower) in entries {
+                let kind: AppInventory.Related.Kind
+                if folder == "Group Containers" {
+                    guard Leftovers.owned(name, [vendor]) || lower == "group." + vendor || lower.hasPrefix("group." + vendor + ".") else { continue }
+                    kind = .shared
+                } else if lower == identifier || lower == identifier + ".plist" || lower == identifier + ".savedstate" {
+                    kind = .data
+                } else if vendor != "com.apple" && (lower == vendor || lower.hasPrefix(vendor + ".") || (folder == "Application Support" && [short, title].contains(lower))) {
+                    let domain = lower.hasSuffix(".plist") ? String(lower.dropLast(6)) : lower
+                    if installed.contains(domain) { continue }
+                    kind = .vendor
+                } else { continue }
+                let path = library + "/" + folder + "/" + name
+                var selectable = false
+                let cache = folder == "Caches" && name == app.bundleID
+                let preference = folder == "Preferences" && name == app.bundleID + ".plist"
+                if app.reviewable && unique && (cache || preference) {
+                    let current = moved.flatMap { Leftovers.same($0.originalPath, path) ? $0.currentPath : nil } ?? path
+                    let entry = try files.stamp(files.directory(Measure.parent(current)), Leftovers.basename(current))
+                    let expectedType = cache ? entry.mode & S_IFMT == S_IFDIR : entry.mode & S_IFMT == S_IFREG && entry.links == 1
+                    selectable = !AppFiles.protected(entry) && expectedType
+                }
+                report.apps[index].related.append(.init(path: path, kind: kind, selectable: selectable))
+            }
+        }
+    }
+}

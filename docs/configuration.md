@@ -6,7 +6,7 @@
 
 ```ini
 language = en                 # en, uk, ru (first run: your macOS language)
-skip =                        # tasks to never run; groups work: update.*, clean.*, check.*
+skip =                        # tasks to skip, including groups such as update.*, clean.*, check.*
 enable =                      # opt-in tasks, e.g. clean.stale_node_modules, clean.stale_artifacts, clean.trash
 clean_level = safe            # what clean/all may remove: safe, standard, aggressive
 device_support_days = 90      # delete DeviceSupport folders older than this
@@ -56,6 +56,12 @@ What is inside goes. macOS keeps the empty folder and its `.com.apple.containerm
 | `~/Library/Caches/macup/` | The Homebrew cask catalog and the apps' update feeds, for the apps check |
 | `~/Library/LaunchAgents/com.vitaliideveloper.macup.plist` | The schedule, only after `macup schedule weekly` or `daily` |
 
-Unless you skip `clean.reports`, maintenance runs trim `schedule.log` to its last 200 lines when it exceeds 400 lines. They trim history to its last 500 lines when it exceeds 1,000, before adding the current run.
+## Automatic report cleanup
+
+At the start of `check`, `apps`, `update`, `clean` and `all`, macup permanently removes old reports and legacy report logs and clears stale temporary files from interrupted runs. This also happens with `--only` and on scheduled checks. When `schedule.log` exceeds 400 lines, macup keeps the last 200. When history exceeds 1,000 lines, it keeps the last 500 before adding the current run.
+
+Add `clean.reports` to `skip` to keep those files and lines. For example, `skip = check.mcp, clean.reports` also skips server probes. `skip = clean.*` skips the whole cleanup group. For one run, use `--skip clean.reports` or `--skip 'clean.*'`. **New reports, history entries and scheduled output can still accumulate.** The separate [reports clean command](usage.md#reports-and-history) can still delete reports.
+
+`macup apps` requests the app update check even with `skip = update.apps` or `skip = update.*`. It respects report cleanup skips.
 
 **Uninstalling macup removes its settings and local state**, including comparisons and the review key. It cannot undo changes or restore files from the Trash. See [removal](install.md).

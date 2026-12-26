@@ -42,7 +42,7 @@ public struct Report {
 public enum Tidy {
     public static func run(env: Env, settings: Settings, shell: Shell) {
         // only an explicit skip: --only check.disk still tidies up
-        if settings.skip.contains(",clean.reports,") { return }
+        if Selection(settings).skipped("clean.reports") { return }
         let log = env.logDir
         // .log: the command output that versions before 2.9.0 kept next to each report
         _ = shell.tl(0, ["find", log, "-maxdepth", "1", "-type", "f", "(", "-name", "macup_*.md", "-o", "-name", "macup_*.log", ")",

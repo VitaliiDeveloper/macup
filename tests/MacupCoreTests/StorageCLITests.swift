@@ -12,9 +12,10 @@ extension EventsTests {
     }
 
     private func cli(_ arguments: [String], status: Int32, interruptWait: Bool = false, badTemp: Bool = false,
-                     invalidByteAfter prefix: String? = nil) throws -> (output: String, error: String) {
+                     invalidByteAfter prefix: String? = nil, executable: URL? = nil,
+                     reason: Process.TerminationReason = .exit) throws -> (output: String, error: String) {
         let process = Process(), output = Pipe(), error = Pipe()
-        process.executableURL = binary
+        process.executableURL = executable ?? binary
         process.arguments = arguments
         if let prefix {
             // Process takes Strings. Pass a raw 0xff byte through exec to test the actual argv boundary.
@@ -40,6 +41,7 @@ extension EventsTests {
             XCTFail("macup did not exit while the fixture held the lock")
         }
         process.waitUntilExit()
+        XCTAssertEqual(process.terminationReason, reason)
         XCTAssertEqual(process.terminationStatus, status)
         return (String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self),
                 String(decoding: error.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self))
@@ -82,6 +84,66 @@ extension EventsTests {
                            [first, second].map { ["key": $0, "result": "gone", "kb": 0] })
             XCTAssertFalse(FileManager.default.fileExists(atPath: home + "/quicklook"))
         }
+    }
+
+    private func checkRetention(_ arguments: [String], skip: String = "", keepsOld: Bool) throws {
+        let env = try Env(["HOME": home])
+        for directory in [env.confDir, env.logDir, env.stateDir, home + "/Apps"] {
+            try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        }
+        try stub("curl", #"echo queried > "$HOME/query"; exit 1"#)
+        try stub("find", #"exec /usr/bin/find "$@""#)
+        let old = env.logDir + "/macup_old.md", schedule = env.logDir + "/schedule.log"
+        let history = String(repeating: "previous\n", count: 1001)
+        let log = String(repeating: "scheduled\n", count: 401)
+        try "skip = \(skip)\n".write(toFile: env.conf, atomically: true, encoding: .utf8)
+        try "keep".write(toFile: old, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_600_000_000)], ofItemAtPath: old)
+        try history.write(toFile: env.history, atomically: true, encoding: .utf8)
+        try log.write(toFile: schedule, atomically: true, encoding: .utf8)
+
+        _ = try cli(arguments + ["--json"], status: 0)
+        XCTAssertEqual(Files.isRegular(home + "/query"), arguments.first == "apps")
+        XCTAssertEqual(Files.isRegular(old), keepsOld)
+        let reports = try FileManager.default.contentsOfDirectory(atPath: env.logDir).filter { $0.hasSuffix(".md") }
+        XCTAssertEqual(reports.count, keepsOld ? 2 : 1)
+        XCTAssertEqual(try String(contentsOfFile: schedule, encoding: .utf8).split(separator: "\n").count, keepsOld ? 401 : 200)
+        let rows = try String(contentsOfFile: env.history, encoding: .utf8).split(separator: "\n")
+        XCTAssertEqual(rows.count, keepsOld ? 1002 : 501)
+        let current = try XCTUnwrap(reports.first { $0 != "macup_old.md" })
+        XCTAssertTrue(try XCTUnwrap(rows.last).hasSuffix(",app,\(env.logDir)/\(current)"))
+    }
+
+    func testAppsHonorsReportSkipAndStillQueriesSkippedApps() throws {
+        try checkRetention(["apps", "--skip", "clean.reports"], skip: "update.apps", keepsOld: true)
+    }
+
+    func testAppsHonorsConfiguredCleanupGroupSkip() throws {
+        try checkRetention(["apps", "--skip", "update.*"], skip: "clean.*", keepsOld: true)
+    }
+
+    func testAppsHonorsConfiguredReportSkip() throws {
+        try checkRetention(["apps"], skip: "clean.reports", keepsOld: true)
+    }
+
+    func testCheckHonorsCleanupGroupSkip() throws {
+        try checkRetention(["check", "--skip", "clean.*", "--only", "update.apps"], skip: "update.apps", keepsOld: true)
+    }
+
+    func testCheckHonorsConfiguredCleanupGroupSkip() throws {
+        try checkRetention(["check", "--only", "clean.spm"], skip: "clean.*", keepsOld: true)
+    }
+
+    func testConfiguredReportSkipAppliesToClean() throws {
+        try checkRetention(["clean", "--only", "clean.reports"], skip: "clean.reports", keepsOld: true)
+    }
+
+    func testOnlyStillTrimsReportsAndLogs() throws {
+        try checkRetention(["check", "--only", "check.disk"], keepsOld: false)
+    }
+
+    func testAppsTrimsReportsAndLogsByDefault() throws {
+        try checkRetention(["apps"], keepsOld: false)
     }
 
     func testStorageAsLegacyOptionValueKeepsRefusedEvents() throws {
@@ -226,6 +288,28 @@ extension EventsTests {
         let refused = try cli(diskCheck, status: 1)
         XCTAssertEqual(try object(refused.output)["code"] as? String, "busy")
         XCTAssertEqual(try String(contentsOfFile: pid, encoding: .utf8), "999999\n")
+    }
+
+    func testOneOffAndCompletedMenuFinishScheduleRepairBeforeTermination() throws {
+        let executable = URL(fileURLWithPath: home + "/bin/macup")
+        try FileManager.default.copyItem(at: binary, to: executable)
+        let plist = URL(fileURLWithPath: try Env(["HOME": home]).schedPlist)
+        try FileManager.default.createDirectory(at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let current = "<array><string>\(Schedule.escaped(executable.path))</string></array>"
+        for (arguments, signal) in [(["version"], SIGTERM), (["help"], SIGINT), ([], SIGTERM)] {
+            try current.replacingOccurrences(of: "<array>", with: Schedule.bashArray).write(to: plist, atomically: true, encoding: .utf8)
+            try stub("launchctl", """
+                echo "$1" >> "$HOME/calls"
+                if [ "$1" = bootout ]; then
+                    kill -\(signal) "$PPID"
+                    /bin/sleep 0.1
+                fi
+                """)
+            _ = try cli(arguments, status: signal, executable: executable, reason: .uncaughtSignal)
+            XCTAssertEqual(try String(contentsOfFile: home + "/calls", encoding: .utf8), "bootout\nbootstrap\n", "\(arguments)")
+            XCTAssertEqual(try String(contentsOf: plist, encoding: .utf8), current)
+            try FileManager.default.removeItem(atPath: home + "/calls")
+        }
     }
 
     func testInterruptDuringScheduleRepairWaitsForBootstrapRetry() throws {

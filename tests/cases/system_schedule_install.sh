@@ -96,6 +96,8 @@ built=.build/release/macup; [ .build/debug/macup -nt "$built" ] && built=.build/
 lim 120 env HOME="$install_home" MACUP_PREFIX="$work/bin" MACUP_SYSROOT="$install_home/sys" /bin/bash ./install.sh --yes --lang uk --projects "~/Code, ~/Work" </dev/null >"$work/in" 2>&1; rc=$?
 [ $rc = 0 ] && [ ! -e "$install_home/.npm-global/bin/macup" ] && [ -e "$install_home/.npm-global/bin/other" ] && cmp -s "$work/bin/macup" "$built" && grep -q '^project_dirs = ~/Code, ~/Work' "$install_home/.config/macup/config" \
   && pass "install replaces an old copy, keeps unrelated files" || { fail "install (rc=$rc)"; cat "$work/in"; }
+grep -qxF '        macup' "$work/in" && grep -qxF '        macup check --skip check.mcp,clean.reports' "$work/in" && grep -qxF '        macup help' "$work/in" \
+  && pass "installer hints put each copyable command on its own line" || { fail "installer command hints"; cat "$work/in"; }
 lim 120 env HOME="$install_home" MACUP_PREFIX="$work/bin" MACUP_SYSROOT="$install_home/sys" /bin/bash ./install.sh --yes </dev/null >/dev/null 2>&1
 grep -q '^project_dirs = ~/Code, ~/Work' "$install_home/.config/macup/config" && grep -q '^language = uk' "$install_home/.config/macup/config" && [ "$(grep -c '# macup' "$install_home/.zshrc")" = 1 ] \
   && pass "reinstall keeps settings" || fail "reinstall"

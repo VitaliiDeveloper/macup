@@ -275,9 +275,9 @@ fi
 echo
 say "$(text finish)"
 [ -n "$NEED_RELOAD" ] && echo "    $(text reload)"
-printf '    %-14s %s# %s%s\n' "macup" "$dim" "$(text menu)" "$reset"
-printf '    %-14s %s# %s%s\n' "macup check --skip check.mcp,clean.reports" "$dim" "$(text check)" "$reset"
-printf '    %-14s %s# %s%s\n' "macup help" "$dim" "$(text help)" "$reset"
+printf '    %s%s%s\n        %s\n' "$dim" "$(text menu)" "$reset" "macup"
+printf '    %s%s%s\n        %s\n' "$dim" "$(text check)" "$reset" "macup check --skip check.mcp,clean.reports"
+printf '    %s%s%s\n        %s\n' "$dim" "$(text help)" "$reset" "macup help"
 
 if [ "$INTERACTIVE" = 1 ]; then
   echo

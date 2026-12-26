@@ -60,13 +60,19 @@ MACUP_BY=app macup history --json </dev/null
 
 If macup handles SIGTERM during startup, for example while waiting for the run lock, `stopped` can be the only line. Its `free_kb` is 0 and `outcomes` is empty. Allow a terminal event without a preceding `start`.
 
-SIGTERM requests cancellation. During a check, an interruptible tool and its process group get SIGTERM, then SIGKILL after 5 seconds if needed. If macup is reloading a repaired schedule, it waits for the reload attempts and reports any failure before stopping. A slow or stalled `launchctl` can delay that step indefinitely. A pending file operation can delay the response. A clean first finishes its current item. Continue draining the stream through the terminal event. Earlier actions can remain in effect.
+SIGTERM requests cancellation. During a check, macup tries to stop interruptible tools and any descendants it finds. It sends SIGTERM, then tries SIGKILL after a five-second grace period for signaled processes that are still running. Descendants that macup misses can keep running after `stopped`.
+
+A clean finishes its current item before stopping. Pending file operations, including [automatic retention](#example-with-a-bundled-executable), can finish first. If macup is reloading a repaired schedule, it waits for the reload attempts before stopping. It warns if all attempts to load the schedule fail. A slow or stalled `launchctl` can delay that step indefinitely.
+
+Continue reading until a terminal event arrives or the stream ends. `stopped` reports outcomes recorded so far. Earlier actions can remain in effect.
 
 ### When the stream ends early
 
 If the stream ends without `result`, `stopped`, or `refused`, treat the run's outcome as unknown and check its exit status. Exit status 141 means macup tried to write after the reader closed the pipe. Earlier actions may already have taken effect, and macup may already have written the report and added a history entry.
 
-Before retrying, inspect `macup history --json`, any matching report, and the affected files. Run a fresh check and get fresh approval before starting another cleanup.
+Missing or malformed records in `history.csv` can hide completed work. An expired report can leave a missing path in history, and macup can reuse that path for a later run.
+
+Before retrying, inspect `macup history --json`, compare the mode and contents of any candidate report with the run you were tracking, and check the affected files. Run a fresh check and get fresh approval before starting another cleanup.
 
 ## New fields of the result
 

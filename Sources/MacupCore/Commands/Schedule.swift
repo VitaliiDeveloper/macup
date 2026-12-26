@@ -150,14 +150,21 @@ public enum Schedule {
             }
         }
         // Once unloaded, the job is invisible to the next repair's launchctl print.
+        // One-offs and the completed menu are single-threaded here and have no Interrupt handler.
+        var blocked = sigset_t(), previous = sigset_t()
+        for number in Interrupt.signals { sigaddset(&blocked, number) }
+        guard pthread_sigmask(SIG_BLOCK, &blocked, &previous) == 0 else { return }
         Interrupt.hold()
         let wasStoppingTools = Interrupt.stopToolsOnSignal(false)
+        defer {
+            Interrupt.stopToolsOnSignal(wasStoppingTools)
+            pthread_sigmask(SIG_SETMASK, &previous, nil)
+            Interrupt.release()
+        }
         launchctl.unload()
         if !launchctl.load(retry: true) {
             say("launchd did not take the updated schedule; it applies after the next login.")
         }
-        Interrupt.stopToolsOnSignal(wasStoppingTools)
-        Interrupt.release()
     }
 
     /// By rename from a file of its own, so two first runs at once never leave a half-written plist.

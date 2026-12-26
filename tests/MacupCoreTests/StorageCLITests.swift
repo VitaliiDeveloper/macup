@@ -12,9 +12,10 @@ extension EventsTests {
     }
 
     private func cli(_ arguments: [String], status: Int32, interruptWait: Bool = false, badTemp: Bool = false,
-                     invalidPath: Bool = false) throws -> (output: String, error: String) {
+                     invalidPath: Bool = false, executable: URL? = nil,
+                     reason: Process.TerminationReason = .exit) throws -> (output: String, error: String) {
         let process = Process(), output = Pipe(), error = Pipe()
-        process.executableURL = binary
+        process.executableURL = executable ?? binary
         process.arguments = arguments
         if invalidPath {
             // Process takes Strings. Pass a raw 0xff byte through exec to test the actual argv boundary.
@@ -40,6 +41,7 @@ extension EventsTests {
             XCTFail("macup did not exit while the fixture held the lock")
         }
         process.waitUntilExit()
+        XCTAssertEqual(process.terminationReason, reason)
         XCTAssertEqual(process.terminationStatus, status)
         return (String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self),
                 String(decoding: error.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self))
@@ -169,6 +171,28 @@ extension EventsTests {
         let refused = try cli(diskCheck, status: 1)
         XCTAssertEqual(try object(refused.output)["code"] as? String, "busy")
         XCTAssertEqual(try String(contentsOfFile: pid, encoding: .utf8), "999999\n")
+    }
+
+    func testOneOffAndCompletedMenuFinishScheduleRepairBeforeTermination() throws {
+        let executable = URL(fileURLWithPath: home + "/bin/macup")
+        try FileManager.default.copyItem(at: binary, to: executable)
+        let plist = URL(fileURLWithPath: try Env(["HOME": home]).schedPlist)
+        try FileManager.default.createDirectory(at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let current = "<array><string>\(Schedule.escaped(executable.path))</string></array>"
+        for (arguments, signal) in [(["version"], SIGTERM), (["help"], SIGINT), ([], SIGTERM)] {
+            try current.replacingOccurrences(of: "<array>", with: Schedule.bashArray).write(to: plist, atomically: true, encoding: .utf8)
+            try stub("launchctl", """
+                echo "$1" >> "$HOME/calls"
+                if [ "$1" = bootout ]; then
+                    kill -\(signal) "$PPID"
+                    /bin/sleep 0.1
+                fi
+                """)
+            _ = try cli(arguments, status: signal, executable: executable, reason: .uncaughtSignal)
+            XCTAssertEqual(try String(contentsOfFile: home + "/calls", encoding: .utf8), "bootout\nbootstrap\n", "\(arguments)")
+            XCTAssertEqual(try String(contentsOf: plist, encoding: .utf8), current)
+            try FileManager.default.removeItem(atPath: home + "/calls")
+        }
     }
 
     func testInterruptDuringScheduleRepairWaitsForBootstrapRetry() throws {

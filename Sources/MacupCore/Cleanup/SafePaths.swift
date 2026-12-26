@@ -51,10 +51,32 @@ public struct SafePaths {
         return operation(parent, name)
     }
 
-    func remove(_ path: String, shell: Shell, stderr: Shell.Out) -> Bool {
+    func remove(_ path: String, shell: Shell, stderr: Shell.Out, onPartial: (() -> Void)? = nil) -> Bool {
         withParent(path) { parent, name in
-            guard let process = shell.spawn(["rm", "-rf", "./" + name], stderr: stderr, directory: parent) else { return false }
-            return Shell.wait(process) == 0
+            let target = "./" + name
+            guard let onPartial else {
+                guard let process = shell.spawn(["rm", "-rf", target], stderr: stderr, directory: parent) else { return false }
+                return Shell.wait(process) == 0
+            }
+            // A recursive rm can fail after unlinking descendants. Drain -v without saving their names in memory or the log.
+            var output: [Int32] = [0, 0]
+            guard pipe(&output) == 0 else { return false }
+            defer { close(output[0]) }
+            let process = shell.spawn(["rm", "-rfv", target], stdout: .fd(output[1]), stderr: stderr, directory: parent)
+            close(output[1])
+            guard let process else { return false }
+            let prefix = (target + "/").utf8
+            var buffer = [UInt8](repeating: 0, count: 16_384)
+            var reported = false
+            while true {
+                let count = read(output[0], &buffer, buffer.count)
+                if count < 0 && errno == EINTR { continue }
+                guard count > 0 else { break }
+                if !reported && buffer.prefix(count).starts(with: prefix) { reported = true }
+            }
+            if Shell.wait(process) == 0 { return true }
+            if reported { onPartial() }
+            return false
         }
     }
 

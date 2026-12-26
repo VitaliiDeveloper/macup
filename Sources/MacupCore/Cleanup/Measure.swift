@@ -104,12 +104,34 @@ public final class Measure {
         return String(path.unicodeScalars[..<slash])
     }
 
-    private static func number(_ value: String) -> Int64? {
+    fileprivate static func number(_ value: String, addingTo total: Int64 = 0) -> Int64? {
         guard value.unicodeScalars.allSatisfy({ ("0"..."9").contains($0) }) else { return nil }
-        return Int64(value)
+        return Int64(value).flatMap { Size.addingKB(total, $0) }
     }
 
     private static func lines(_ file: String) -> [String] {
         Bash.lines(Bash.substitution(String(decoding: FileManager.default.contents(atPath: file) ?? Data(), as: UTF8.self)))
+    }
+}
+
+extension Run {
+    // Unlike a preview, a failed or incomplete measurement must never stand in for zero remaining.
+    func cleanupKB(_ paths: String, missingIsZero: Bool = true) -> Int64? {
+        var total: Int64 = 0
+        for path in Bash.lines(paths) where !path.isEmpty {
+            let status = safePaths.pathStatus(path)
+            if status == ENOENT && missingIsZero { continue }
+            guard status == 0, let answer = shell.capture(["du", "-sk", path], seconds: log.stepSeconds), answer.status == 0,
+                  let separator = answer.output.firstIndex(of: "\t"),
+                  answer.output[separator...].utf8.elementsEqual("\t\(path)\n".utf8),
+                  let sum = Measure.number(String(answer.output[..<separator]), addingTo: total) else { return nil }
+            total = sum
+        }
+        return total
+    }
+
+    func recoveredKB(_ paths: String, since before: Int64?, missingIsZero: Bool = true) -> Int64 {
+        guard let before, let after = cleanupKB(paths, missingIsZero: missingIsZero) else { return 0 }
+        return max(0, before - after)
     }
 }

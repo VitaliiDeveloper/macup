@@ -10,7 +10,13 @@ public enum Size {
         for line in Bash.lines(out) where !line.isEmpty {
             sum += Awk.number(Awk.firstField(line))
         }
-        return Awk.int(sum)
+        return addingKB(0, Awk.int(sum)) ?? 0
+    }
+
+    // A du result and its running total must both fit in a signed byte count.
+    static func addingKB(_ total: Int64, _ additional: Int64) -> Int64? {
+        guard total >= 0, additional >= 0, additional <= Int64.max / 1024 - total else { return nil }
+        return total + additional
     }
 
     /// `hum`: KB as Finder shows it, in decimal units ("1.2 GB", "340 MB", "12 KB"). Takes what bash would pass, text included.

@@ -63,7 +63,47 @@ extension EventsTests {
                 XCTAssertEqual(try object(joined.output)["event"] as? String, "refused")
             }
         }
-        for words in [["storage", "trash", "private-token"], ["check", "--only", "storage", "trash", "private-token"]] {
+        let invalid: [([String], String, [String], Int32, String)] = [
+            (["check"], "--only", ["--wat"], 1, "bad_argument"),
+            (["check"], "--only", ["unexpected"], 1, "bad_argument"),
+            (["check"], "--only", ["--foo", "bar"], 1, "bad_argument"),
+            (["check"], "--lang", ["unexpected"], 2, "bad_argument"),
+            (["check"], "--only", ["--wat", "unexpected"], 1, "bad_argument"),
+            (["check"], "--only", ["--skip", "bad"], 2, "unknown_task"),
+            (["--wat"], "--skip", ["check"], 1, "bad_argument"),
+            ([], "--level", ["--wat"], 2, "bad_argument"),
+            ([], "--pick", ["--wat"], 1, "bad_argument"),
+        ]
+        for (prefix, option, suffix, status, code) in invalid {
+            let tail = suffix + ["--json", "--events"]
+            let separate = try cli(prefix + [option, "storage"] + tail, status: status)
+            let joined = try cli(prefix + [option + "=storage"] + tail, status: status)
+            XCTAssertEqual(separate.output, joined.output)
+            XCTAssertTrue(separate.error.isEmpty)
+            let refusal = try object(separate.output)
+            XCTAssertEqual(refusal["event"] as? String, "refused")
+            XCTAssertEqual(refusal["code"] as? String, code)
+        }
+        try stub("qlmanage", #"echo called > "$HOME/quicklook""#)
+        for pick in [["--pick", "storage"], ["--pick=storage"]] {
+            let result = try cli(["clean", "--only", "clean.quicklook"] + pick + ["--json", "--events"], status: 3)
+            let events = try result.output.split(separator: "\n").map { try object(String($0)) }
+            XCTAssertTrue(result.error.isEmpty)
+            XCTAssertEqual(events.compactMap { $0["event"] as? String }, ["start", "part", "item", "part", "result"])
+            let item = try XCTUnwrap(events.first { $0["event"] as? String == "item" })
+            XCTAssertEqual(item["state"] as? String, "done")
+            XCTAssertEqual(item["key"] as? String, "storage")
+            XCTAssertEqual(item["result"] as? String, "gone")
+            let final = try XCTUnwrap(events.last)
+            XCTAssertEqual(final["schema"] as? Int, 1)
+            XCTAssertEqual(final["outcomes"] as? [[String: AnyHashable]], [["key": "storage", "result": "gone", "kb": 0]])
+            XCTAssertEqual(final["freed_kb"] as? Int, 0)
+            XCTAssertEqual(final["trashed_kb"] as? Int, 0)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: home + "/quicklook"))
+        }
+        for words in [["storage", "trash", "private-token"], ["check", "--only", "storage", "trash", "private-token"],
+                      ["clean", "--pick", "storage", "--json", "trash", "private-token"],
+                      ["--pick", "storage", "--token=private-token"]] {
             let result = try cli(words + ["--events"], status: 2)
             XCTAssertTrue(result.output.isEmpty)
             XCTAssertFalse(result.error.isEmpty || result.error.contains("private-token"))

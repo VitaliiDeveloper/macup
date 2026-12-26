@@ -11,6 +11,9 @@ struct ReviewedTrash {
     struct Selection: Encodable {
         let path: String
         let token: String
+        let identity: Identity
+
+        private enum CodingKeys: CodingKey { case path, token }
     }
 
     struct Outcome: Encodable {
@@ -79,8 +82,12 @@ struct ReviewedTrash {
             let scope = request.scope
             guard Directory.valid(scope), Directory.valid(request.path) else { throw Failure.invalidPath }
             guard Bash.starts(request.path, scope == "/" ? "/" : scope + "/"), request.path != "/" else { throw Failure.outsideScope }
+            if request.app == nil {
+                let path = request.path.lowercased()
+                if Bash.ends(path, ".icloud") || Bash.holds(path, ".icloud/") { throw Failure.unsupported }
+            }
             let folder = Measure.parent(request.path)
-            let parent = try Directory(folder.isEmpty ? "/" : folder)
+            let parent = try Directory(folder.isEmpty ? "/" : folder, personal: request.app == nil)
             self.parent = parent
             guard let trash = try? Directory(home + "/.Trash"), trash.info.st_uid == getuid(),
                   trash.info.st_mode & 0o022 == 0, faccessat(trash.descriptor, ".", W_OK | X_OK, 0) == 0
@@ -130,7 +137,7 @@ struct ReviewedTrash {
                             evidence: try request.evidence(validate, at: request.path))
         let sealed = try AES.GCM.seal(JSONEncoder().encode(ticket), using: key(state, create: true), authenticating: Data(env.home.utf8))
         guard let data = sealed.combined else { throw Failure.keyUnavailable }
-        return Selection(path: request.path, token: data.base64EncodedString())
+        return Selection(path: request.path, token: data.base64EncodedString(), identity: watch.item.identity)
     }
 
     func consume(_ token: String, validateApp: AppValidator? = nil) -> Outcome {

@@ -415,6 +415,20 @@ final class ReviewedTrashTests: AIChatsTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: scope), ["private"])
     }
 
+    func testPersonalMoveRollsBackWhenAnAncestorBecomesAPackageDuringEitherRename() throws {
+        var finder = [UInt8](repeating: 0, count: 32)
+        finder[8] = 0x20
+        for step in [1, 2] {
+            let outcome = try consumeRacing(before: step) { [self] _ in
+                XCTAssertEqual(setxattr(scope, "com.apple.FinderInfo", finder, finder.count, 0, 0), 0)
+            }
+            XCTAssertEqual(outcome.reason, "changed")
+            XCTAssertEqual(try read(source), "example")
+            XCTAssertFalse(exists(trash + "/a"))
+            XCTAssertEqual(removexattr(scope, "com.apple.FinderInfo", 0), 0)
+        }
+    }
+
     func testReplacingAnExclusionDuringTheFinalRenameRollsBack() throws {
         let excluded = scope + "/private"
         let selection = try service.review(scope: scope, path: source, exclusions: [excluded])

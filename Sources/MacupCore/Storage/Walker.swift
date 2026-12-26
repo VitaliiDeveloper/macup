@@ -13,6 +13,8 @@ struct StorageWalker {
 
     let exclusions: ScanExclusions
     var seconds: Int = 0
+    // Filters need directory ages before descent and every linked name before deduplication.
+    var beforeContents: ((StorageItem, stat, Int) -> Void)?
 
     func scan(scope: String, visit: (StorageItem, stat, Int) -> Void = { _, _, _ in }) -> StorageReport {
         var children = StorageGroup(group: "children", scope: scope)
@@ -122,6 +124,11 @@ struct StorageWalker {
             }
             defer { closedir(stream) }
             var logical: Int64 = 0, allocated = expected.st_blocks * 512
+            if report, depth > 0, let beforeContents {
+                guard bound(descriptor, to: path) else { return nil }
+                let folder = StorageItem(path: path, logicalBytes: 0, allocatedBytes: allocated, modified: Int64(expected.st_mtimespec.tv_sec))
+                beforeContents(folder, expected, depth)
+            }
             let prefix = path == "/" ? path : path + "/"
             while true {
                 guard !stopped(), bound(descriptor, to: path) else { return nil }
@@ -151,7 +158,14 @@ struct StorageWalker {
                 let firstLink = links.count
                 switch info.st_mode & S_IFMT {
                 case S_IFREG:
-                    guard info.st_size >= 0, info.st_blocks >= 0, info.st_blocks <= Int64.max / 512 else {
+                    if info.st_size >= 0, info.st_blocks >= 0, info.st_blocks <= Int64.max / 512 {
+                        if report, info.st_nlink > 1, let beforeContents {
+                            guard bound(descriptor, to: path) else { return nil }
+                            let link = StorageItem(path: child, logicalBytes: info.st_size, allocatedBytes: info.st_blocks * 512,
+                                                   modified: Int64(info.st_mtimespec.tv_sec))
+                            beforeContents(link, info, depth + 1)
+                        }
+                    } else {
                         status = .incomplete
                         continue
                     }
@@ -205,7 +219,7 @@ struct StorageWalker {
 
     private static let flags = O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC
 
-    private static func matches(_ descriptor: Int32, _ path: String) -> Bool {
+    static func matches(_ descriptor: Int32, _ path: String) -> Bool {
         withUnsafeTemporaryAllocation(of: CChar.self, capacity: Int(MAXPATHLEN)) { buffer in
             fcntl(descriptor, F_GETPATH, buffer.baseAddress!) == 0 && strcmp(buffer.baseAddress!, path) == 0
         }
@@ -229,7 +243,7 @@ struct StorageWalker {
         return info.st_flags & UInt32(SF_DATALESS) == 0 && !name.hasSuffix(".icloud")
     }
 
-    private static func package(_ name: String, _ descriptor: Int32) -> Bool? {
+    static func package(_ name: String, _ descriptor: Int32) -> Bool? {
         let suffix = (name as NSString).pathExtension
         if !suffix.isEmpty, UTType(filenameExtension: suffix, conformingTo: .directory)?.conforms(to: .package) == true { return true }
         var finder = [UInt8](repeating: 0, count: 32)

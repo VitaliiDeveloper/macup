@@ -18,12 +18,12 @@ if valid.count == raw.count {
     argv = valid
 } else {
     // CommandLine.arguments replaces malformed bytes with U+FFFD, which may name a different file.
-    let storage = valid.contains("storage")
+    argv = Array(CommandLine.arguments.dropFirst())
+    let storage = Arguments.isStorageRequest(argv)
     if storage || valid.contains("--exclude-dir") {
         exit(OneOff.rejected(storage ? .badStorage(nil) : .badExclusion(nil), env: env, translations: Translations.json,
                              events: !storage && valid.contains("--events")))
     }
-    argv = Array(CommandLine.arguments.dropFirst())
 }
 
 /// The command line as 2.9's arguments.sh reads it; one it rejects ends macup with its message.

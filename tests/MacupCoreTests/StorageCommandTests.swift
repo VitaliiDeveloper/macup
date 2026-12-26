@@ -40,6 +40,17 @@ final class StorageCommandTests: XCTestCase {
         }
     }
 
+    func testConsumedStorageKeepsLegacyReadOnlyCommands() throws {
+        for command in ["apps", "help", "--help", "-h", "version", "--version", "-v",
+                        "last", "--last", "history", "--history", "tasks", "--tasks", "reports", "--reports"] {
+            let joined = try Arguments.parse([command, "--only=storage"])
+            XCTAssertEqual(try Arguments.parse([command, "--only", "storage"]), joined, command)
+            if command != "apps" {
+                XCTAssertEqual(try Arguments.parse(["--only", "storage", command]), joined, command)
+            }
+        }
+    }
+
     func testWholeStorageRequestIsRejectedBeforeLegacyOrDestructiveDispatch() {
         let invalid = [
             "storage", "storage garbage", "storage apps --events", "storage scan relative", "storage scan /one/../two",
@@ -53,6 +64,10 @@ final class StorageCommandTests: XCTestCase {
             "storage trash first --exclude-dir /one", "storage trash first uninstall", "storage scan /one clean",
             "storage apps update", "clean --pick storage apps", "uninstall --yes storage apps", "reports storage apps",
             "clean --pick storage trash first", "uninstall --yes --only storage", "self-update --skip storage",
+            "apps --only storage --json apps", "help --only storage apps", "apps --only storage storage apps",
+            "version --pick storage uninstall --yes", "apps --only storage upgrade", "help --only storage selfupdate",
+            "reports clean --yes --only storage", "--skip storage schedule weekly", "--pick storage --config",
+            "--skip storage --reports clean --yes", "reports open --only storage", "--reports clean --only storage --reports",
             "--pick storage --json scan /one", "check --pick storage review /one --file /one/file",
             "clean --only storage apps", "--only storage --json apps", "--skip --only storage apps", "check --lang storage apps",
             "--deep storage scan /one", "--only storage apps", "clean --token first", "uninstall --yes --file /one",

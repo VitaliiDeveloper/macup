@@ -7,18 +7,43 @@ With `--json --events`, a check and a clean print one JSON object per line while
 | To | Run |
 |---|---|
 | Check | `macup check --json --events`, with `--only` and `--skip` as usual |
-| Clean | `macup clean --pick key,… --json --events` |
+| Clean | **Acts without confirmation** on the approved keys in `macup clean --pick key,… --json --events` |
 | Read the past runs | `macup history --json` |
 | Stop | SIGTERM |
 
 - `MACUP_BY` says who started the run: `app`, `schedule` or `terminal` (the default). It is kept in `history.csv` and in the lock.
 - `check.time_machine` runs inside `check.security` and looks only at the skip list, so leaving it out takes its own `--skip check.time_machine`.
 
+## Example with a bundled executable
+
+Here `macup` stands for the [bundled binary](scripting.md#invoking-a-bundled-executable). Limit the check to the SwiftPM cache. A small or missing cache may give no selection. The second command adds local storage measurements to that same check.
+
+```bash
+MACUP_BY=app macup check --only clean.spm --json --events </dev/null
+MACUP_BY=app macup check --only clean.spm --deep --json --events </dev/null
+```
+
+Example fields from the first and last lines of the deep run with a sample home of `/fixture`. These excerpts omit intermediate events, other groups and unrelated fields.
+
+```jsonl
+{"event":"start","version":"3.8.0","mode":"check+deep","parts":["cleanup"]}
+{"event":"result","schema":1,"mode":"check+deep","storage":{"scope":"/fixture","incomplete":false,"groups":[{"group":"home","truncated":false}]}}
+```
+
+Read [`storage`](scripting.md#storage-results) only on `result`. No event type was added. The plain deep JSON result uses the same storage format. A partial scan increments `failed_steps` and returns 3. A bad exclusion can give `refused` with `bad_argument` and exit 2. Standalone `storage` commands do not stream.
+
+**A pick can delete files permanently.** Only after showing the action and getting approval, supply the nonempty key from `cleanable` as `key`. Keep the task filter. Check the terminal event, exit status, individual outcomes and history. A missing selection gives `gone` and exit 3. `freed_kb` excludes `trashed_kb`.
+
+```bash
+MACUP_BY=app macup clean --only clean.spm --pick "${key:?Select a key first}" --json --events </dev/null
+MACUP_BY=app macup history --json </dev/null
+```
+
 ## Events: one JSON object per line
 
 | `event` | When | Fields |
 |---|---|---|
-| `start` | first line | `version`, `mode`, `date`, `parts`: the parts of this run in order, out of `mac`, `protection`, `updates`, `cleanup` |
+| `start` | first line when work begins | `version`, `mode`, `date`, `parts`: the parts of this run in order, out of `mac`, `protection`, `updates`, `cleanup` |
 | `part` | a part begins or ends | `part`, `state`: `started` or `done`. With `done`, what that part could not see: `sources` and `not_compared` for `updates`, `unseen` for `protection` and `cleanup`, as in the result |
 | `health` | one thing was looked at | the same object as in `health` of the result |
 | `update` | one update was found | the same object as in `updates.items` of the result |
@@ -27,11 +52,13 @@ With `--json --events`, a check and a clean print one JSON object per line while
 | `item` | a clean takes an item | `key`, `state`: `started`, or `done` with the fields of `outcomes` |
 | `result` | last line of a run that ended | everything `--json` prints and the fields below |
 | `stopped` | last line after SIGTERM | `free_kb`, `outcomes` so far; exit status 130 |
-| `refused` | only line of a run that never began | `code`: `busy`, `sudo`, `unknown_task`, `no_temp` or `bad_argument` (a command line macup rejects); `message`; `run` with `busy` (`pid` is 0 when the holder has not written its pid yet; `mode`, `by` and `started` are empty when it wrote no `run` file); exit status 1 or 2 |
+| `refused` | only line when macup declines a request | `code`: `busy`, `sudo`, `unknown_task`, `no_temp` or `bad_argument` (a command line macup rejects); `message`; `run` with `busy` (`pid` is 0 when the holder has not written its pid yet; `mode`, `by` and `started` are empty when it wrote no `run` file); exit status 1 or 2 |
+
+If macup handles SIGTERM during startup, for example while waiting for the run lock, `stopped` can be the only line. Its `free_kb` is 0 and `outcomes` is empty. Allow a terminal event without a preceding `start`.
 
 No last line at all means macup broke off (it was killed or crashed): what the lines said until then is all there is, and a new check tells the rest. Exit status 141 means the output lost its reader: there is no report and no `stopped` line.
 
-SIGTERM stops a check at once: the tool it waits for and what that tool started get SIGTERM, whatever is left SIGKILL 5 seconds later, and `stopped` comes after that. A clean first finishes the item it is on.
+SIGTERM requests cancellation. A running tool and its process group get SIGTERM, then SIGKILL after 5 seconds if needed. A pending file operation can delay the response. A clean first finishes its current item. Continue draining the stream through the terminal event. Earlier actions can remain in effect.
 
 ## New fields of the result
 
@@ -52,7 +79,7 @@ The ids of `health` and their values: `uptime` (`days`), `disk` (`free_kb`, `tot
 
 In a clean, `gone` means nothing had this key any more (it went after the check), with no size. `skipped` means it is still there.
 
-`text` and `message` are English sentences for a person. A program with words of its own keys them on `id`, `task` and `code`.
+`text` and `message` are for people and can be localized. A program with words of its own keys them on `id`, `task` and `code`.
 
 `history --json` has `trashed_kb`, `by` (`app`, `schedule`, `terminal`) and `report` for each run; they are null or empty for runs of an older macup.
 
@@ -64,7 +91,7 @@ In a clean, `gone` means nothing had this key any more (it went after the check)
 - **Leftovers that need an administrator** are offered only in an interactive terminal, so `--json` never lists them and no password is asked.
 - `found` lines come together, after the last `measuring` of the cleanup part: an item is final only once the sizes measured in the background are in and items in use are marked. A running total of what was found stays at zero until then. They come in the order of `cleanable`.
 - `measuring` comes once per cleaner step and per app, not per item, and not twice in a row with the same line. Steps without a size of their own send none.
-- A clean has `part` `cleanup` `started` and `done` around its items; its `start.parts` is `["cleanup"]`.
+- For a pick restricted to active cleanup tasks, `start.parts` is `["cleanup"]`. The `cleanup` part sends `started` and `done` around its items. Adding checks to `--only` can add parts and health events. For example, `--only clean.spm,check.disk` includes `mac` before `cleanup`.
 - An `item` `done` for a `gone` key has no `started` line before it.
 - `reason: open` also covers an item still in use or changed since the check. A failed item has `kb: 0`. The totals still include measured space recovered before the failure.
 - A field without a value is left out, not sent empty: `from`, `to`, `path` and `via` of an update, `id` and `version` of an app, `action` of a `gone` item, `reason` and `detail` when there is none.

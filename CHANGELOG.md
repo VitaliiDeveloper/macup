@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.8.0 — Unreleased
+
+- [Inspect a folder](docs/storage.md) with `macup storage scan`. See its largest entries, large files, old downloads, installers and archives. Add `--changes` to compare local disk use with the previous complete scan. Use `storage duplicates` to compare file contents.
+- `macup check --deep` now includes grouped measurements in [JSON and the final result event](docs/scripting.md#storage-results). Repeat `--exclude-dir` to leave folders out of scans. Exclusions do **not** disable cleanup tasks. Incomplete scans report partial results and exit with status 3.
+- `storage apps` lists installed apps and related data. [Review specific files or a supported app](docs/storage.md#review-a-file) before a separate `storage trash` command moves the selected items. Each move can fail independently. Ordinary cleanup can still delete files permanently.
+
 ## 3.7.2 — 2026-12-24
 
 The universal macOS executable is signed with Developer ID and notarized by Apple. No changes to cleanup or update behavior.

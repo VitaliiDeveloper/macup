@@ -1,0 +1,160 @@
+# Inspect storage
+
+[Usage](usage.md) · [Safety](safety.md) · [JSON fields](scripting.md#storage-results) · [Recovery](#recover-a-move)
+
+Start with one local folder. Run this as yourself in Terminal.
+
+```bash
+macup storage scan "$HOME/Downloads"
+```
+
+Read the first group to see which files or folders take up space. To look inside a folder, scan its path next. For example, if you have a folder called Samples, run `macup storage scan "$HOME/Downloads/Samples"`. **You can stop here.** Neither command changes the files.
+
+Standalone `storage` commands skip updates, MCP server probes, cleanup, reports and run history. They make no network requests of their own. They accept `--json`, `--lang en|uk|ru` and `--no-color`. They reject `--events`, `--yes`, `--pick` and task filters. Pass option values as separate arguments. Text escapes special characters in paths and shows local modification times with a UTC offset. For exact path values use JSON. [Comparisons](#compare-two-scans), [review](#review-a-file) and [moves](#move-only-what-you-reviewed) have separate local effects. Treat paths, output and tokens as private.
+
+## Read the sizes
+
+**Logical bytes** measure file length. **Allocated bytes** count blocks reported by the file system, including folder allocation. A small file may occupy a whole block. A sparse file can have a large length with few blocks. APFS copies can share blocks. Neither number predicts how much space you could get back.
+
+| Group in scan order | What counts |
+| --- | --- |
+| `children` | Direct entries, including hidden ones. A folder includes its measured contents |
+| `large_files` | Files anywhere below the folder over 1 GiB in length (strictly more than 1,073,741,824 bytes) |
+| `old_downloads` | Direct entries in your Downloads when scanning your home or Downloads itself. At least 91 complete 24-hour days since modification. A folder uses its own date and can contain newer files |
+| `installers` | Files ending in `.dmg` or `.pkg` anywhere below the folder |
+| `archives` | Files ending in `.zip`, `.7z`, `.rar`, `.tar`, `.gz`, `.tgz`, `.bz2`, `.tbz`, `.tbz2`, `.xz`, `.txz`, `.zst` or `.tzst` |
+
+Only the last extension matters, ignoring case. A name or date cannot tell you whether you still need an installer. Each group shows up to 100 entries by allocated bytes, largest first. Ties use the path's UTF-8 bytes. Totals include matches beyond that limit.
+
+**Do not add the groups.** An old disk image can also be a large file and an installer. The matched totals count the last four groups together once, including overlap with old folders. Hard links (several names for one file) count once per group and once in that combined total. The first matching name gets the bytes.
+
+## Skip a folder
+
+If Private exists, leave it out of both the list and the sizes of its parents.
+
+```bash
+macup storage scan "$HOME/Downloads" --exclude-dir "$HOME/Downloads/Private"
+```
+
+- Repeat `--exclude-dir` for more existing, accessible directories. Duplicates are OK. Excluding the scan root or its parent gives an empty successful scan. A sibling named Private2 stays in scope.
+- Use quoted absolute paths with the actual spelling on disk, including case and Unicode. Avoid links, extra slashes, `.` and `..`. Use `/private/tmp` instead of the `/tmp` symlink. An alias can fail even if Finder opens it. An invalid exclusion stops the command before scanning.
+- The same option works with `duplicates`, personal `review` and a [deep check](#add-a-scan-to-a-check). **Repeat your exclusions on each request.** They do not hide paths from other checks, app inventory or cleanup. Use [task filters](usage.md#options) separately. A maintenance run accepts exclusions only with a deep check, never with an update, cleanup or pick.
+
+The scanner stays on the selected local volume. It skips symbolic links, other mounted volumes, special files, cloud placeholders flagged as dataless and names ending in lowercase `.icloud`. It skips folders macOS identifies as packages by type or Finder flag, including many apps. Package detection depends on the Mac. A package or unavailable location on the route to the requested folder can make the scan incomplete. Locally downloaded cloud files can still appear. Changes to synced files may reach other devices.
+
+**Check for partial results.** macOS may ask for folder access. Denied access, a changed tree or a timeout can leave some sizes unknown (exit 3). Check the path and permissions, close writers and retry if appropriate. An incomplete list cannot establish that a folder is empty. Press Control–C to interrupt (130). Ordinary storage scans have no overall time limit. A pending read can delay cancellation. There is no snapshot.
+
+## Compare two scans
+
+```bash
+macup storage scan "$HOME/Downloads" --changes
+```
+
+Repeat after a change with the same folder and exclusions. The first complete scan saves a starting point. Here are excerpts from two scans of a test folder before and after adding a second seven-byte file.
+
+```text
+Immediate contents  7 logical bytes, 4096 allocated bytes
+  No previous measurement.
+```
+
+```text
+Immediate contents  14 logical bytes, 8192 allocated bytes
+  Change in allocated bytes: +4096
+```
+
+Moving that copy out gave `-4096` on the next scan. That only means the folder shrank. The file may still occupy space elsewhere. A further scan gave `0`, meaning no net change in the group.
+
+`--changes` saves [local totals](configuration.md#files-macup-makes) in `~/Library/Application Support/macup` and skips that entire folder, including history and review state, when scanning. An ordinary scan includes that folder when in scope. Each comparison uses uncapped allocated bytes, group name, measurement method, scan and group paths, directory identities and the set of exclusion paths. A replaced folder, changed scope or evicted sample can give a new starting point.
+
+Only complete measurements advance comparisons. Missing or excluded Downloads cannot supply its own baseline. A failed write or lock timeout can leave partial output, state folders or a temporary file. Check permissions before retrying. The private file stores hashes and counts, without a path list. Someone with access could test guesses. Concurrent updates follow lock order. The wait for the comparison lock is limited to two seconds.
+
+## Find exact duplicates
+
+```bash
+macup storage duplicates "$HOME/Downloads"
+```
+
+This reads local files of matching length and compares their bytes, including empty files. Larger sets use a hash first. Each group has at least two distinct files. Groups are uncapped, ordered by file length descending, then first path. Members sort by path bytes. Large collections take time and memory.
+
+During comparison macup asks macOS to avoid downloading cloud-only content. Only the main file contents are compared. A resource fork is a second stream of data on a Mac. A candidate with a nonempty or unreadable fork is skipped and makes the result incomplete, even if both forks might match. Other metadata, tags and permissions can differ. Verified groups can still appear on exit 3.
+
+**Choose for yourself which copies to keep.** Totals include every member. A project may need a file at a specific path. Recheck both copies and back up what matters. Review and moving check the selected file only. They do not check that another copy still exists or matches.
+
+## Add a scan to a check
+
+```bash
+macup check --deep --skip check.mcp
+```
+
+`macup deep` and `macup --deep` also start a deep check. `-n` and `--dry-run` are aliases for `check`. Combining `--deep` with `update`, `clean` or `all` **still runs the requested updates or cleanup** and does not allow exclusions. Add `--skip check.mcp` to skip server probes each time. This is a [normal check](safety.md) with update queries, local caches, history and a report that can contain file names. **Press Return on an empty selection to leave without cleaning.** Storage results never create cleanup keys. Other tasks can still offer items independently.
+
+| Group | Deep results |
+| --- | --- |
+| `home` | Largest 12 direct entries, including single-dot hidden names |
+| `application_support` | Largest 10 non-hidden direct entries in `~/Library/Application Support` |
+| `old_downloads` | Same age rule as above. Text shows count and size, JSON includes all matches |
+| `large_files` | First 10 matches over 1 GiB anywhere in Downloads, in traversal order. Larger files can appear later and be omitted |
+| `project_artifacts` | Largest 8 outer build folders under [project_dirs](configuration.md), including configured roots outside home |
+
+Rankings and displayed sizes use allocation. The deep text rounds up to whole KiB first and displays decimal KB, MB or GB. The “1 GB” heading uses the 1 GiB file length test. Totals precede display limits. Build folders include `node_modules`, `Pods`, `.build`, `.dart_tool`, `DerivedData`, `.next`, `.venv`, Rust or Maven `target` and Gradle `build`. macup checks the root itself and up to six levels below it. Nested artifacts contribute to their outer folder. Missing default project roots are normal. A partial home scan marks every group incomplete. An inaccessible separate project root can affect just the build group.
+
+## Review a file
+
+For example, after checking an installer and keeping a backup, request a token for that file. Substitute your actual file name.
+
+```bash
+macup storage review "$HOME/Downloads" --file "$HOME/Downloads/Example.dmg"
+```
+
+Review moves nothing. Repeat `--file` for distinct files inside that folder. Repeat any `--exclude-dir` options too. A scan is optional. Review can accept a file outside the displayed results. **Check every path yourself.** In text output, double quotes mark the ends of each path. A space before the closing quote belongs to the name. If one review fails, the request returns no usable batch.
+
+Only local regular files you own with a single link qualify. Personal review refuses directories, package contents, links, dataless items, `.icloud` components in any case, and aliases of the stored path. Use the exact path without a trailing slash. You need an existing writable `~/.Trash` owned by you on the same volume. Never use `sudo`.
+
+Both review commands can create a [private key](configuration.md#files-macup-makes), even if a later item fails. Each token authorizes one specific selection and has **no time limit**. Keep the key and tokens private. Do not paste tokens into logs, tickets or shell history. Discard unwanted tokens. No selection list is saved by macup.
+
+## Inspect installed apps
+
+```bash
+macup storage apps
+```
+
+This reads app metadata, related Library locations, service definitions and the running process list. It lists bundles up to three levels under `/Applications` and `~/Applications`. `macup apps` separately checks for updates over the network. `macup uninstall` removes macup itself.
+
+Quit the app and back up your data first. Prefer the vendor's instructions if a service or uninstaller is listed. To review just a supported app, substitute the exact path from the inventory.
+
+```bash
+macup storage review-app "$HOME/Applications/Example.app"
+```
+
+By default, the token covers the whole app bundle, including anything stored inside. External data stays put. **Adding preferences can cost you settings.** Only add paths explicitly shown as selectable for this app. For example, to include its cache in the review, use its exact bundle identifier.
+
+```bash
+macup storage review-app "$HOME/Applications/Example.app" \
+  --related "$HOME/Library/Caches/org.example.Sample"
+```
+
+- Only `~/Library/Caches/<bundle ID>` and `~/Library/Preferences/<bundle ID>.plist` can qualify, one of each. Shared containers, vendor matches and ambiguous data are for information only. Review returns related items in request order, app last. Moving the app first prevents later validation of related data.
+- The ownership check can look deeper than the list, including nested apps, extensions and helpers. Other clients with matching or related identifiers can block a selection. Inventory names linked reporting folders it skipped. Missing process or ownership evidence can disable actions. A fresh bundle-only review may still work if only the extra ownership search failed.
+- Only supported, user-owned, local non-Apple bundles qualify. Running apps, store receipts, privileged services, vendor uninstallers, nested apps, protected flags, special files and even links inside frameworks can block review. No service is stopped or removed.
+- These checks use names, paths, metadata and process probes. They cannot establish ownership through signatures or entitlements. They can miss shared data or a brief launch. Validation rereads regular file contents in the app and selected data several times. Large apps can be slow.
+
+## Move only what you reviewed
+
+**This moves the selected item immediately, without another question.** Stop if the path is uncertain. In the Mac's default zsh shell, enter the following lines separately. Paste just one token at the hidden prompt. It can still be visible to process inspection while macup runs.
+
+```zsh
+read -rs "token?Reviewed token: "
+macup storage trash "$token"
+unset token
+```
+
+Use `--token "$secondToken"` after the first token only for another deliberately reviewed item. A repeated token or malformed option rejects the command before any move. Keep related items before their app. Each move rechecks scope, exclusions, parent and item identities, file metadata and Trash. App moves also repeat app validation. A change or name collision can block a move. No permanent deletion fallback is used.
+
+**Read every outcome.** A refusal or failure gives exit 3. Other moves can succeed. On Control–C or SIGTERM, macup waits for the current move and reports completed outcomes before exiting 130. Checks and renames are separate operations. A crash or concurrent change can leave files in an unexpected location.
+
+## Recover a move
+
+1. Keep the original paths and reported destinations. Leave the Trash intact. Files there still occupy space.
+2. Quit the app or other writers. Check the original folder and Trash in Finder. On `recovery_required` or an interrupted move, also check the reported destination and the `macup-recovery-<UUID>` folder beside the original location.
+3. Identify the correct copy. Drag it back only if the original name is vacant. If a replacement exists, preserve both under different names and compare them first.
+4. Verify the contents before retrying. There is no batch undo. If the Trash has been emptied or content was lost, use a backup.

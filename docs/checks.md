@@ -64,4 +64,4 @@ Xcode Archives, simulator devices, Flutter pub-cache, Codex chats, Codex generat
 
 ## Deep check
 
-`--deep` also lists the largest folders, old and big files in Downloads, and project build artifacts.
+[Add a deep scan](storage.md#add-a-scan-to-a-check) to see home and Application Support sizes, old downloads, large files and build folders. For a single folder without update queries or MCP probes, use [`macup storage scan`](storage.md).

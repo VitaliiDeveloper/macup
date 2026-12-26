@@ -12,14 +12,14 @@ extension EventsTests {
     }
 
     private func cli(_ arguments: [String], status: Int32, interruptWait: Bool = false, badTemp: Bool = false,
-                     invalidPath: Bool = false) throws -> (output: String, error: String) {
+                     invalidByteAfter prefix: String? = nil) throws -> (output: String, error: String) {
         let process = Process(), output = Pipe(), error = Pipe()
         process.executableURL = binary
         process.arguments = arguments
-        if invalidPath {
+        if let prefix {
             // Process takes Strings. Pass a raw 0xff byte through exec to test the actual argv boundary.
             process.executableURL = URL(fileURLWithPath: "/bin/bash")
-            process.arguments = ["-c", #"exec "$@" "$HOME/Downloads/replaced-"$'\xff'"#, "fixture", binary.path] + arguments
+            process.arguments = ["-c", #"exec "$@" "$0"$'\xff'"#, prefix, binary.path] + arguments
         }
         process.environment = ["HOME": home, "TMPDIR": badTemp ? home + "/missing" : home, "PATH": home + "/bin",
                                "MACUP_PATH": "keep", "MACUP_APPS": home + "/Apps", "MACUP_SYSLIB": home + "/SystemLibrary", "MACUP_BY": "app"]
@@ -43,6 +43,45 @@ extension EventsTests {
         XCTAssertEqual(process.terminationStatus, status)
         return (String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self),
                 String(decoding: error.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self))
+    }
+
+    func testConsumedStorageKeepsAppsEventsAndHelpOrVersionOutput() throws {
+        for option in ["--only", "--pick"] {
+            let result = try cli(["apps", option, "storage", "--json", "--events"], status: 0)
+            XCTAssertTrue(result.error.isEmpty)
+            let events = try result.output.split(separator: "\n").map { try object(String($0)) }
+            XCTAssertEqual(events.compactMap { $0["event"] as? String }, ["start", "part", "part", "result"])
+            let final = try XCTUnwrap(events.last)
+            XCTAssertEqual(final["schema"] as? Int, 1)
+            XCTAssertEqual(final["mode"] as? String, "check")
+            XCTAssertNil(final["storage"])
+        }
+        for command in ["help", "--version"] {
+            let result = try cli(["--only", "storage", command, "--events"], status: 0)
+            XCTAssertTrue(result.error.isEmpty)
+            XCTAssertEqual(result.output, try cli([command], status: 0).output)
+        }
+    }
+
+    func testConsumedTrashAndStorageKeepLegacyEventsInEitherOrder() throws {
+        try stub("qlmanage", #"echo called > "$HOME/quicklook""#)
+        for filters in [["--skip", "trash", "--only", "storage"], ["--only", "storage", "--skip", "trash"]] {
+            let check = try cli(["check"] + filters + ["--json", "--events"], status: 2)
+            XCTAssertTrue(check.error.isEmpty)
+            let refusal = try object(check.output)
+            XCTAssertEqual(refusal["event"] as? String, "refused")
+            XCTAssertEqual(refusal["code"] as? String, "unknown_task")
+        }
+        for (first, second) in [("trash", "storage"), ("storage", "trash")] {
+            let clean = try cli(["clean", "--only", "clean.quicklook", "--pick", first, "--pick", second, "--json", "--events"], status: 3)
+            XCTAssertTrue(clean.error.isEmpty)
+            let events = try clean.output.split(separator: "\n").map { try object(String($0)) }
+            XCTAssertEqual(events.compactMap { $0["event"] as? String }, ["start", "part", "item", "item", "part", "result"])
+            XCTAssertEqual(events.last?["schema"] as? Int, 1)
+            XCTAssertEqual(events.last?["outcomes"] as? [[String: AnyHashable]],
+                           [first, second].map { ["key": $0, "result": "gone", "kb": 0] })
+            XCTAssertFalse(FileManager.default.fileExists(atPath: home + "/quicklook"))
+        }
     }
 
     func testStorageAsLegacyOptionValueKeepsRefusedEvents() throws {
@@ -73,6 +112,14 @@ extension EventsTests {
             (["--wat"], "--skip", ["check"], 1, "bad_argument"),
             ([], "--level", ["--wat"], 2, "bad_argument"),
             ([], "--pick", ["--wat"], 1, "bad_argument"),
+            (["apps"], "--skip", [], 2, "unknown_task"),
+            (["apps"], "--lang", [], 2, "bad_argument"),
+            (["apps"], "--only", ["--wat"], 1, "bad_argument"),
+            (["help"], "--level", [], 2, "bad_argument"),
+            ([], "--lang", ["-v"], 2, "bad_argument"),
+            (["check"], "--only", ["--wat", "--help"], 1, "bad_argument"),
+            (["check"], "--only", ["--wat", "--reports"], 1, "bad_argument"),
+            (["clean", "--only", "clean.quicklook"], "--pick", ["--wat", "--help"], 1, "bad_argument"),
         ]
         for (prefix, option, suffix, status, code) in invalid {
             let tail = suffix + ["--json", "--events"]
@@ -84,6 +131,9 @@ extension EventsTests {
             XCTAssertEqual(refusal["event"] as? String, "refused")
             XCTAssertEqual(refusal["code"] as? String, code)
         }
+        let malformed = try cli(["check", "--only", "storage", "--wat", "--json", "--events"], status: 1, invalidByteAfter: "")
+        XCTAssertTrue(malformed.error.isEmpty)
+        XCTAssertEqual(try object(malformed.output)["event"] as? String, "refused")
         try stub("qlmanage", #"echo called > "$HOME/quicklook""#)
         for pick in [["--pick", "storage"], ["--pick=storage"]] {
             let result = try cli(["clean", "--only", "clean.quicklook"] + pick + ["--json", "--events"], status: 3)
@@ -103,10 +153,17 @@ extension EventsTests {
         }
         for words in [["storage", "trash", "private-token"], ["check", "--only", "storage", "trash", "private-token"],
                       ["clean", "--pick", "storage", "--json", "trash", "private-token"],
-                      ["--pick", "storage", "--token=private-token"]] {
+                      ["--pick", "storage", "--token=private-token"],
+                      ["apps", "--only", "storage", "trash", "private-token"],
+                      ["apps", "--only", "storage", "--skip", "trash", "private-token"],
+                      ["apps", "--skip", "trash", "--only", "storage", "--json", "private-token"],
+                      ["--only", "storage", "--skip", "--token", "private-token"],
+                      ["help", "--only", "storage", "/private-path"],
+                      ["help", "--only", "storage", "--json", "scan", "/private-path"],
+                      ["--only", "storage", "--version", "--file=/private-path"]] {
             let result = try cli(words + ["--events"], status: 2)
             XCTAssertTrue(result.output.isEmpty)
-            XCTAssertFalse(result.error.isEmpty || result.error.contains("private-token"))
+            XCTAssertFalse(result.error.isEmpty || result.error.contains("private-"))
         }
     }
 
@@ -116,12 +173,12 @@ extension EventsTests {
             try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         }
         try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: false)
-        let exclusion = try cli(diskCheck + ["--deep", "--exclude-dir"], status: 2, invalidPath: true)
+        let exclusion = try cli(diskCheck + ["--deep", "--exclude-dir"], status: 2, invalidByteAfter: folder + "/replaced-")
         XCTAssertEqual(try object(exclusion.output)["code"] as? String, "bad_argument")
         try FileManager.default.removeItem(atPath: path)
         let review = ["storage", "review", folder, "--file"]
         for file in [path, path + " "] { try Data("fixture".utf8).write(to: URL(fileURLWithPath: file)) }
-        let invalid = try cli(["--json"] + review, status: 2, invalidPath: true)
+        let invalid = try cli(["--json"] + review, status: 2, invalidByteAfter: folder + "/replaced-")
         XCTAssertTrue(invalid.output.isEmpty)
         let valid = try cli(review + [path, "--file", path + " "], status: 0)
         XCTAssertTrue(valid.output.contains("\"\(path)\"\n") && valid.output.contains("\"\(path) \"\n"))

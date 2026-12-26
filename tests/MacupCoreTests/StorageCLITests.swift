@@ -45,6 +45,66 @@ extension EventsTests {
                 String(decoding: error.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self))
     }
 
+    private func checkRetention(_ arguments: [String], skip: String = "", keepsOld: Bool) throws {
+        let env = try Env(["HOME": home])
+        for directory in [env.confDir, env.logDir, env.stateDir, home + "/Apps"] {
+            try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        }
+        try stub("curl", #"echo queried > "$HOME/query"; exit 1"#)
+        try stub("find", #"exec /usr/bin/find "$@""#)
+        let old = env.logDir + "/macup_old.md", schedule = env.logDir + "/schedule.log"
+        let history = String(repeating: "previous\n", count: 1001)
+        let log = String(repeating: "scheduled\n", count: 401)
+        try "skip = \(skip)\n".write(toFile: env.conf, atomically: true, encoding: .utf8)
+        try "keep".write(toFile: old, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_600_000_000)], ofItemAtPath: old)
+        try history.write(toFile: env.history, atomically: true, encoding: .utf8)
+        try log.write(toFile: schedule, atomically: true, encoding: .utf8)
+
+        _ = try cli(arguments + ["--json"], status: 0)
+        XCTAssertEqual(Files.isRegular(home + "/query"), arguments.first == "apps")
+        XCTAssertEqual(Files.isRegular(old), keepsOld)
+        let reports = try FileManager.default.contentsOfDirectory(atPath: env.logDir).filter { $0.hasSuffix(".md") }
+        XCTAssertEqual(reports.count, keepsOld ? 2 : 1)
+        XCTAssertEqual(try String(contentsOfFile: schedule, encoding: .utf8).split(separator: "\n").count, keepsOld ? 401 : 200)
+        let rows = try String(contentsOfFile: env.history, encoding: .utf8).split(separator: "\n")
+        XCTAssertEqual(rows.count, keepsOld ? 1002 : 501)
+        let current = try XCTUnwrap(reports.first { $0 != "macup_old.md" })
+        XCTAssertTrue(try XCTUnwrap(rows.last).hasSuffix(",app,\(env.logDir)/\(current)"))
+    }
+
+    func testAppsHonorsReportSkipAndStillQueriesSkippedApps() throws {
+        try checkRetention(["apps", "--skip", "clean.reports"], skip: "update.apps", keepsOld: true)
+    }
+
+    func testAppsHonorsConfiguredCleanupGroupSkip() throws {
+        try checkRetention(["apps", "--skip", "update.*"], skip: "clean.*", keepsOld: true)
+    }
+
+    func testAppsHonorsConfiguredReportSkip() throws {
+        try checkRetention(["apps"], skip: "clean.reports", keepsOld: true)
+    }
+
+    func testCheckHonorsCleanupGroupSkip() throws {
+        try checkRetention(["check", "--skip", "clean.*", "--only", "update.apps"], skip: "update.apps", keepsOld: true)
+    }
+
+    func testCheckHonorsConfiguredCleanupGroupSkip() throws {
+        try checkRetention(["check", "--only", "clean.spm"], skip: "clean.*", keepsOld: true)
+    }
+
+    func testConfiguredReportSkipAppliesToClean() throws {
+        try checkRetention(["clean", "--only", "clean.reports"], skip: "clean.reports", keepsOld: true)
+    }
+
+    func testOnlyStillTrimsReportsAndLogs() throws {
+        try checkRetention(["check", "--only", "check.disk"], keepsOld: false)
+    }
+
+    func testAppsTrimsReportsAndLogsByDefault() throws {
+        try checkRetention(["apps"], keepsOld: false)
+    }
+
     func testStorageAsLegacyOptionValueKeepsRefusedEvents() throws {
         for option in ["--only", "--skip", "--enable", "--lang", "--level"] {
             let separate = try cli(["check", option, "storage", "--json", "--events"], status: 2)

@@ -82,7 +82,7 @@ public final class Run {
     }
 
 
-    public func task(_ id: String) -> Bool { selection.runs(id) }
+    public func task(_ id: String) -> Bool { (arguments.apps && id == "update.apps") || selection.runs(id) }
     public func taskAllowed(_ id: String) -> Bool { selection.allowed(id) }
     public var updates: Bool { !arguments.dry && arguments.doUpdate }
     public var cleans: Bool { !arguments.dry && arguments.doClean }

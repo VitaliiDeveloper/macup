@@ -134,14 +134,16 @@ public struct Selection {
 
     public init(_ settings: Settings) { self.settings = settings }
 
+    private func matches(_ id: String, in list: String) -> Bool {
+        let group = id.prefix(while: { $0 != "." })
+        return list.contains(",\(id),") || list.contains(",\(group).*,")
+    }
+
+    func skipped(_ id: String) -> Bool { matches(id, in: settings.skip) }
+
     /// Not skipped by the config or --skip, and in --only when there is one. A group is written "check.*".
     public func allowed(_ id: String) -> Bool {
-        let grp = String(id.prefix(while: { $0 != "." }))
-        if !settings.only.isEmpty {
-            let only = ",\(settings.only),"
-            guard only.contains(",\(id),") || only.contains(",\(grp).*,") else { return false }
-        }
-        return !(settings.skip.contains(",\(id),") || settings.skip.contains(",\(grp).*,"))
+        (settings.only.isEmpty || matches(id, in: ",\(settings.only),")) && !skipped(id)
     }
 
     /// Allowed, and an opt-in task only when enabled (by its id: `enable` takes no groups).

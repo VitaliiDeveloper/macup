@@ -5,6 +5,9 @@
 - [Inspect a folder](docs/storage.md) with `macup storage scan`. See its largest entries, large files, old downloads, installers and archives. Add `--changes` to compare local disk use with the previous complete scan. Use `storage duplicates` to compare file contents.
 - `macup check --deep` now includes grouped measurements in [JSON and the final result event](docs/scripting.md#storage-results). Repeat `--exclude-dir` to leave folders out of scans. Exclusions do **not** disable cleanup tasks. Incomplete scans report partial results and exit with status 3.
 - `storage apps` lists installed apps and related data. [Review specific files or a supported app](docs/storage.md#review-a-file) before a separate `storage trash` command moves the selected items. Each move can fail independently. Ordinary cleanup can still delete files permanently.
+- `--skip clean.reports` and `--skip 'clean.*'` now preserve old reports, history and `schedule.log` even during `macup apps`. The same skips work in the config. `--only` still allows [automatic report cleanup](docs/configuration.md#automatic-report-cleanup).
+- `macup reports clean` counts empty files and legacy logs. It removes nothing if listing or measurement fails and exits with status 3 on incomplete cleanup. [#82](https://github.com/VitaliiDeveloper/macup/pull/82)
+- Cleanup reports missing targets and counts only verified space freed or moved to Trash. Incomplete measurements can understate the totals. [#83](https://github.com/VitaliiDeveloper/macup/pull/83)
 
 ## 3.7.2 — 2026-12-24
 

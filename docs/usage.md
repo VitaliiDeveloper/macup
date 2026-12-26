@@ -33,7 +33,7 @@ See the [illustrated walkthrough](../README.md#read-your-first-check) before cho
 |---|---|
 | `macup` | Interactive menu. Outside a terminal it prints help and exits 2 |
 | `macup check` | Check updates, health and security, list what can be cleaned, let you pick |
-| `macup check --deep` | Add a [home and project scan](storage.md#add-a-scan-to-a-check) to the check. Press Return on an empty choice to skip the listed items |
+| `macup check --deep` | Add a home and project scan to the check. See [the deep check example and what it writes](storage.md#add-a-scan-to-a-check) |
 | `macup storage scan "$HOME/Downloads"` | [Inspect one folder](storage.md) without a check. Add `--changes` to save local totals |
 | `macup storage duplicates "$HOME/Downloads"` | Compare matching files. No copy is chosen for you |
 | `macup storage apps` | List installed apps and related data locally |
@@ -79,13 +79,15 @@ Quote task groups in zsh: `--skip 'clean.*'`.
 ## Examples
 
 ```bash
-macup tasks                         # find task names
-macup check --only clean.spm        # preview just the SwiftPM cache
-macup check --skip check.mcp --json # inspect without a cleanup prompt
-macup last                          # read the most recent report
+macup tasks                                                  # find task names
+macup check --only clean.spm --skip check.mcp,clean.reports   # preview the SwiftPM cache
+macup check --skip check.mcp,clean.reports --json             # inspect without a cleanup prompt
+macup last                                                   # read the most recent report
 ```
 
-**Back up first.** In the preview above, press Return on an empty choice. If the cache is small or missing, you may see no entry.
+Both previews skip MCP server probes and automatic report cleanup. Each still writes a new report and appends a history entry.
+
+**Back up first.** In the SwiftPM preview, press Return on an empty choice to skip the listed items. If the cache is small or missing, you may see no entry.
 
 - `macup clean --only clean.spm` clears an eligible SwiftPM cache **without a selection prompt**. The next build may need to download packages.
 - `macup update --skip update.mas` **installs updates** except the App Store task. `macup all` also runs cleanup.

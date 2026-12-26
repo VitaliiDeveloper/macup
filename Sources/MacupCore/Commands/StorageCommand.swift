@@ -94,7 +94,7 @@ extension StorageCommand {
                 out.write(try Self.json("selections", selections) + "\n")
             } else {
                 out.write(i18n.translate("Nothing moved. Keep these review tokens private.") + "\n")
-                for selection in selections { out.write("\(JSON.text(selection.path))\n  \(selection.token)\n") }
+                for selection in selections { out.write("\(JSON.quoted(selection.path))\n  \(selection.token)\n") }
             }
             return 0
         } catch let failure as ReviewedTrash.Failure {

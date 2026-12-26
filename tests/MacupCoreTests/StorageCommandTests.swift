@@ -43,6 +43,8 @@ final class StorageCommandTests: XCTestCase {
             "storage trash first --pick key", "storage trash first --yes", "storage trash first --events",
             "storage trash first --exclude-dir /one", "storage trash first uninstall", "storage scan /one clean",
             "storage apps update", "clean --pick storage apps", "uninstall --yes storage apps", "reports storage apps",
+            "clean --pick storage", "uninstall --yes --only storage", "self-update --skip storage", "check --pick storage",
+            "clean --only storage apps", "--only storage --json apps", "--skip --only storage apps", "check --lang storage apps",
             "--deep storage scan /one", "--only storage apps", "clean --token first", "uninstall --yes --file /one",
             "check --exclude-dir /one", "deep --exclude-dir relative", "deep --exclude-dir /one --pick key",
             "clean --deep --exclude-dir /one", "apps --deep --exclude-dir /one", "--deep --only --exclude-dir",
@@ -59,7 +61,7 @@ final class StorageCommandTests: XCTestCase {
     }
 
     func testTextShowsPartialTotalsDeltasAndEscapedPaths() {
-        let item = StorageItem(path: "/one/a\nb\t", logicalBytes: 9, allocatedBytes: 4096, modified: 1_700_000_000)
+        let item = StorageItem(path: "/one/a\nb\t ", logicalBytes: 9, allocatedBytes: 4096, modified: 1_700_000_000)
         var group = StorageGroup(group: "children", scope: "/one", incomplete: true, truncated: true,
                                  logicalBytes: 99, allocatedBytes: 8192, items: [item], baselineMissing: true)
         let i18n = I18n(lang: .uk, translations: ["Immediate contents": ["uk": "CONTENTS"]])
@@ -68,7 +70,7 @@ final class StorageCommandTests: XCTestCase {
                           privateStateExcluded: true).text(i18n)
         }
         let text = rendered()
-        for fragment in ["CONTENTS", "99 logical", "8192 allocated", "/one/a\\nb\\t", "modified 2023", "incomplete",
+        for fragment in ["CONTENTS", "99 logical", "8192 allocated", "\"/one/a\\nb\\t \"", "modified 2023", "incomplete",
                          "Totals include all matches", "No previous measurement", "private macup", "Unique filter matches"] {
             XCTAssertTrue(text.contains(fragment), fragment)
         }
@@ -78,7 +80,7 @@ final class StorageCommandTests: XCTestCase {
             XCTAssertTrue(rendered().contains("Change in allocated bytes: \(expected)"))
         }
         let outcome = ReviewedTrash.Outcome(path: item.path, result: "failed", destination: "/saved", reason: "recovery_required")
-        for fragment in ["Failed", "/one/a\\nb\\t", "/saved", "recovery_required", "macup-recovery"] {
+        for fragment in ["Failed", "\"/one/a\\nb\\t \"", "\"/saved\"", "recovery_required", "macup-recovery"] {
             XCTAssertTrue(outcome.text(i18n).contains(fragment))
         }
     }

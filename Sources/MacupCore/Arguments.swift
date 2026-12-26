@@ -49,8 +49,7 @@ public struct Arguments: Equatable {
     public init() {}
 
     public static func parse(_ argv: [String]) throws -> Arguments {
-        // Legacy options can consume the next command as a value. Never let them hide a storage request.
-        if argv.contains("storage") { return try parseStorage(argv) }
+        if isStorageRequest(argv) { return try parseStorage(argv) }
         let exclusions = argv.filter { $0 == "--exclude-dir" }.count
         for word in argv where word.hasPrefix("--") {
             switch word.prefix(while: { $0 != "=" }) {

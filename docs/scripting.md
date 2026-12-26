@@ -14,7 +14,7 @@ A program that shows macup's results its own way (a menu bar app, a GUI) needs n
 
 Both commands can [delete old reports and trim logs](configuration.md#automatic-report-cleanup) even with `--only`. Pass `--skip clean.reports` to both to keep previous entries. Each completed run still writes a report and appends to history.
 
-Add `--events` to either command to get the run as it goes, one JSON object per line: [events.md](events.md).
+Add `--events` to either command to get [one JSON object per line](events.md) as the run progresses. If the stream ends without a terminal event, [check the previous run before retrying](events.md#when-the-stream-ends-early).
 
 ## Invoking a bundled executable
 
@@ -41,7 +41,7 @@ Leave self-update, self-uninstall and schedule installation to the owner of the 
 | `macup tasks --json` | Every task: `id`, `group`, `default`, `on`, `text`; and the path of the config. With `--only`, `clean.reports` can show `on: false` while old reports still expire. Use `--skip clean.reports` to stop automatic cleanup |
 | `macup history --json` | The runs of `history.csv` as objects, with `trashed_kb`, `by` (`app`, `schedule`, `terminal`) and `report` |
 | `macup reports --json` | `folder`, `count`, `kb`, and `reports`: each with `file`, `date`, `mode` and `kb` |
-| `macup check --json --events`, `macup clean --pick key,… --json --events` | One object per line as the run goes: `start`, `part`, `health`, `update`, `measuring`, `found`, `item`, and last `result` (the object below with `health`, `updates`, `unseen` and more detailed `outcomes`), `stopped` after SIGTERM (exit status 130) or `refused` when the run never began. The format: [events.md](events.md) |
+| `macup check --json --events`, `macup clean --pick key,… --json --events` | One object per line as the run goes: `start`, `part`, `health`, `update`, `measuring`, `found`, `item`. Possible [terminal events](events.md#events-one-json-object-per-line) are `result` (the object below with `health`, `updates`, `unseen` and more detailed `outcomes`), `stopped` after SIGTERM (exit status 130) and `refused` when the run never began. The stream can end before a terminal event arrives. |
 
 ## The check object
 

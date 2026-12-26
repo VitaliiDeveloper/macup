@@ -35,6 +35,20 @@ final class StorageWalkerTests: XCTestCase {
         return info
     }
 
+    func testReplacementOfExcludedAncestorKeepsOriginalPathPrivate() throws {
+        try directory("parent/private")
+        let excluded = root + "/parent/private"
+        let scanner = try walker(excluding: [excluded + "/."])
+        try files.moveItem(atPath: root + "/parent", toPath: root + "/renamed")
+        try directory("parent/private")
+        try file("parent/private/secret")
+        XCTAssertTrue(scanner.exclusions.excludes(excluded + "/secret"))
+        XCTAssertEqual(scanner.walk(scope: excluded) { _, _, _ in XCTFail("Excluded entry") }, .excluded)
+        let report = scanner.scan(scope: root)
+        XCTAssertFalse(report.incomplete)
+        XCTAssertEqual(report.groups.first?.logicalBytes, 0)
+    }
+
     func testPhysicalNamesSizesAndHardLinks() throws {
         let folder = " \t雪\n "
         try directory(folder)

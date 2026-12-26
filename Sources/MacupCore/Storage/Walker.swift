@@ -74,7 +74,7 @@ struct StorageWalker {
         for component in components {
             let name = String(decoding: component, as: UTF8.self)
             guard !stopped(), bound(root, to: path) else { return .incomplete }
-            if exclusions.excludes(name, in: rootInfo) { return .excluded }
+            if exclusions.excludes(name, in: rootInfo, prefix: path == "/" ? path : path + "/") { return .excluded }
             guard fstatat(root, name, &rootInfo, AT_SYMLINK_NOFOLLOW) == 0,
                   rootInfo.st_mode & S_IFMT == S_IFDIR else { return .incomplete }
             if exclusions.excludes(rootInfo) { return .excluded }
@@ -135,7 +135,7 @@ struct StorageWalker {
                     status = .incomplete
                     continue
                 }
-                if name == "." || name == ".." || exclusions.excludes(name, in: expected) { continue }
+                if name == "." || name == ".." || exclusions.excludes(name, in: expected, prefix: prefix) { continue }
                 var info = stat()
                 guard fstatat(descriptor, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else {
                     status = .incomplete

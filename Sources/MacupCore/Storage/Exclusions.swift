@@ -16,6 +16,7 @@ struct ScanExclusions {
 
     let paths: [String]
     private var directories = Set<Identity>()
+    private var absoluteNames = Set<String>()
     private var names = [Identity: Set<String>]()
     private var caseInsensitive = Set<dev_t>()
 
@@ -43,8 +44,12 @@ struct ScanExclusions {
             guard fstat(descriptor, &info) == 0 else { throw Failure.invalidDirectory }
             directories.insert(Identity(info))
             if fpathconf(parent, _PC_CASE_SENSITIVE) != 1 { caseInsensitive.insert(parentInfo.st_dev) }
-            let key = key(name, on: parentInfo.st_dev)
-            names[Identity(parentInfo), default: []].insert(key)
+            var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+            guard fcntl(descriptor, F_GETPATH, &buffer) == 0, let physical = String(validatingUTF8: buffer) else {
+                throw Failure.invalidDirectory
+            }
+            absoluteNames.insert(key(physical, on: parentInfo.st_dev))
+            names[Identity(parentInfo), default: []].insert(key(name, on: parentInfo.st_dev))
         }
     }
 
@@ -65,9 +70,10 @@ struct ScanExclusions {
     }
 
     // Keep the original directory excluded after a rename, and protect its old name from replacements.
-    func excludes(_ name: String, in parent: stat) -> Bool {
-        guard let entries = names[Identity(parent)] else { return false }
-        return entries.contains(key(name, on: parent.st_dev))
+    func excludes(_ name: String, in parent: stat, prefix: String) -> Bool {
+        guard !absoluteNames.isEmpty else { return false }
+        return names[Identity(parent)]?.contains(key(name, on: parent.st_dev)) == true
+            || absoluteNames.contains(key(prefix + name, on: parent.st_dev))
     }
 
     func excludes(_ path: String) -> Bool {
@@ -79,9 +85,12 @@ struct ScanExclusions {
         var info = stat()
         guard fstat(parent, &info) == 0, !excludes(info) else { return true }
         let components = path.utf8.split(separator: UInt8(ascii: "/"))
+        var prefix = "/"
         for component in components.dropLast() {
+            if component.elementsEqual(".".utf8) { continue }
             let name = String(decoding: component, as: UTF8.self)
-            if excludes(name, in: info) { return true }
+            if excludes(name, in: info, prefix: prefix) { return true }
+            prefix += name + "/"
             let child = openat(parent, name, Self.flags)
             guard child >= 0 else { return true }
             close(parent)
@@ -90,7 +99,7 @@ struct ScanExclusions {
         }
         guard let leaf = components.last else { return false }
         let name = String(decoding: leaf, as: UTF8.self)
-        guard !excludes(name, in: info), fstatat(parent, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { return true }
+        guard !excludes(name, in: info, prefix: prefix), fstatat(parent, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { return true }
         return info.st_mode & S_IFMT == S_IFLNK || excludes(info)
     }
 }

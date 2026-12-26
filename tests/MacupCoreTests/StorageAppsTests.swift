@@ -29,11 +29,11 @@ final class StorageAppsTests: AIChatsTestCase {
         write(settings)
     }
 
-    private func install(_ path: String, id: String, privileged: Bool = false) throws {
-        let executable = path + "/Contents/MacOS/Example"
+    private func install(_ path: String, id: String, privileged: Bool = false, program: String = "Example") throws {
+        let executable = path + "/Contents/MacOS/" + program
         write(executable)
         XCTAssertEqual(chmod(executable, 0o700), 0)
-        var info: [String: Any] = ["CFBundleIdentifier": id, "CFBundlePackageType": "APPL", "CFBundleExecutable": "Example"]
+        var info: [String: Any] = ["CFBundleIdentifier": id, "CFBundlePackageType": "APPL", "CFBundleExecutable": program]
         if privileged { info["SMPrivilegedExecutables"] = ["org.other.helper": "requirement"] }
         let bytes = try PropertyListSerialization.data(fromPropertyList: info, format: .binary, options: 0)
         try bytes.write(to: URL(fileURLWithPath: path + "/Contents/Info.plist"))
@@ -102,7 +102,80 @@ final class StorageAppsTests: AIChatsTestCase {
         XCTAssertThrowsError(try apps.review(app: app, related: [cache]))
         try install(root + "/Copy.app", id: "ABCDE12345.com.example.one")
         XCTAssertThrowsError(try apps.review(app: app, related: [cache]))
+        try install(root + "/Copy.app", id: "com.example")
+        XCTAssertThrowsError(try apps.review(app: app, related: [cache]))
         XCTAssertTrue(exists(cache))
+    }
+
+    func testNestedClientInvalidatesOnlyRelatedSelections() throws {
+        let host = root + "/Host.app"
+        try install(host, id: "org.test.host", program: "Host")
+        try checkCompetingClient(host + "/Contents/Library/LoginItems/Helper.app")
+    }
+
+    func testDeepClientInvalidatesOnlyRelatedSelections() throws {
+        try checkCompetingClient(root + "/Vendor/Suite/Tools/Copy.app")
+    }
+
+    private func checkCompetingClient(_ path: String) throws {
+        let selections = try apps.review(app: app, related: [cache, settings])
+        try install(path, id: "com.example.one", program: "Helper")
+        write("processes", path + "/Contents/MacOS/Helper\n")
+        let report = apps.inventory()
+        XCTAssertFalse(report.incomplete)
+        let owner = try XCTUnwrap(report.apps.first { $0.path == app })
+        XCTAssertEqual(owner.running, false)
+        XCTAssertFalse(owner.related.contains(where: \.selectable))
+        XCTAssertThrowsError(try apps.review(app: app, related: [cache]))
+        for selection in selections.dropLast() {
+            XCTAssertEqual(consume(selection).reason, "app_refused")
+            XCTAssertTrue(exists(selection.path))
+        }
+        XCTAssertEqual(consume(try XCTUnwrap(selections.last)).result, "trashed")
+        XCTAssertTrue(exists(path))
+    }
+
+    func testFlatExtensionsAndEmbeddedServicesCanShareAppData() throws {
+        let host = root + "/Host.app"
+        try install(host, id: "org.test.host")
+        for name in ["PlugIns/Share.appex", "XPCServices/Agent.xpc", "Library/Helper.app", "Tools/Worker/Contents"] {
+            let directory = host + "/Contents/" + name
+            let plist = directory + "/Info.plist"
+            write(plist)
+            let info = ["CFBundleIdentifier": "ABCDE12345.com.example.ONE-helper"]
+            try PropertyListSerialization.data(fromPropertyList: info, format: .binary, options: 0).write(to: URL(fileURLWithPath: plist))
+            let report = apps.inventory()
+            XCTAssertFalse(report.incomplete)
+            XCTAssertFalse(try XCTUnwrap(report.apps.first { $0.path == app }).related.contains(where: \.selectable), name)
+            XCTAssertThrowsError(try apps.review(app: app, related: [settings]), name)
+            try FileManager.default.removeItem(atPath: directory)
+        }
+    }
+
+    func testUnreadableClientMetadataPreventsClaimingData() throws {
+        let selection = try apps.review(app: app, related: [cache])[0]
+        let host = root + "/Host.app"
+        try install(host, id: "org.test.host")
+        let helper = host + "/Contents/XPCServices/Agent.xpc"
+        write(helper + "/Info.plist", "invalid")
+        XCTAssertTrue(apps.inventory().incomplete)
+        XCTAssertEqual(consume(selection).reason, "app_refused")
+        XCTAssertTrue(exists(cache))
+        XCTAssertEqual(try apps.review(app: app).map(\.path), [app])
+    }
+
+    func testLinkedNestedClientCannotEstablishOwnership() throws {
+        let host = root + "/Host.app"
+        let helper = host + "/Contents/Helper.app"
+        let outside = home + "/Outside.app"
+        try install(host, id: "org.test.host")
+        try install(outside, id: "org.test.other")
+        XCTAssertEqual(symlink(outside, helper), 0)
+        XCTAssertTrue(apps.inventory().incomplete)
+        XCTAssertThrowsError(try apps.review(app: app, related: [settings]))
+        XCTAssertEqual(unlink(helper), 0)
+        try install(helper, id: "org.test.other")
+        XCTAssertEqual(try apps.review(app: app, related: [settings]).map(\.path), [settings, app])
     }
 
     func testSharedDomainsAreNeverSelectableEvenWhenABundleUsesThatName() throws {
@@ -224,6 +297,86 @@ final class StorageAppsTests: AIChatsTestCase {
         XCTAssertTrue(exists(app))
     }
 
+    func testLaunchDaemonProgramAliasesBlockReviewAndConsumption() throws {
+        let daemon = home + "/SystemLibrary/LaunchDaemons/org.test.daemon.plist"
+        let executable = app + "/Contents/MacOS/Example"
+        let alias = home + "/Launcher"
+        XCTAssertEqual(symlink(executable, alias), 0)
+        let paths = [root + "//One App.app/Contents/MacOS/Example",
+                     root + "/./One App.app/Contents/../Contents/MacOS/Example",
+                     root + "/one app.app/contents/macos/example", alias]
+        let sibling = root + "/One App.app-copy.app"
+        try install(sibling, id: "org.other.copy")
+        for path in paths {
+            let selection = try apps.review(app: app)[0]
+            for info: [String: Any] in [["Program": path], ["ProgramArguments": [path]],
+                                        ["Program": "/bin/sh", "ProgramArguments": ["sh", path]]] {
+                write(daemon)
+                try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: URL(fileURLWithPath: daemon))
+                let report = apps.inventory()
+                XCTAssertFalse(report.incomplete)
+                XCTAssertEqual(report.apps.first { $0.path == app }?.privilegedServices, [daemon], path)
+                XCTAssertEqual(report.apps.first { $0.path == sibling }?.privilegedServices, [])
+                XCTAssertThrowsError(try apps.review(app: app))
+                XCTAssertEqual(consume(selection).reason, "app_refused", path)
+                guard exists(app) else { XCTFail("Moved a service owner"); return }
+                XCTAssertEqual(unlink(daemon), 0)
+            }
+        }
+    }
+
+    func testDaemonAddedDuringEitherRenameRestoresBundle() throws {
+        let daemon = home + "/SystemLibrary/LaunchDaemons/org.test.daemon.plist"
+        let alias = home + "/Launcher"
+        XCTAssertEqual(symlink(app + "/Contents/MacOS/Example", alias), 0)
+        let rename = service.rename
+        for step in [1, 2] {
+            let selection = try apps.review(app: app)[0]
+            let program = step == 1 ? alias : home + "/.Trash/One App.app/Contents/MacOS/Example"
+            let bytes = try PropertyListSerialization.data(fromPropertyList: ["ProgramArguments": [program]], format: .xml, options: 0)
+            var moves = 0
+            service.rename = { source, name, target in
+                let result = rename(source, name, target)
+                moves += 1
+                if moves == step { self.write(daemon, String(decoding: bytes, as: UTF8.self)) }
+                return result
+            }
+            XCTAssertEqual(consume(selection).reason, "app_refused")
+            XCTAssertEqual(moves, step + 1)
+            XCTAssertTrue(exists(document))
+            XCTAssertEqual(unlink(daemon), 0)
+        }
+        service.rename = rename
+    }
+
+    func testLinkedReportingFolderIsSkippedButImportantRootsStayStrict() throws {
+        let saved = home + "/Library/Saved Application State"
+        let physical = home + "/Physical"
+        write(physical + "/com.example.one.savedState/file")
+        XCTAssertEqual(symlink(physical, saved), 0)
+        let report = apps.inventory()
+        XCTAssertFalse(report.incomplete)
+        XCTAssertFalse(try XCTUnwrap(report.apps.first).related.contains { $0.path.hasPrefix(saved) })
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(try report.json().utf8)) as? [String: Any])
+        XCTAssertEqual(json["skipped_linked_folders"] as? [String], [saved])
+        XCTAssertTrue(report.text(I18n(lang: .en, translations: [:])).contains(saved))
+        let selection = try apps.review(app: app)[0]
+        folder("SystemLibrary")
+        for path in [Measure.parent(cache), Measure.parent(settings), home + "/Library/Application Support",
+                     home + "/SystemLibrary/LaunchDaemons", home + "/SystemLibrary/PrivilegedHelperTools"] {
+            let existed = exists(path)
+            if existed { XCTAssertEqual(rename(path, path + "-saved"), 0) }
+            XCTAssertEqual(symlink(physical, path), 0)
+            XCTAssertTrue(apps.inventory().incomplete)
+            XCTAssertEqual(consume(selection).result, "refused", path)
+            XCTAssertTrue(exists(app))
+            XCTAssertEqual(unlink(path), 0)
+            if existed { XCTAssertEqual(rename(path + "-saved", path), 0) }
+        }
+        XCTAssertEqual(consume(selection).result, "trashed")
+        XCTAssertTrue(exists(physical + "/com.example.one.savedState/file"))
+    }
+
     func testInventoryEscapesControlCharactersAndNeverTreatsThemAsConsent() throws {
         let path = root + "/Two\tItems\nHere.app"
         try install(path, id: "org.test.product")
@@ -242,7 +395,7 @@ final class StorageAppsTests: AIChatsTestCase {
         for step in [1, 2] {
             let selection = try apps.review(app: app, related: [cache])[0]
             var moves = 0
-            let second = root + "/Copy.app"
+            let second = root + "/Vendor/Suite/Tools/Copy.app"
             service.rename = { source, name, target in
                 let result = rename(source, name, target)
                 moves += 1
@@ -258,6 +411,22 @@ final class StorageAppsTests: AIChatsTestCase {
             try FileManager.default.removeItem(atPath: second)
         }
         service.rename = rename
+    }
+
+    func testRewriteDuringLastProcessProbeRollsBackBundle() throws {
+        let selection = try apps.review(app: app)[0]
+        write("bin/ps", """
+        #!/bin/sh
+        printf '/sbin/launchd\\n'
+        program="$HOME/.Trash/One App.app/Contents/MacOS/Example"
+        if [ -f "$program" ]; then
+            if [ -f "$HOME/probed" ]; then printf y > "$program"; fi
+            : > "$HOME/probed"
+        fi
+        """)
+        XCTAssertEqual(chmod(home + "/bin/ps", 0o700), 0)
+        XCTAssertEqual(consume(selection).reason, "app_refused")
+        XCTAssertEqual(try String(contentsOfFile: app + "/Contents/MacOS/Example", encoding: .utf8), "y")
     }
 
     func testStagingAndTrashRecheckTreeLaunchAndOwner() throws {

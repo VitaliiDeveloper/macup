@@ -28,21 +28,69 @@ struct AppFiles {
     func names(_ folder: Directory) throws -> [String] {
         let file = openat(folder.descriptor, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard file >= 0 else { throw Failure.unavailable }
+        var names = [String]()
+        try entries(file) { name, _ in names.append(name) }
+        return names.sorted(by: Names.codePointOrder)
+    }
+
+    private func entries(_ file: Int32, visit: (String, UInt8) throws -> Void) throws {
         guard let handle = fdopendir(file) else { close(file); throw Failure.unavailable }
         defer { closedir(handle) }
-        var entries = [String]()
         while true {
             Interrupt.check()
             errno = 0
             guard let entry = readdir(handle) else {
                 guard errno == 0 else { throw Failure.unavailable }
-                return entries.sorted(by: Names.codePointOrder)
+                return
             }
             let start = UnsafeRawPointer(entry) + MemoryLayout<dirent>.offset(of: \dirent.d_name)!
             let bytes = UnsafeRawBufferPointer(start: start, count: Int(entry.pointee.d_namlen))
             guard let name = String(bytes: bytes, encoding: .utf8) else { throw Failure.unsupported }
-            if name != ".", name != ".." { entries.append(name) }
+            if name != ".", name != ".." { try visit(name, entry.pointee.d_type) }
         }
+    }
+
+    // Leftovers.bundledIDs also checks helpers and extensions beyond the display depth.
+    func otherClientIDs(in roots: [String], listed: Set<String>) throws -> Set<String> {
+        func isClient(_ name: String) -> Bool {
+            name.hasSuffix(".app") || name.hasSuffix(".appex") || name.hasSuffix(".xpc")
+        }
+        var pending = roots
+        var unidentified = Set<String>(), identifiers = Set<String>()
+        while let path = pending.popLast() {
+            let file = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+            guard file >= 0 else { throw Failure.unavailable }
+            var info = stat()
+            guard fstat(file, &info) == 0, info.st_dev == device, info.st_flags & UInt32(SF_DATALESS) == 0 else {
+                close(file)
+                throw Failure.unavailable
+            }
+            let folder = Leftovers.basename(path).lowercased()
+            let client = isClient(folder)
+            if client { unidentified.insert(path) }
+            try entries(file) { name, type in
+                var directory = type == DT_DIR, link = type == DT_LNK
+                if type == DT_UNKNOWN {
+                    var child = stat()
+                    guard fstatat(file, name, &child, AT_SYMLINK_NOFOLLOW) == 0 else { throw Failure.unavailable }
+                    directory = child.st_mode & S_IFMT == S_IFDIR
+                    link = child.st_mode & S_IFMT == S_IFLNK
+                }
+                if link && isClient(name.lowercased()) { throw Failure.unsupported }
+                if directory { pending.append(path + "/" + name) }
+                if (client || folder == "contents") && name.lowercased() == "info.plist" {
+                    let owner = client ? path : Measure.parent(path)
+                    unidentified.remove(owner)
+                    if !client && listed.contains(owner) { return }
+                    let metadata = try plist(path + "/" + name)
+                    guard let identifier = metadata["CFBundleIdentifier"] as? String, identifier.utf8.count <= NAME_MAX, Leftovers.isLabel(identifier)
+                    else { throw Failure.unsupported }
+                    identifiers.insert(identifier)
+                }
+            }
+        }
+        guard unidentified.isEmpty else { throw Failure.unavailable }
+        return identifiers
     }
 
     func stamp(_ parent: Directory, _ name: String) throws -> Stamp {

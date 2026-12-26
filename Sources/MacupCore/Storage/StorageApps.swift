@@ -29,9 +29,9 @@ struct StorageApps {
               movingApp || app.related.contains(where: { $0.selectable && Leftovers.same($0.path, item.originalPath) })
         else { throw Failure.appRefused }
         let files = try AppFiles(device: ReviewedTrash.Directory(env.home).info.st_dev)
+        guard try !running(app, processes: processes()) else { throw Failure.appRefused }
         var evidence = try files.evidence(owner, moving: movingApp, bundle: true)
         if !movingApp { evidence += try files.evidence(item.currentPath, moving: true, bundle: false) }
-        guard try !running(app, processes: processes()) else { throw Failure.appRefused }
         return app.bundleID + ":" + evidence
     }
 
@@ -63,10 +63,12 @@ struct StorageApps {
             let moved = item.flatMap { Leftovers.same($0.originalPath, $0.currentPath) ? nil : $0 }
             let movedApp = moved.flatMap { Leftovers.same($0.originalPath, $0.app) ? $0 : nil }
             var paths = Set<String>()
+            var scannedRoots = [String]()
             func collect(_ folder: String, depth: Int) throws {
                 let parent: ReviewedTrash.Directory
                 do { parent = try files.directory(folder) }
                 catch Failure.unavailable where folder == env.home + "/Applications" && depth == 1 && errno == ENOENT { return }
+                if depth == 1 { scannedRoots.append(folder) }
                 for name in try files.names(parent) {
                     let path = folder + "/" + name
                     if let movedApp, Leftovers.same(path, Measure.parent(movedApp.currentPath)) { continue }
@@ -97,8 +99,14 @@ struct StorageApps {
                     report.apps.append(.init(path: path, bundleID: "", vendor: "", protected: true))
                 }
             }
-            try services(&report, files: files)
-            try data(&report, files: files, moved: moved, owner: item?.app)
+            try services(&report, files: files, movedApp: movedApp)
+            var otherIDs = Set<String>()
+            let bundleOnly = item.map { Leftovers.same($0.app, $0.originalPath) } ?? false
+            if !report.incomplete && !bundleOnly && report.apps.contains(where: \.reviewable) {
+                do { otherIDs = try files.otherClientIDs(in: scannedRoots, listed: paths) }
+                catch { report.incomplete = true }
+            }
+            try data(&report, files: files, moved: moved, owner: item?.app, otherIDs: otherIDs)
         } catch { report.incomplete = true }
         if report.incomplete {
             for index in report.apps.indices {
@@ -142,22 +150,38 @@ struct StorageApps {
         return app
     }
 
-    private func services(_ report: inout AppInventory, files: AppFiles) throws {
+    private func services(_ report: inout AppInventory, files: AppFiles, movedApp: ReviewedTrash.AppItem?) throws {
+        let bundles = report.apps.map { app in
+            var paths = [app.path.lowercased()]
+            if let movedApp, movedApp.app == app.path { paths.append(movedApp.currentPath.lowercased()) }
+            return paths
+        }
         for folder in ["LaunchDaemons", "PrivilegedHelperTools"] {
             let directory = env.sysLib + "/" + folder
             for name in try files.optionalNames(directory) {
                 let path = directory + "/" + name
                 var ids = [Leftovers.plistName(path)]
-                var program = ""
-                if folder == "LaunchDaemons" && name.hasSuffix(".plist") {
+                var programs = Set<String>()
+                if folder == "LaunchDaemons" && name.lowercased().hasSuffix(".plist") {
                     let info = try files.plist(path)
                     ids += Leftovers.associatedIDs(info) + [Leftovers.raw(info, "Label") ?? ""]
-                    program = Leftovers.raw(info, "Program") ?? Leftovers.raw(info, "ProgramArguments.0") ?? ""
+                    guard info["Program"] == nil || info["Program"] is String,
+                          info["ProgramArguments"] == nil || info["ProgramArguments"] is [String] else { throw Failure.unsupported }
+                    var arguments = info["ProgramArguments"] as? [String] ?? []
+                    if let program = info["Program"] as? String { arguments.append(program) }
+                    for argument in arguments where argument.hasPrefix("/") {
+                        guard !argument.utf8.contains(0) else { throw Failure.unsupported }
+                        programs.insert(PythonPath.normpath(argument).lowercased())
+                        programs.insert(PythonPath.realpath(argument).lowercased())
+                    }
                 }
                 let vendors = Set(ids.map(Leftovers.vendorOf).filter { !$0.isEmpty })
+                func references(_ bundle: String) -> Bool {
+                    programs.contains { $0 == bundle || $0.hasPrefix(bundle + "/") }
+                }
                 for index in report.apps.indices {
                     let app = report.apps[index]
-                    if vendors.contains(app.vendor) || Bash.starts(program, app.path + "/") {
+                    if vendors.contains(app.vendor) || bundles[index].contains(where: references) {
                         report.apps[index].privilegedServices.append(path)
                     }
                 }
@@ -189,27 +213,35 @@ struct StorageApps {
         }
     }
 
-    private func data(_ report: inout AppInventory, files: AppFiles, moved: ReviewedTrash.AppItem?, owner: String?) throws {
+    private func data(_ report: inout AppInventory, files: AppFiles, moved: ReviewedTrash.AppItem?, owner: String?, otherIDs: Set<String>) throws {
         let folders = ["Application Support", "Caches", "Containers", "Group Containers", "HTTPStorages", "Logs", "Preferences", "Saved Application State", "WebKit"]
         var entries = [(folder: String, name: String, lower: String)]()
+        let parent = try? files.directory(library)
         for folder in folders {
             let directory = library + "/" + folder
+            if !["Application Support", "Caches", "Preferences"].contains(folder),
+               let entry = parent?.stamp(folder), entry.mode & S_IFMT == S_IFLNK {
+                report.skippedLinkedFolders.append(directory)
+                continue
+            }
             var names = try files.optionalNames(directory)
             if let moved, Leftovers.same(Measure.parent(moved.originalPath), directory) { names.append(Leftovers.basename(moved.originalPath)) }
             entries += names.map { (folder, $0, Leftovers.lc($0)) }
         }
-        let installed = Set(report.apps.map { Leftovers.lc($0.bundleID) })
+        let clients = report.apps.map(\.bundleID) + otherIDs
+        let installed = Set(clients.map(Leftovers.lc))
+        var claims = [String: Int]()
+        for client in clients {
+            for domain in Leftovers.ownerIDs(client) { claims[domain, default: 0] += 1 }
+        }
         for index in report.apps.indices {
             Interrupt.check()
             let app = report.apps[index], vendor = app.vendor, identifier = Leftovers.lc(app.bundleID)
             if let owner, !Leftovers.same(owner, app.path) { continue }
             guard !vendor.isEmpty else { continue }
             let shared = identifier.hasPrefix("group.") || ["shared", "common", "group"].contains(Leftovers.lastComponent(identifier))
-            let unique = !shared && !report.apps.contains { other in
-                guard app.path != other.path else { return false }
-                let otherID = Leftovers.lc(other.bundleID)
-                return Leftovers.owned(app.bundleID, [otherID]) || Leftovers.owned(other.bundleID, [identifier])
-            }
+            let unique = !shared && app.reviewable && claims[identifier] == 1
+                && !Leftovers.ownerIDs(app.bundleID).dropFirst().contains(where: installed.contains)
             let short = Leftovers.lastComponent(vendor)
             let title = Leftovers.lc(String(Leftovers.basename(app.path).dropLast(4)))
             for (folder, name, lower) in entries {
@@ -228,7 +260,7 @@ struct StorageApps {
                 var selectable = false
                 let cache = folder == "Caches" && name == app.bundleID
                 let preference = folder == "Preferences" && name == app.bundleID + ".plist"
-                if app.reviewable && unique && (cache || preference) {
+                if unique && (cache || preference) {
                     let current = moved.flatMap { Leftovers.same($0.originalPath, path) ? $0.currentPath : nil } ?? path
                     let entry = try files.stamp(files.directory(Measure.parent(current)), Leftovers.basename(current))
                     let expectedType = cache ? entry.mode & S_IFMT == S_IFDIR : entry.mode & S_IFMT == S_IFREG && entry.links == 1

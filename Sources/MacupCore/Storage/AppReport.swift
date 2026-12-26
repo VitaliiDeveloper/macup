@@ -26,6 +26,7 @@ struct AppInventory: Encodable {
 
     var apps = [App]()
     var incomplete = false
+    var skippedLinkedFolders = [String]()
 
     func json() throws -> String {
         let encoder = JSONEncoder()
@@ -36,7 +37,8 @@ struct AppInventory: Encodable {
 
     func text(_ i18n: I18n) -> String {
         var lines = [String]()
-        if incomplete { lines.append(i18n.translate("App inventory is incomplete. Removal is unavailable.")) }
+        if incomplete { lines.append(i18n.translate("App inventory is incomplete. Some actions may be unavailable.")) }
+        for path in skippedLinkedFolders { lines.append(i18n.format("Skipped linked folder %s", JSON.text(path))) }
         if apps.isEmpty && !incomplete { lines.append(i18n.translate("No installed apps found.")) }
         for app in apps {
             lines.append("\(JSON.text(app.path))  \(JSON.text(app.bundleID))")

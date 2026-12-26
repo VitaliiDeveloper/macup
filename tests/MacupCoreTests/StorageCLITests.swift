@@ -3,6 +3,7 @@ import XCTest
 
 extension EventsTests {
     private var diskCheck: [String] { ["check", "--only", "check.disk", "--skip", "clean.reports", "--json", "--events"] }
+    private var binary: URL { Bundle(for: EventsTests.self).bundleURL.deletingLastPathComponent().appendingPathComponent("macup") }
 
     private func stub(_ name: String, _ script: String) throws {
         let path = home + "/bin/" + name
@@ -12,7 +13,6 @@ extension EventsTests {
 
     private func cli(_ arguments: [String], status: Int32, interruptWait: Bool = false, badTemp: Bool = false,
                      invalidPath: Bool = false) throws -> (output: String, error: String) {
-        let binary = Bundle(for: EventsTests.self).bundleURL.deletingLastPathComponent().appendingPathComponent("macup")
         let process = Process(), output = Pipe(), error = Pipe()
         process.executableURL = binary
         process.arguments = arguments
@@ -169,6 +169,51 @@ extension EventsTests {
         let refused = try cli(diskCheck, status: 1)
         XCTAssertEqual(try object(refused.output)["code"] as? String, "busy")
         XCTAssertEqual(try String(contentsOfFile: pid, encoding: .utf8), "999999\n")
+    }
+
+    func testInterruptDuringScheduleRepairWaitsForBootstrapRetry() throws {
+        let plist = URL(fileURLWithPath: try Env(["HOME": home]).schedPlist)
+        try FileManager.default.createDirectory(at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let current = "<array><string>\(Schedule.escaped(binary.path))</string></array>"
+        try current.replacingOccurrences(of: "<array>", with: Schedule.bashArray).write(to: plist, atomically: true, encoding: .utf8)
+        try stub("ps", #"echo stopping-tools >> "$HOME/calls""#)
+        try stub("launchctl", """
+            case "$1" in
+                bootout)
+                    echo bootout >> "$HOME/calls"
+                    kill -TERM "$PPID"
+                    /bin/sleep 0.2 ;;
+                bootstrap)
+                    if [ ! -f "$HOME/retry" ]; then
+                        echo failed >> "$HOME/calls"
+                        : > "$HOME/retry"
+                        exit 1
+                    fi
+                    echo bootstrap >> "$HOME/calls" ;;
+                *) echo "$1" >> "$HOME/calls"; exit 1 ;;
+            esac
+            """)
+        try assertStopped(cli(diskCheck, status: 130).output)
+        XCTAssertEqual(try String(contentsOfFile: home + "/calls", encoding: .utf8), "bootout\nfailed\nbootstrap\n")
+        XCTAssertEqual(try String(contentsOf: plist, encoding: .utf8), current)
+    }
+
+    func testInterruptedRepairWarnsWhenEveryReloadFails() throws {
+        let plist = URL(fileURLWithPath: try Env(["HOME": home]).schedPlist)
+        try FileManager.default.createDirectory(at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let legacy = Schedule.bashArray + "<string>\(Schedule.escaped(binary.path))</string></array>"
+        try legacy.write(to: plist, atomically: true, encoding: .utf8)
+        try stub("defaults", "exit 1")
+        try stub("launchctl", """
+            echo "$1" >> "$HOME/calls"
+            [ "$1" = bootout ] || exit 1
+            kill -TERM "$PPID"
+            /bin/sleep 0.2
+            """)
+        let result = try cli(diskCheck + ["--lang", "en"], status: 130)
+        try assertStopped(result.output)
+        XCTAssertTrue(result.error.contains("launchd did not take the updated schedule"))
+        XCTAssertEqual(try String(contentsOfFile: home + "/calls", encoding: .utf8), "bootout\nbootstrap\nbootstrap\nload\n")
     }
 
     func testInterruptDuringMissingScheduleWarning() throws {

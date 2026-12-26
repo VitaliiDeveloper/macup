@@ -136,6 +136,7 @@ public enum Schedule {
         defer { free(resolved) }
         guard String(cString: resolved) == SelfPath.executable() else { return }
         let launchctl = Launchctl(env: env, shell: shell)
+        Interrupt.check()
         if program.bash {
             guard replace(env.schedPlist, with: plist.replacingOccurrences(of: bashArray, with: "<array>")) else { return }
         } else {
@@ -148,9 +149,15 @@ public enum Schedule {
                 return
             }
         }
+        // Once unloaded, the job is invisible to the next repair's launchctl print.
+        Interrupt.hold()
+        let wasStoppingTools = Interrupt.stopToolsOnSignal(false)
         launchctl.unload()
-        if launchctl.load(retry: true) { return }
-        say("launchd did not take the updated schedule; it applies after the next login.")
+        if !launchctl.load(retry: true) {
+            say("launchd did not take the updated schedule; it applies after the next login.")
+        }
+        Interrupt.stopToolsOnSignal(wasStoppingTools)
+        Interrupt.release()
     }
 
     /// By rename from a file of its own, so two first runs at once never leave a half-written plist.

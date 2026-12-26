@@ -6,7 +6,7 @@
 
 Open Terminal and run the first check as yourself.
 
-**A plain `macup check` can start Claude’s configured MCP servers. Before a prompt, it can also permanently delete old reports and trim history or `schedule.log`.** The command below skips server probes and report cleanup for this run.
+**A plain `macup check` can start Claude’s configured MCP servers. Before a prompt, it can also permanently delete old reports and trim history or `schedule.log`.** The command below skips server probes and report cleanup for this run. Copy the whole line, including `clean.reports` at the end.
 
 ```bash
 macup check --skip check.mcp,clean.reports

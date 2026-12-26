@@ -29,6 +29,8 @@ private struct DuplicateFile {
         var info = stat()
         guard fstat(descriptor, &info) == 0, ReviewedTrash.Stamp(info) == stamp,
               info.st_blocks == item.allocatedBytes / 512 else { return false }
+        let forkSize = fgetxattr(descriptor, XATTR_RESOURCEFORK_NAME, nil, 0, 0, 0)
+        guard forkSize == 0 || (forkSize < 0 && errno == ENOATTR) else { return false }
         return withUnsafeTemporaryAllocation(of: CChar.self, capacity: Int(MAXPATHLEN)) { buffer in
             fcntl(descriptor, F_GETPATH, buffer.baseAddress!) == 0 && strcmp(buffer.baseAddress!, item.path) == 0
         }

@@ -60,6 +60,51 @@ final class DuplicatesTests: XCTestCase {
         XCTAssertTrue(scanner.duplicates(scope: root + "/missing").incomplete)
     }
 
+    func testResourceForksExcludePairsEvenWithEmptyDataForks() throws {
+        for (name, contents) in [("a", "hello"), ("b", "hello"), ("empty", ""), ("blank", "")] {
+            try file(name, contents)
+            try file(name + "/..namedfork/rsrc", "unique-" + name)
+        }
+        let report = try walker().duplicates(scope: root) { descriptor, buffer, count in
+            XCTFail("Files with resource forks should be skipped before reading data")
+            return read(descriptor, buffer, count)
+        }
+        XCTAssertTrue(report.incomplete)
+        XCTAssertTrue(report.groups.isEmpty)
+    }
+
+    func testResourceForkAndDeniedAttributeCheckKeepVerifiedPeers() throws {
+        guard geteuid() != 0 else { throw XCTSkip("Permission tests require a non-root account") }
+        let first = try file("first"), second = try file("second")
+        try file("forked")
+        try file("forked/..namedfork/rsrc")
+        let denied = try file("denied")
+        let permissions = Process()
+        permissions.executableURL = URL(fileURLWithPath: "/bin/chmod")
+        permissions.arguments = ["+a", "everyone deny readextattr", denied]
+        try permissions.run()
+        permissions.waitUntilExit()
+        XCTAssertEqual(permissions.terminationStatus, 0)
+        let report = try walker().duplicates(scope: root)
+        XCTAssertTrue(report.incomplete)
+        XCTAssertEqual(report.groups.map { $0.items.map(\.path) }, [[first, second]])
+    }
+
+    func testResourceForkAddedDuringComparisonInvalidatesMatch() throws {
+        try file("a")
+        try file("b")
+        var reads = 0
+        let report = try walker().duplicates(scope: root) { descriptor, buffer, count in
+            let received = read(descriptor, buffer, count)
+            reads += 1
+            if reads == 2 { XCTAssertEqual(fsetxattr(descriptor, XATTR_RESOURCEFORK_NAME, "new", 3, 0, 0), 0) }
+            return received
+        }
+        XCTAssertEqual(reads, 2)
+        XCTAssertTrue(report.incomplete)
+        XCTAssertTrue(report.groups.isEmpty)
+    }
+
     func testHardLinksCountOnceAndClonesAreIndependent() throws {
         let source = try file("source")
         let alias = root + "/hard link"

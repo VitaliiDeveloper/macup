@@ -42,6 +42,7 @@ extension Leftovers {
         var containerIDs: Set<String>?
         public internal(set) var orphans: [Orphan] = []
         public internal(set) var data: [AppData] = []
+        var trashMoves: [(source: String, target: String)] = []
         /// O_ALLOW: the only paths a picked leftover may move to the Trash.
         public internal(set) var allow = ""
         public let interactive: Bool

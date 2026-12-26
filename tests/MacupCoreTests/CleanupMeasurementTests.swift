@@ -128,6 +128,42 @@ extension FailClosedTests {
         XCTAssertFalse(exists(home + "/.Trash"))
     }
 
+    func testTrashRootRenamedAfterMeasurementIsNotACleanup() throws {
+        write(".Trash/file", String(repeating: "x", count: 8192))
+        folder("tmp")
+        tool("du", #"""
+        /usr/bin/du "$@" || exit 1
+        echo called >> "$TMPDIR/calls"
+        if [[ $(/usr/bin/wc -l < "$TMPDIR/calls") -eq 2 && "$2" == "$HOME/.Trash" ]]; then /bin/mv "$2" "$HOME/rescued"; fi
+        """#)
+        tool("rm", "exit 1")
+        try checkPick("clean.trash", source: "empty|" + home + "/.Trash", action: "delete", reason: .failed)
+        XCTAssertTrue(exists(home + "/rescued/file"))
+        XCTAssertFalse(exists(home + "/.Trash"))
+    }
+
+    func testMissingOptionalPathsAndMeasuredZeroByteRemoval() throws {
+        let cache = home + "/Library/Caches"
+        folder("Library/Caches/empty")
+        write(cache + "/known", String(repeating: "x", count: 8192))
+        write(cache + "/file", "")
+        tool("rm", #"[[ . -ef "$HOME/Library/Caches" && "$2" == ./known ]] || exit 1; exec /bin/rm "$@""#)
+        tool("du", #"""
+        /usr/bin/du "$@" || exit 1
+        if [[ "$2" == "$HOME/Library/Caches/file" ]]; then /bin/mv "$2" "$HOME/rescued"; fi
+        """#)
+        let run = try makeRun(["clean"])
+        run.register(task: "clean.test", level: 1, label: "Empty", kb: 0, kind: .empty, paths: cache + "/missing\n" + cache + "/empty")
+        run.register(task: "clean.test", level: 1, label: "Group", kb: 8, kind: .rm, paths: cache + "/known\n" + cache + "/missing")
+        run.register(task: "clean.test", level: 1, label: "Remove", kb: 0, kind: .rm, paths: cache + "/file")
+        for index in run.candidates.list.indices { Cleanup.execute(run, index) }
+        XCTAssertEqual(run.outcomes.map(\.outcome), [.cleaned, .cleaned, .failed])
+        XCTAssertEqual(run.freed, 8)
+        XCTAssertFalse(exists(cache + "/known"))
+        XCTAssertTrue(exists(cache + "/empty"))
+        XCTAssertTrue(exists(home + "/rescued"))
+    }
+
     func testMixedTrashCountsOnlyConfirmedMovesEvenWhenDuPrintsPartialOutput() throws {
         let cache = home + "/Library/Caches"
         write(cache + "/locked/stays", String(repeating: "x", count: 16384))
@@ -286,6 +322,36 @@ extension FailClosedTests {
         }
     }
 
+    func testAgentAndDataPicksCountTheUpdaterAndEmptyParentOnce() throws {
+        let parent = home + "/Library/Application Support/Example"
+        let program = parent + "/Updater/tool"
+        let agent = ["Label": "com.example.updater", "Program": program]
+        write(program, String(repeating: "x", count: 8192))
+        folder("Library/LaunchAgents")
+        try PropertyListEncoder().encode(agent).write(to: URL(fileURLWithPath: home + "/Library/LaunchAgents/com.example.updater.plist"))
+        for name in ["codesign", "launchctl", "pgrep"] { tool(name, "exit 1") }
+        tool("mkdir", #"[[ "$2" == "$HOME/.Trash" ]] || exit 1; exec /bin/mkdir "$@""#)
+        let run = try makeRun(["clean", "--only", "clean.orphan_agents,clean.orphan_data"])
+        Leftovers.registerCandidates(run)
+        XCTAssertEqual(run.candidates.list.map(\.task), ["clean.orphan_agents", "clean.orphan_data"])
+        for index in run.candidates.list.indices { Cleanup.execute(run, index) }
+        XCTAssertEqual(run.outcomes.map(\.outcome), [.cleaned, .cleaned])
+        XCTAssertEqual(run.outcomes.map(\.kb), [8, 0])
+        XCTAssertEqual(run.trashed, 8)
+        XCTAssertTrue(exists(home + "/.Trash/Updater/tool"))
+        XCTAssertTrue(Leftovers.isEmptyFolder(home + "/.Trash/Example"))
+
+        let otherRun = try makeRun(["clean"])
+        Leftovers.state(otherRun).data = Leftovers.state(run).data
+        Leftovers.state(otherRun).allow = parent
+        XCTAssertEqual(Leftovers.removeData(otherRun, 0).status, 1)
+
+        let state = Leftovers.state(run)
+        state.data = [Leftovers.AppData(vendor: "com.example", name: "Example", paths: parent + "/missing")]
+        state.allow += parent + "/missing\n"
+        XCTAssertEqual(Leftovers.removeData(run, 0).status, 1)
+    }
+
     func testDirectTrashCountsAParentAndItsChildOnce() throws {
         let run = try makeRun(["clean"])
         let cache = home + "/Library/Caches/parent"
@@ -315,6 +381,35 @@ extension FailClosedTests {
         XCTAssertEqual(run.outcomes.first?.outcome, .failed)
         XCTAssertEqual(run.trashed, 0)
         XCTAssertFalse(run.didClean)
+
+        try FileManager.default.moveItem(atPath: home + "/rescued", toPath: container + "/Data")
+        write(container + "/extra", String(repeating: "y", count: 4096))
+        Cleanup.execute(run, 0)
+        XCTAssertEqual(run.outcomes.last?.outcome, .partial)
+        XCTAssertEqual(run.trashed, 4)
+        XCTAssertTrue(exists(home + "/rescued/file"))
+        XCTAssertFalse(exists(container + "/extra"))
+    }
+
+    func testContainerMoveWithRefusedLinkCountsOnlyMovedData() throws {
+        let container = home + "/Library/Containers/dev.example.test"
+        write(container + "/Data/file", String(repeating: "x", count: 8192))
+        write(container + "/" + Leftovers.containerMarker)
+        write("keep", String(repeating: "y", count: 16384))
+        try FileManager.default.createSymbolicLink(atPath: container + "/link", withDestinationPath: home + "/keep")
+        tool("mdfind", "exit 0")
+        let run = try makeRun(["clean"], config: "dev_container_prefixes = dev.example\n")
+        run.register(task: "clean.dev_containers", level: 3, label: "Test", kb: 8, kind: .cmd, paths: "devc:" + container, manual: true)
+        Cleanup.execute(run, 0)
+        Cleanup.execute(run, 0)
+        XCTAssertEqual(run.outcomes.map(\.outcome), [.partial, .failed])
+        XCTAssertEqual(run.outcomes.map(\.kb), [8, 0])
+        XCTAssertEqual(run.trashed, 8)
+        XCTAssertEqual(run.freed, 0)
+        XCTAssertTrue(exists(home + "/.Trash/dev.example.test/Data/file"))
+        XCTAssertTrue(exists(container + "/" + Leftovers.containerMarker))
+        XCTAssertTrue(Run.isSymlink(container + "/link"))
+        XCTAssertTrue(exists(home + "/keep"))
     }
 
     func testCleanupRejectsOutOfRangeMeasurements() throws {

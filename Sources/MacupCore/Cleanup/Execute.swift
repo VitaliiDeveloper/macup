@@ -101,9 +101,9 @@ extension Cleanup {
         case .empty, .rm, .trash:
             var removed = false, listed = false
             var movedPaths: [String] = []
-            func canRemove(_ path: String) -> Bool {
+            func canRemove(_ path: String, optional: Bool = false) -> Bool {
                 let status = run.safePaths.pathStatus(path)
-                if status == ENOENT, candidate.kind != .trash || movedPaths.contains(where: { Bash.starts(path + "/", $0 + "/") }) { return false }
+                if status == ENOENT, optional || movedPaths.contains(where: { Bash.starts(path + "/", $0 + "/") }) { return false }
                 if status == ELOOP || status == EINVAL || !run.safePaths.allowsLocation(path) {
                     run.log.append("macup refused to remove: \(path)\n")
                     refused = true
@@ -123,9 +123,9 @@ extension Cleanup {
                     let measured = Size.walk(path)
                     before = measured.newest == Int.max ? nil : measured.kb
                 } else {
-                    before = run.cleanupKB(path)
+                    before = run.cleanupKB(path, missingIsZero: false)
                 }
-                guard canRemove(path) else { continue }
+                guard canRemove(path, optional: candidate.kind != .trash && before == nil) else { continue }
                 let targets: [String]
                 if candidate.kind == .empty {
                     guard Run.isDirectory(path),

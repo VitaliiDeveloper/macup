@@ -47,16 +47,18 @@ extension Leftovers {
                   sudoInTrash(["mv", "-n", path, name]),
                   fstatat(trash, name, &moved, AT_SYMLINK_NOFOLLOW) == 0,
                   moved.st_dev == source.st_dev, moved.st_ino == source.st_ino else { return false }
-            return sudoInTrash(["chown", "-R", "-P", "-h", String(getuid()), name])
+            guard sudoInTrash(["chown", "-R", "-P", "-h", String(getuid()), name]) else { return false }
+        } else if !Cleanup.move(run, path, to: target) {
+            // macOS keeps a container folder itself; what is inside can go
+            guard Bash.starts(path, home + "/Library/Containers/") || Bash.starts(path, home + "/Library/Group Containers/"), Run.isDirectory(path) else { return false }
+            guard let entries = try? FileManager.default.contentsOfDirectory(atPath: path), !entries.isEmpty, mkdir(target, 0o700) == 0 else { return false }
+            for entry in entries {
+                if !Cleanup.move(run, path + "/" + entry, to: target + "/" + entry) { return false }
+            }
+            return isEmptyFolder(path)
         }
-        if Cleanup.move(run, path, to: target) { return true }
-        // macOS keeps a container folder itself; what is inside can go
-        guard Bash.starts(path, home + "/Library/Containers/") || Bash.starts(path, home + "/Library/Group Containers/"), Run.isDirectory(path) else { return false }
-        guard let entries = try? FileManager.default.contentsOfDirectory(atPath: path), !entries.isEmpty, mkdir(target, 0o700) == 0 else { return false }
-        for entry in entries {
-            if !Cleanup.move(run, path + "/" + entry, to: target + "/" + entry) { return false }
-        }
-        return isEmptyFolder(path)
+        state(run).trashMoves.append((path, target))
+        return true
     }
 
     /// A folder macup cannot read counts as not empty: 2.9 took it for empty, so a root-only vendor folder went to the Trash
@@ -134,15 +136,18 @@ extension Leftovers {
             return (2, nil)
         }
         var freed: Int64 = 0
-        var moved: [String] = [], failed = false
+        var moved = false, failed = false
         for path in Bash.lines(data.paths) where !path.isEmpty {
-            if moved.contains(where: { Bash.starts(path + "/", $0 + "/") }) { continue }
-            let before = run.cleanupKB(path)
-            guard toTrash(run, path) else { failed = true; continue }
-            moved.append(path)
+            let before = run.cleanupKB(path, missingIsZero: false)
+            // An earlier pick can take the same folder. A missing child must also exist at that move's destination.
+            let covered = before == nil && run.safePaths.pathStatus(path) == ENOENT && state.trashMoves.contains { move in
+                Bash.starts(path + "/", move.source + "/") && run.safePaths.pathStatus(move.target + Cleaners.after(move.source, path)) == 0
+            }
+            guard covered || toTrash(run, path) else { failed = true; continue }
+            moved = true
             freed = Size.addingKB(freed, run.recoveredKB(path, since: before)) ?? freed
         }
-        guard !moved.isEmpty else { return (1, nil) }
+        guard moved else { return (1, nil) }
         guard failed else { return (0, freed) }
         run.out.warn("%s: some files could not be moved (see the report)", label)
         return (Cleanup.partly, freed)
@@ -165,18 +170,23 @@ extension Leftovers {
             run.out.info("%s: still in use, skipped", name)
             return (2, nil)
         }
-        let size = run.cleanupKB(container), target = Cleanup.freeTrashName(run, name)
         let entries = ["*", ".[!.]*", "..?*"].flatMap { Names.glob(container, $0) }.filter { basename($0) != containerMarker }
-        guard !entries.isEmpty else {
+        let size = run.cleanupKB(container), target = Cleanup.freeTrashName(run, name)
+        guard entries.contains(where: { run.safePaths.pathStatus($0) == 0 }) else {
             run.log.append("macup found nothing to move: \(container)\n")
             return (1, nil)
         }
         guard (mkdir(run.env.home + "/.Trash", 0o700) == 0 || errno == EEXIST), mkdir(target, 0o700) == 0 else { return (1, nil) }
-        var status: Int32 = 0
+        var moved = 0
         for entry in entries {
-            if !Cleanup.move(run, entry, to: target + "/" + basename(entry)) { status = 1 }
+            if Cleanup.move(run, entry, to: target + "/" + basename(entry)) { moved += 1 }
         }
-        return (status, run.recoveredKB(container, since: size, missingIsZero: false))
+        guard moved > 0 else { return (1, nil) }
+        let recovered = run.recoveredKB(container, since: size, missingIsZero: false)
+        guard moved < entries.count else { return (0, recovered) }
+        run.out.warn("%s: some files could not be moved (see the report)", name)
+        // A refused entry may have disappeared during du. Only the new Trash folder can confirm how much went there.
+        return (Cleanup.partly, min(recovered, run.cleanupKB(target) ?? 0))
     }
 
     /// What macOS keeps in a container it made; an emptied container still has it.

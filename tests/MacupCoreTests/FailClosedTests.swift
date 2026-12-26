@@ -148,10 +148,12 @@ final class FailClosedTests: AIChatsTestCase {
     }
 
     func testHistoryTrimKeepsSymlinkTarget() throws {
+        let environment = try Env(["HOME": home, "TMPDIR": home])
         let contents = "one\ntwo\nthree\n"
         write("original", contents)
-        try FileManager.default.createSymbolicLink(atPath: home + "/history", withDestinationPath: home + "/original")
-        Tidy.trim(home + "/history", keep: 1)
+        try FileManager.default.createDirectory(atPath: environment.stateDir, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(atPath: environment.history, withDestinationPath: home + "/original")
+        Tidy.trim(environment.history, keep: 1, env: environment)
         XCTAssertEqual(try String(contentsOfFile: home + "/original", encoding: .utf8), contents)
     }
 

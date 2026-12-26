@@ -60,6 +60,8 @@ What is inside goes. macOS keeps the empty folder and its `.com.apple.containerm
 
 At the start of `check`, `apps`, `update`, `clean` and `all`, macup permanently removes old reports and legacy report logs and clears stale temporary files from interrupted runs. This also happens with `--only` and on scheduled checks. When `schedule.log` exceeds 400 lines, macup keeps the last 200. When history exceeds 1,000 lines, it keeps the last 500 before adding the current run.
 
+Automatic report removal and log or history trimming skip symbolic links anywhere below your home folder and files with more than one hard link. New reports and history entries can still be written through linked folders.
+
 Add `clean.reports` to `skip` to keep those files and lines. For example, `skip = check.mcp, clean.reports` also skips server probes. `skip = clean.*` skips the whole cleanup group. For one run, use `--skip clean.reports` or `--skip 'clean.*'`. **New reports, history entries and scheduled output can still accumulate.** The separate [reports clean command](usage.md#reports-and-history) can still delete reports.
 
 `macup apps` requests the app update check even with `skip = update.apps` or `skip = update.*`. It respects report cleanup skips.

@@ -35,7 +35,11 @@ public final class Events {
         }
     }
 
-    /// The only line of a run that never began: busy (with the run that holds the lock), sudo, unknown_task or no_temp.
+    func stopped(freeKB: Int64, outcomes: String) {
+        end("{\"event\":\"stopped\",\"free_kb\":\(freeKB),\"outcomes\":\(outcomes)}")
+    }
+
+    /// The only line of a refused run: busy (with the run that holds the lock), sudo, unknown_task or no_temp.
     public static func refused(code: String, message: String, pid: String?, holder: RunLock.About?) -> String {
         var line = "{\"event\":\"refused\",\"code\":\"\(code)\",\"message\":\"\(JSON.text(message))\""
         if let pid {

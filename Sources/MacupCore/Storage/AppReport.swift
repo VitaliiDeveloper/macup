@@ -38,16 +38,16 @@ struct AppInventory: Encodable {
     func text(_ i18n: I18n) -> String {
         var lines = [String]()
         if incomplete { lines.append(i18n.translate("App inventory is incomplete. Some actions may be unavailable.")) }
-        for path in skippedLinkedFolders { lines.append(i18n.format("Skipped linked folder %s", JSON.text(path))) }
+        for path in skippedLinkedFolders { lines.append(i18n.format("Skipped linked folder %s", JSON.quoted(path))) }
         if apps.isEmpty && !incomplete { lines.append(i18n.translate("No installed apps found.")) }
         for app in apps {
-            lines.append("\(JSON.text(app.path))  \(JSON.text(app.bundleID))")
+            lines.append("\(JSON.quoted(app.path))  \(JSON.text(app.bundleID))")
             if !app.vendor.isEmpty { lines.append("  " + i18n.format("Vendor group %s", app.vendor)) }
             if let running = app.running { lines.append("  " + i18n.translate(running ? "Running" : "Not running")) }
             else { lines.append("  " + i18n.translate("Running state unknown")) }
             if app.protected { lines.append("  " + i18n.translate("Protected or unsupported app")) }
-            for path in app.privilegedServices { lines.append("  " + i18n.format("Privileged service %s", JSON.text(path))) }
-            for path in app.uninstallers { lines.append("  " + i18n.format("Vendor uninstaller %s", JSON.text(path))) }
+            for path in app.privilegedServices { lines.append("  " + i18n.format("Privileged service %s", JSON.quoted(path))) }
+            for path in app.uninstallers { lines.append("  " + i18n.format("Vendor uninstaller %s", JSON.quoted(path))) }
             for item in app.related {
                 let label: String
                 switch item.kind {
@@ -55,7 +55,7 @@ struct AppInventory: Encodable {
                 case .vendor: label = i18n.translate("Vendor data")
                 case .data: label = i18n.translate(item.selectable ? "Optional app data" : "App data")
                 }
-                lines.append("  \(label)  \(JSON.text(item.path))")
+                lines.append("  \(label)  \(JSON.quoted(item.path))")
             }
         }
         return lines.joined(separator: "\n")

@@ -8,17 +8,33 @@ A program that shows macup's results its own way (a menu bar app, a GUI) needs n
 
 1. `macup check --json` lists what can be cleaned, each item with a stable `key`.
 2. Your program shows the choice to the person.
-3. `macup clean --pick key,… --json` cleans exactly those items and asks nothing.
+3. **`macup clean --pick key,… --json` acts without confirmation.** Send only nonempty keys the person approved. Keep only the matching cleanup tasks in `--only` and preserve `--skip` and `--enable`. Never turn storage paths or review tokens into picks.
+
+**If nobody selected anything, skip the command.** Omitting `--pick` entirely can run ordinary cleanup. An empty value selects nothing. A trailing `--pick` also selects nothing on its own. If another option follows `--pick` directly, macup takes that option as a key.
 
 Add `--events` to either command to get the run as it goes, one JSON object per line: [events.md](events.md).
+
+## Invoking a bundled executable
+
+For a host app, use the absolute path to the executable inside the bundle. Pass arguments separately. Keep the user's valid absolute `HOME`, set `MACUP_BY=app` for history, disconnect stdin and read stdout and stderr separately without a terminal. A minimal system `PATH` is enough to start. macup normally adds common tool directories. Installed tools, permissions and [network access](safety.md) affect coverage.
+
+Use this invocation set for an integration.
+
+- `version`, `tasks --json`, `history --json` and `reports --json` for context.
+- `check --json` (optionally `--deep`), `apps --json` and **explicitly approved** `clean --pick KEY --json`. See [events](events.md#example-with-a-bundled-executable) for progress and cancellation.
+- [Standalone storage commands](storage.md) with `--json`. Require a separate user decision before `storage trash`.
+
+Leave self-update, self-uninstall and schedule installation to the owner of the installation. The caller is responsible for restricting the commands it launches. Keep paths, reports and tokens out of diagnostics.
 
 ## Commands
 
 | Command | What it prints |
 |---|---|
 | `macup check --json` | One object, [below](#the-check-object) |
-| `macup clean --pick key,… --json` | Cleans exactly the items with these keys, opt-in and aggressive ones too, runs no update and no check, and prints the same object with [`outcomes`](#what-a-pick-returns) |
-| `macup all --json`, `update`, `clean` | The same object after the run; `cleanable` is empty |
+| `macup check --deep --json` | Adds [storage](#storage-results) to the check result |
+| `macup storage … --json` | One [standalone reply](#storage-results). No event stream |
+| `macup clean --pick key,… --json` | Attempts only the selected items, including opt-in and aggressive ones. Skips updates. Checks can run if you include them in `--only`. Returns the same object with [`outcomes`](#what-a-pick-returns) |
+| `macup all --json`, `update`, `clean` | **Can install updates or permanently delete files.** The same object after the run with an empty `cleanable` |
 | `macup apps --json` | The object of a check with nothing to clean, and `updates`: which apps that update themselves are behind (`items`, with `via`), which could not be compared (`not_compared`) and every app with its state (`apps`). The fields: [events.md](events.md#new-fields-of-the-result) |
 | `macup tasks --json` | Every task: `id`, `group`, `default`, `on`, `text`; and the path of the config |
 | `macup history --json` | The runs of `history.csv` as objects, with `trashed_kb`, `by` (`app`, `schedule`, `terminal`) and `report` |
@@ -27,6 +43,8 @@ Add `--events` to either command to get the run as it goes, one JSON object per 
 
 ## The check object
 
+Size fields ending in `_kb` count 1,024-byte units. The [storage fields](#storage-results) use bytes.
+
 | Field | What it holds |
 |---|---|
 | `free_kb`, `total_kb` | Disk space after the run |
@@ -34,7 +52,7 @@ Add `--events` to either command to get the run as it goes, one JSON object per 
 | `could_free_kb`, `could_free_more_kb`, `to_trash_kb` | What a plain clean could delete; what more a higher level or a pick could; what a plain clean would move to the Trash. Busy items are left out |
 | `updated`, `skipped_open` | What was updated; apps skipped because they were open |
 | `needs_attention` | Warnings from the health checks |
-| `failed_steps` | Number of failed update, cleanup, report or history steps |
+| `failed_steps` | Number of failed steps, including incomplete deep scans and report or history writes |
 | `report` | The report's path, empty on write failure; `log` is the same path (the command output is at the end of the report) |
 | `items` | Every line of the run with its `section`, `kind` (`ok`, `info`, `warn`, `fail`), `text` and `details` |
 | `cleanable` | Every item that can be cleaned, [below](#cleanable-items) |
@@ -61,17 +79,87 @@ A key that is no longer there is reported and the exit status is 3. `outcomes` s
 
 | `result` | Meaning |
 |---|---|
-| `cleaned` | |
+| `cleaned` | The selected action completed |
 | `partial` | Part of it stayed: chat sessions in use, what macOS would not let macup move or delete, or what macup never deletes |
-| `skipped` | |
-| `failed` | |
+| `skipped` | The item stayed in place, for example because it was in use |
+| `failed` | The action failed. Check the report before retrying |
 | `gone` | No item has this key any more |
 
 `trashed_kb` went to the Trash and is not in `freed_kb`.
+
+## Storage results
+
+```bash
+macup storage scan "$HOME/Downloads" --json
+macup storage duplicates "$HOME/Downloads" --json
+macup storage apps --json
+```
+
+Check the exit status and stderr even with `--json`. Standalone syntax errors can leave stdout empty (2). A review refusal can return `{"selections":[]}` (2 for invalid paths or paths outside the scope, otherwise 3). On interruption (130), Trash reports completed outcomes. Other storage commands may return no object.
+
+Scan and duplicate replies wrap the report in `storage`. Deep checks add that same field to the existing schema 1 result only when requested. An ordinary check omits it. The [group lists, limits and exclusions](storage.md) differ by command. No storage finding goes into `cleanable`, cleanup estimates or ordinary history.
+
+Example scan excerpt with the home shortened to `/fixture`. This shows one group and one file. Use a JSON parser to preserve spaces, tabs, line breaks and Unicode in paths.
+
+```json
+{
+  "storage": {
+    "scope": "/fixture/Downloads",
+    "incomplete": false,
+    "groups": [{
+      "group": "children",
+      "scope": "/fixture/Downloads",
+      "incomplete": false,
+      "truncated": false,
+      "logical_bytes": 7,
+      "allocated_bytes": 4096,
+      "items": [{
+        "path": "/fixture/Downloads/Example.dmg",
+        "logical_bytes": 7,
+        "allocated_bytes": 4096,
+        "modified": 1700000000
+      }]
+    }],
+    "matched_logical_bytes": 7,
+    "matched_allocated_bytes": 4096
+  }
+}
+```
+
+| Field | How to use it |
+| --- | --- |
+| `scope`, `group` | Absolute scan or group root and stable group name. The deep project group can include external roots. Each duplicate set has its own `duplicates` group |
+| `incomplete` | Check both report and group. Keep verified entries on exit 3. Missing data cannot establish a decrease |
+| `truncated` | Only the item list hit a limit. Group totals still count all measured matches |
+| `logical_bytes`, `allocated_bytes` | File length (`st_size`) and allocation (`st_blocks × 512`), in bytes. Folder totals include descendant files and folder allocation. Duplicate totals include all members |
+| `modified` | Unix time in whole seconds |
+| `matched_logical_bytes`, `matched_allocated_bytes` | Combined scan filters before caps, counting overlap once |
+| `private_state_excluded` | When true, `--changes` omitted macup's state directory |
+| `baseline_missing`, `delta_bytes` | First comparable sample has `baseline_missing: true`. Later samples report a signed allocation change, including zero. If both fields are absent, do not infer a comparison |
+
+### App inventory and reviewed moves
+
+An empty inventory looks like `{"apps":[],"incomplete":false,"skipped_linked_folders":[]}`. Each app has `path`, `bundle_id`, `vendor`, `executable`, `protected`, `privileged_services`, `uninstallers` and `related`. Missing `running` means unknown. A related item has `path`, `kind` (`data`, `vendor` or `shared`) and `selectable`. Linked reporting folders can be skipped without making the inventory incomplete. A selectable item still needs [fresh validation](storage.md#inspect-installed-apps).
+
+```bash
+macup storage review "$HOME/Downloads" --file "$HOME/Downloads/Example.dmg" --json
+```
+
+Both review commands can write a key. On success expect `selections` in request order, with the owner last for apps. Example with the token redacted.
+
+```json
+{"selections":[{"path":"/fixture/Downloads/Example.dmg","token":"REDACTED"}]}
+```
+
+**Show each original path and get approval first.** Pass only approved tokens to [`storage trash`](storage.md#move-only-what-you-reviewed) with `--json`. Read each `outcomes` entry independently, even on exit 3. `result` is `trashed`, `refused` or `failed`. The optional `reason` is a machine code such as `changed`, `collision` or `app_refused`. A refused token can have an empty path. A failed move can have a destination. Preserve that location for [recovery](storage.md#recover-a-move).
+
+```json
+{"outcomes":[{"path":"/fixture/Downloads/Example.dmg","result":"trashed","destination":"/fixture/.Trash/Example.dmg"},{"path":"","result":"refused","reason":"invalid_token"}]}
+```
 
 ## Stability
 
 - `--pick` asks nothing: the program that calls it shows the choice to the person first.
 - Texts come in the language of `--lang` or the config.
-- Every object has `"schema": 1`. New fields may be added, and the number changes only when an existing field does.
+- Maintenance results, tasks, history and reports use `"schema": 1`. Accept added fields. Event envelopes and standalone storage replies need their own parsing.
 - Exit status: [Usage → Exit status](usage.md#exit-status).

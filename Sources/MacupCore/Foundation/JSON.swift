@@ -26,6 +26,8 @@ public enum JSON {
 }
 
 extension JSON {
+    static func quoted(_ value: String) -> String { "\"\(text(value))\"" }
+
     /// A string as JSON escapes it, line breaks and tabs kept as \n and \t: for text whose lines matter (a failed command's
     /// first lines). `str` stays as 2.9 wrote it.
     public static func text(_ text: String) -> String {

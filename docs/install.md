@@ -4,13 +4,15 @@
 
 ## Requirements
 
-- **macOS 13 Ventura or later**, on Apple silicon or Intel: macup is one universal binary. The tests run on macOS 15 and 26 on Apple silicon; macOS 13 and 14 and Intel Macs are built for but not tested.
+- **macOS 13 Ventura or later**, on Apple silicon or Intel: macup is one universal binary. The CI suite targets macOS 15 and 26 on Apple silicon and 15 on Intel. The matrix does not cover macOS 13 or 14.
 - **macOS 12 or older:** the installer and `self-update` install or keep macup 2.9.2, the last version that runs there; the Homebrew formula requires macOS 13. The installer refuses other systems.
 - `curl`, which ships with macOS, for the installer and `self-update`.
 - Optional: `git`, also from the Command Line Tools. Stale build folders are offered only when git can tell that it tracks no file in them. Claude Code worktrees are offered only with git.
 - Optional: the tools macup updates (Homebrew, `mas`, Claude Code, npm, …). Missing ones are skipped.
 
 ## Installer (recommended)
+
+**This downloads and runs a script.** [Read the installer](../install.sh) first. It can replace old copies and edit your shell startup file. To [skip server probes](../README.md#macup), type `n` at the first check prompt and press Return. Typing `no` or pressing Return alone starts the check.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/VitaliiDeveloper/macup/main/install.sh | bash
@@ -57,9 +59,13 @@ This needs Xcode 16 or later, or its Command Line Tools. `./install.sh` in a che
 
 ## Update or remove
 
+**This downloads and replaces the executable if a newer version is available.**
+
 ```bash
 macup self-update
 ```
+
+**This removes the CLI and its local files, including storage comparisons and the review key.** Save any reports you need first. Existing tokens will stop working. Press Return at confirmation to cancel. For other apps, see [storage inventory](storage.md#inspect-installed-apps).
 
 ```bash
 macup uninstall

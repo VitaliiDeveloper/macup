@@ -4,7 +4,7 @@
 
 Start with `macup check`. It lists what can be cleaned: caches by level, `safe` first, then `standard` and `aggressive`, then caches cleaned only when you pick them (the Trash, simulator runtimes, …), then leftovers of deleted apps, containers, worktrees, AI chats, editor workspace data and programs left running. Then it lets you pick: numbers (`1,3` or `2-5`), a level (`standard` takes what `macup clean --level standard` would), or Enter for nothing. Leftovers, containers, worktrees, AI chats, editor workspace data and programs left running are taken only by their own number ([details](what-it-cleans.md#only-after-macup-check-never-with-enable)).
 
-Every run ends with a summary and saves a report to `~/Library/Logs/macup/`:
+`check`, `apps`, `update`, `clean` and `all` normally save a summary and [report](#reports-and-history) in `~/Library/Logs/macup/`. This example shows a cleanup.
 
 ![macup clean: what each cleaner freed, then the summary with freed space and free disk space](images/summary.svg)
 
@@ -14,34 +14,44 @@ Plain `macup` opens a menu:
 
 ## Commands
 
+Run as yourself. **A check can query update services and start configured Claude MCP servers.** Use `macup check --skip check.mcp` to skip those server probes. This still checks for updates. Other run commands also perform checks unless filtered. See [network access and local writes](safety.md) and [what each cleanup task removes](what-it-cleans.md).
+
 | Command | What it does |
 |---|---|
-| `macup` | Interactive menu (outside a terminal it only prints help) |
+| `macup` | Interactive menu. Outside a terminal it prints help and exits 2 |
 | `macup check` | Check updates, health and security, list what can be cleaned, let you pick |
-| `macup apps` | Which apps outside Homebrew and the App Store are outdated, up to date or unknown, and why. Only looks: it installs nothing, and other command words on the line are ignored |
-| `macup all` | Updates + cleanup up to your level + checks |
-| `macup update` | Updates + checks |
-| `macup clean` | Cleanup + checks |
-| `macup last` | Print the latest report |
+| `macup check --deep` | Add a [home and project scan](storage.md#add-a-scan-to-a-check) to the check. Press Return on an empty choice to finish without cleanup |
+| `macup storage scan "$HOME/Downloads"` | [Inspect one folder](storage.md) without a check. Add `--changes` to save local totals |
+| `macup storage duplicates "$HOME/Downloads"` | Compare matching files. No copy is chosen for you |
+| `macup storage apps` | List installed apps and related data locally |
+| `macup storage review`, `review-app`, `trash` | [Review a file](storage.md#review-a-file) or [an installed app](storage.md#inspect-installed-apps). Review can write a key. **[Trash moves reviewed items without asking](storage.md#move-only-what-you-reviewed)** |
+| `macup apps` | Check app update feeds and catalogs for apps outside Homebrew and the App Store. Installs nothing |
+| `macup all` | **Installs updates and can permanently delete files** up to your configured level |
+| `macup update` | **Installs updates** via [supported tools](updates.md). Some installers need a password |
+| `macup clean` | **Can permanently delete files without asking.** Default level is `safe` unless configured otherwise |
+| `macup last` | Read the latest report without the command output |
 | `macup history` | Trends across runs: free space, swap, battery, freed space |
-| `macup reports` | How many reports there are, their size, the oldest and newest. `macup reports clean` removes them all (asks first; `--yes` does not ask), `macup reports open` shows the folder in Finder |
+| `macup reports` | List local reports and sizes. `macup reports open` creates the folder if needed and opens Finder. **`macup reports clean` permanently removes reports** after confirmation. Return cancels, `--yes` bypasses confirmation. History stays separate |
 | `macup tasks` | Every task id and whether it is on |
-| `macup config` | Create or open the config file |
-| `macup lang [en\|uk\|ru]` | Change the interface language |
+| `macup config` | Create [settings](configuration.md) if missing and open your editor in Terminal |
+| `macup lang [en\|uk\|ru]` | Save the language in settings, for example `macup lang uk`. Use `--lang uk` for one run |
 | `macup schedule [weekly\|daily\|off]` | Optional: run `macup check` on a schedule, with a notification. Without a word it shows the current state |
-| `macup self-update` | Install the latest macup from GitHub |
-| `macup uninstall` | Remove macup and everything it made |
+| `macup self-update` | Download and replace macup with a newer GitHub release. Homebrew users get instructions instead |
+| `macup uninstall` | **Removes macup and its settings, reports, history, review key and schedule.** [Read before confirming](install.md#update-or-remove) |
 | `macup help` · `macup version` | Help · version |
 
 ## Options
 
+These are run options. [Standalone storage commands](storage.md) take a smaller set. Legacy spellings include `-n` or `--dry-run` for `check`, `run` for `all`, `--no-clean` for `update` and `--no-update` for `clean`. The last three modes can make changes.
+
 | Option | What it does |
 |---|---|
+| `--exclude-dir PATH` | Repeat for existing absolute folders on deep scans, `storage scan`, `duplicates` or file `review`. **Does not protect against cleanup** |
 | `--level safe\|standard\|aggressive` | What `clean` and `all` may remove (default: `safe`) |
 | `--deep` | Also list the largest folders, old and big files in Downloads, project build artifacts (`node_modules`, `Pods`, `.build`, Rust and Maven `target`, Gradle `build`, `.next`, `.venv`). On its own (`macup --deep`) it is a deep check |
 | `--skip id,…` | Skip tasks for this run. Groups work: `'clean.*'` |
 | `--only id,…` | Run only these tasks |
-| `--enable id,…` | Turn on opt-in tasks for this run, e.g. `--enable clean.trash` |
+| `--enable id,…` | Turn on named opt-in tasks for this run. **Enabling Trash cleanup at the aggressive level can permanently empty it** |
 | `--lang en\|uk\|ru` | Language for this run |
 | `--no-color` | Plain output |
 | `--quiet` | Print only the summary; the rest is in the report |
@@ -49,44 +59,45 @@ Plain `macup` opens a menu:
 | `--pick key,…` | Clean exactly these items of `macup check --json`, without asking |
 | `--events` | With `--json`: one JSON object per line while the run goes ([events.md](events.md)) |
 | `--notify` | Show a macOS notification when something needs attention (the schedule uses it) |
-| `--yes` | `uninstall` without the question |
+| `--yes` | Skip confirmation for `uninstall` or `reports clean` |
 
 Quote task groups in zsh: `--skip 'clean.*'`.
 
 ## Examples
 
 ```bash
-macup check                         # see what's up; pick items to clean or press Enter to skip
-macup all                           # update everything, clean the safe level
-macup clean --level standard        # also Gradle, Maven, Docker, old Node/Ruby/Python patches
-macup update --skip update.mas      # updates without the App Store
-macup check --only check.security   # only the security checks
-macup check --deep                  # find what fills the disk
-macup all --no-color                # from a script: plain `macup` only prints help there
-macup check --json                  # everything a check found, for a script or another program
-macup clean --enable clean.stale_artifacts --level standard   # also stale build folders in projects
-macup schedule weekly               # optional: a check every Monday at 10:00, with a notification
+macup tasks                         # find task names
+macup check --only clean.spm        # preview just the SwiftPM cache
+macup check --skip check.mcp --json # inspect without a cleanup prompt
+macup last                          # read the most recent report
 ```
+
+**Back up first.** In the preview above, press Return on an empty choice. If the cache is small or missing, you may see no entry.
+
+- `macup clean --only clean.spm` clears an eligible SwiftPM cache **without a selection prompt**. The next build may need to download packages.
+- `macup update --skip update.mas` **installs updates** except the App Store task. `macup all` also runs cleanup.
+
+An interrupted or failed operation can leave earlier changes in place. Check the report before retrying. macup cannot roll back installations or restore permanently deleted data.
 
 ## Exit status
 
 | Code | Meaning |
 |---|---|
 | `0` | The run finished |
-| `1` | Unknown command, macup is already running, or no temporary file can be made |
+| `1` | Unknown command, busy lock, sudo refusal, setup error or a failed one-off command |
 | `2` | Bad arguments |
-| `3` | An update, cleanup, uninstall, report or history write failed |
-| `130` | Interrupted |
+| `3` | A step failed, a pick went missing, a scan was incomplete, or a storage action failed or was refused |
+| `130` | Interrupted (Control–C or SIGTERM during a run). A pending operation may need to finish |
 | `141` | The output lost its reader (`macup check \| head -1`) |
 
 Warnings from the health checks do not change it; read them from `--json` (`needs_attention`).
 
 ## Schedule (optional)
 
-macup runs only when you start it. `macup schedule weekly` (or `daily`) adds a LaunchAgent that runs `macup check --quiet --notify` at 10:00, on Mondays or every day. Scheduled checks [contact update services and test MCP servers](safety.md).
+There is no schedule by default. `macup schedule` shows its state. `macup schedule weekly` (or `daily`) adds a LaunchAgent that runs `macup check --quiet --notify` at 10:00, on Mondays or every day. Scheduled checks [contact update services and test MCP servers](safety.md).
 
 You get a notification only when something needs attention or more than 1 GB can be freed; `macup last` shows the report. `macup schedule off` removes it, and so does `macup uninstall`.
 
 ## Reports and history
 
-macup keeps its reports for `keep_reports_days` (30) and never more than `keep_reports` (20) runs, and removes its leftover temp files. `macup history` shows free space, swap and battery across runs.
+Reports can contain file names and tool output. By default macup keeps them for `keep_reports_days` (30) and never more than `keep_reports` (20) runs, and removes its leftover temp files. `macup history` shows free space, swap and battery across runs.

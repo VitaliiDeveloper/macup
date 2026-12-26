@@ -36,7 +36,7 @@ final class LeftoversTests: XCTestCase {
         chmod(container, 0o300)
         chmod(containers, 0o555)
         defer { chmod(containers, 0o755); chmod(container, 0o755) }
-        XCTAssertFalse(Leftovers.toTrash(run, container))
+        XCTAssertNil(Leftovers.toTrash(run, container))
         XCTAssertTrue(fm.fileExists(atPath: container + "/data"))
     }
 

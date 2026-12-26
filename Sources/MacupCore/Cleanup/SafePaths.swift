@@ -54,15 +54,16 @@ public struct SafePaths {
     func remove(_ path: String, shell: Shell, stderr: Shell.Out, onPartial: (() -> Void)? = nil) -> Bool {
         withParent(path) { parent, name in
             let target = "./" + name
+            // With -f, rm reports success even if the target vanished after the last check.
             guard let onPartial else {
-                guard let process = shell.spawn(["rm", "-rf", target], stderr: stderr, directory: parent) else { return false }
+                guard let process = shell.spawn(["rm", "-r", target], stdin: .null, stderr: stderr, directory: parent) else { return false }
                 return Shell.wait(process) == 0
             }
             // A recursive rm can fail after unlinking descendants. Drain -v without saving their names in memory or the log.
             var output: [Int32] = [0, 0]
             guard pipe(&output) == 0 else { return false }
             defer { close(output[0]) }
-            let process = shell.spawn(["rm", "-rfv", target], stdout: .fd(output[1]), stderr: stderr, directory: parent)
+            let process = shell.spawn(["rm", "-rv", target], stdin: .null, stdout: .fd(output[1]), stderr: stderr, directory: parent)
             close(output[1])
             guard let process else { return false }
             let prefix = (target + "/").utf8

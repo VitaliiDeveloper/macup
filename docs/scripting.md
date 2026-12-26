@@ -36,7 +36,7 @@ Leave self-update, self-uninstall and schedule installation to the owner of the 
 | `macup clean --pick key,… --json` | Acts on [current candidates](#cleanable-items) matching the keys, including opt-in and aggressive ones. Skips updates. Checks can run if you include them in `--only`. Returns the same object with [`outcomes`](#what-a-pick-returns) |
 | `macup all --json`, `update`, `clean` | **Can install updates or permanently delete files.** The same object after the run with an empty `cleanable` |
 | `macup apps --json` | The object of a check with nothing to clean, and `updates`: which apps that update themselves are behind (`items`, with `via`), which could not be compared (`not_compared`) and every app with its state (`apps`). The fields: [events.md](events.md#new-fields-of-the-result) |
-| `macup tasks --json` | Every task: `id`, `group`, `default`, `on`, `text`; and the path of the config |
+| `macup tasks --json` | Every task: `id`, `group`, `default`, `on`, `text`; and the path of the config. With `--only`, `clean.reports` can show `on: false` while old reports still expire. Use `--skip clean.reports` to stop automatic cleanup |
 | `macup history --json` | The runs of `history.csv` as objects, with `trashed_kb`, `by` (`app`, `schedule`, `terminal`) and `report` |
 | `macup reports --json` | `folder`, `count`, `kb`, and `reports`: each with `file`, `date`, `mode` and `kb` |
 | `macup check --json --events`, `macup clean --pick key,… --json --events` | One object per line as the run goes: `start`, `part`, `health`, `update`, `measuring`, `found`, `item`, and last `result` (the object below with `health`, `updates`, `unseen` and more detailed `outcomes`), `stopped` after SIGTERM (exit status 130) or `refused` when the run never began. The format: [events.md](events.md) |
@@ -90,7 +90,9 @@ An unmatched key gives `gone` and exit 3. Changes inside a folder can go undetec
 | `failed` | The action failed. Check the report before retrying |
 | `gone` | No item has this key any more |
 
-`trashed_kb` went to the Trash and is not in `freed_kb`.
+`freed_kb` excludes `trashed_kb`. For a Trash move, macup counts at most the smaller of the source and destination sizes. An incomplete measurement can leave a successful move with zero credit.
+
+If a folder loses all its entries before macup can list them, emptying that folder alone returns `failed`. If a listed entry disappears without a confirmed removal, macup leaves that folder's decrease out of `freed_kb`.
 
 ## Storage results
 

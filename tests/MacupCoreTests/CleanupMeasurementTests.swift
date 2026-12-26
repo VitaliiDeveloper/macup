@@ -13,13 +13,13 @@ extension FailClosedTests {
     }
 
     private func checkPick(_ task: String, source: String, action: String, expected: Cleanup.Outcome = .failed,
-                           reason: Cleanup.Reason = .notAllowed, freed: Int = 0) throws {
+                           reason: Cleanup.Reason? = .notAllowed, freed: Int = 0, trashed: Int = 0) throws {
         let binary = Bundle(for: FailClosedTests.self).bundleURL.deletingLastPathComponent().appendingPathComponent("macup").path
         let key = Candidates.key(task: task, source: source)
         let shell = Shell(env: try Env(["HOME": home, "TMPDIR": home + "/tmp", "PATH": home + "/bin", "MACUP_PATH": "keep",
                                         "MACUP_APPS": home + "/Apps", "MACUP_SYSLIB": home + "/SysLib", "MACUP_BY": "app"]))
         tool("pgrep", "exit 1")
-        tool("find", #"exec /usr/bin/find "$@""#)
+        if !exists(home + "/bin/find") { tool("find", #"exec /usr/bin/find "$@""#) }
         let response = shell.capture([binary, "clean", "--only", task, "--pick", key, "--json", "--events"])
         XCTAssertEqual(response.status, expected == .failed ? 3 : 0, response.output)
         func object(_ line: String) throws -> [String: Any] {
@@ -29,15 +29,15 @@ extension FailClosedTests {
         let result = try XCTUnwrap(events.last)
         XCTAssertEqual(result["event"] as? String, "result")
         XCTAssertEqual(result["failed_steps"] as? Int, expected == .failed ? 1 : 0)
-        let done = try XCTUnwrap(events.first { $0["state"] as? String == "done" })
+        let done = try XCTUnwrap(events.first { $0["event"] as? String == "item" && $0["state"] as? String == "done" })
         let outcome = try XCTUnwrap((result["outcomes"] as? [[String: Any]])?.first)
         for item in [done, outcome] {
             XCTAssertEqual(item["key"] as? String, key)
             XCTAssertEqual(item["result"] as? String, expected.rawValue)
-            XCTAssertEqual(item["reason"] as? String, reason.rawValue)
+            XCTAssertEqual(item["reason"] as? String, reason?.rawValue)
             XCTAssertEqual(item["action"] as? String, action)
-            XCTAssertEqual(item["kb"] as? Int, freed)
-            XCTAssertFalse((item["detail"] as? String ?? "").isEmpty)
+            XCTAssertEqual(item["kb"] as? Int, freed + trashed)
+            XCTAssertEqual((item["detail"] as? String ?? "").isEmpty, reason == nil)
         }
         let history = shell.capture([binary, "history", "--json"])
         XCTAssertEqual(history.status, 0)
@@ -45,7 +45,7 @@ extension FailClosedTests {
         XCTAssertEqual(last["by"] as? String, "app")
         for record in [result, last] {
             XCTAssertEqual(record["freed_kb"] as? Int, freed)
-            XCTAssertEqual(record["trashed_kb"] as? Int, 0)
+            XCTAssertEqual(record["trashed_kb"] as? Int, trashed)
         }
     }
 
@@ -84,6 +84,46 @@ extension FailClosedTests {
         try checkPick("clean.trash", source: "empty|" + home + "/.Trash", action: "delete", expected: .partial, freed: 8)
         XCTAssertFalse(exists(nest + "/free"))
         XCTAssertTrue(exists(nest + "/locked/keep"))
+    }
+
+    func testPartialEmptyExcludesSiblingMovedBeforeListingInEventsAndHistory() throws {
+        write(".Trash/sibling", String(repeating: "x", count: 16384))
+        write(".Trash/nest/moved", String(repeating: "x", count: 8192))
+        write(".Trash/nest/kept", String(repeating: "x", count: 4096))
+        folder("tmp")
+        tool("du", #"exec /usr/bin/du "$@""#)
+        tool("find", #"""
+        if [[ "$1" == "$HOME/.Trash" && "$2" == -mindepth ]]; then /bin/mv "$1/sibling" "$HOME/rescued"; fi
+        exec /usr/bin/find "$@"
+        """#)
+        tool("rm", #"""
+        [[ . -ef "$HOME/.Trash" && "$1" == -rv && "$2" == ./nest ]] || exit 1
+        /bin/mv ./nest/moved "$HOME/removed" && echo ./nest/moved
+        echo 'Permission denied' >&2
+        exit 1
+        """#)
+        try checkPick("clean.trash", source: "empty|" + home + "/.Trash", action: "delete", expected: .partial, freed: 8)
+        XCTAssertTrue(exists(home + "/rescued"))
+        XCTAssertTrue(exists(home + "/removed"))
+        XCTAssertTrue(exists(home + "/.Trash/nest/kept"))
+    }
+
+    func testEmptyDoesNotCreditAnAmbiguousDecreaseAfterListing() throws {
+        write(".Trash/sibling", String(repeating: "x", count: 16384))
+        write(".Trash/moved", String(repeating: "x", count: 8192))
+        tool("du", #"""
+        /usr/bin/du "$@" || exit 1
+        if [[ "$2" == "$HOME/.Trash" && -e "$2/sibling" ]]; then /bin/mv "$2/sibling" "$HOME/rescued"; fi
+        """#)
+        tool("rm", #"[[ . -ef "$HOME/.Trash" && "$2" == ./moved ]] && /bin/mv ./moved "$HOME/removed""#)
+        let run = try makeRun(["clean"])
+        run.register(task: "clean.trash", level: 3, label: "Trash", kb: 24, kind: .empty, paths: home + "/.Trash")
+        Cleanup.execute(run, 0)
+        XCTAssertEqual(run.outcomes.first?.outcome, .partial)
+        XCTAssertEqual(run.outcomes.first?.kb, 0)
+        XCTAssertEqual(run.freed, 0)
+        XCTAssertTrue(exists(home + "/rescued"))
+        XCTAssertTrue(exists(home + "/removed"))
     }
 
     func testFailedRecursiveEmptyNeedsEvidenceAndCompleteMeasurements() throws {
@@ -126,6 +166,88 @@ extension FailClosedTests {
         try checkPick("clean.editor_workspaces", source: Cleaners.itemsKey("ws|Code", workspace), action: "trash", reason: .failed)
         XCTAssertTrue(exists(home + "/rescued/state.vscdb"))
         XCTAssertFalse(exists(home + "/.Trash"))
+    }
+
+    func testShrinkingWorkspaceCountsOnlyItsTrashDestinationInEventsAndHistory() throws {
+        let workspace = home + "/Library/Application Support/Code/User/workspaceStorage/abc123"
+        write(workspace + "/workspace.json", #"{"folder":"file://\#(home)/gone"}"#)
+        write(workspace + "/state.vscdb", String(repeating: "x", count: 65536))
+        write(".Trash/abc123/previous", String(repeating: "y", count: 16384))
+        folder("tmp")
+        tool("du", #"""
+        /usr/bin/du "$@" || exit 1
+        if [[ "$2" == "$HOME/Library/"*/abc123 ]]; then
+            if [[ -e "$TMPDIR/measured" ]]; then /bin/mv "$2/state.vscdb" "$HOME/rescued"; fi
+            : > "$TMPDIR/measured"
+        fi
+        """#)
+        try checkPick("clean.editor_workspaces", source: Cleaners.itemsKey("ws|Code", workspace), action: "trash",
+                      expected: .cleaned, reason: nil, trashed: 4)
+        XCTAssertTrue(exists(home + "/rescued"))
+        XCTAssertTrue(exists(home + "/.Trash/abc123/previous"))
+        XCTAssertTrue(exists(home + "/.Trash/abc123 2/workspace.json"))
+        XCTAssertFalse(exists(workspace))
+    }
+
+    func testTrashContentsGoneAfterRegistrationAreNotACleanup() throws {
+        write(".Trash/file", String(repeating: "x", count: 16384))
+        folder("tmp")
+        tool("du", #"""
+        /usr/bin/du "$@" || exit 1
+        if [[ "$2" == "$HOME/.Trash" && -e "$2/file" ]]; then /bin/mv "$2/file" "$HOME/rescued"; fi
+        """#)
+        tool("rm", #": > "$HOME/attempted"; exit 1"#)
+        try checkPick("clean.trash", source: "empty|" + home + "/.Trash", action: "delete", reason: .failed)
+        XCTAssertTrue(exists(home + "/rescued"))
+        XCTAssertTrue(Leftovers.isEmptyFolder(home + "/.Trash"))
+        XCTAssertFalse(exists(home + "/attempted"))
+    }
+
+    func testTrashFileGoneWhenRemovalStartsEarnsNoCredit() throws {
+        write(".Trash/single", String(repeating: "x", count: 16384))
+        folder("tmp")
+        tool("du", #"exec /usr/bin/du "$@""#)
+        tool("rm", #"""
+        [[ . -ef "$HOME/.Trash" && "$2" == ./single ]] || exit 1
+        /bin/mv ./single "$HOME/rescued" || exit 1
+        exec /bin/rm "$@"
+        """#)
+        try checkPick("clean.trash", source: "empty|" + home + "/.Trash", action: "delete", reason: .failed)
+        XCTAssertTrue(exists(home + "/rescued"))
+    }
+
+    func testTrashEmptiedByAnotherProcessBeforeListingIsNotACleanup() throws {
+        write(".Trash/file", String(repeating: "x", count: 16384))
+        folder("tmp")
+        tool("du", #"exec /usr/bin/du "$@""#)
+        tool("find", #"""
+        if [[ "$1" == "$HOME/.Trash" && "$2" == -mindepth ]]; then /bin/mv "$1/file" "$HOME/rescued"; fi
+        exec /usr/bin/find "$@"
+        """#)
+        tool("rm", #": > "$HOME/attempted"; exit 1"#)
+        try checkPick("clean.trash", source: "empty|" + home + "/.Trash", action: "delete", reason: .failed)
+        XCTAssertTrue(exists(home + "/rescued"))
+        XCTAssertTrue(Leftovers.isEmptyFolder(home + "/.Trash"))
+        XCTAssertFalse(exists(home + "/attempted"))
+    }
+
+    func testEmptyListingDistinguishesAZeroByteFileFromAnEmptyRoot() throws {
+        let cache = home + "/Library/Caches"
+        write(cache + "/file", "")
+        tool("find", #"""
+        if [[ "$1" == "$HOME/Library/Caches" && -e "$1/file" ]]; then /bin/mv "$1/file" "$HOME/rescued"; fi
+        exec /usr/bin/find "$@"
+        """#)
+        tool("rm", #": > "$HOME/attempted"; exit 1"#)
+        let run = try makeRun(["clean"])
+        run.register(task: "clean.test", level: 1, label: "Test", kb: 0, kind: .empty, paths: cache + "\n" + cache + "/missing")
+        Cleanup.execute(run, 0)
+        XCTAssertFalse(run.didClean)
+        XCTAssertTrue(exists(home + "/rescued"))
+        Cleanup.execute(run, 0)
+        XCTAssertEqual(run.outcomes.map(\.outcome), [.failed, .cleaned])
+        XCTAssertEqual(run.freed, 0)
+        XCTAssertFalse(exists(home + "/attempted"))
     }
 
     func testTrashRootRenamedAfterMeasurementIsNotACleanup() throws {
@@ -222,6 +344,27 @@ extension FailClosedTests {
         }
     }
 
+    func testTrashNeedsCompleteDestinationMeasurementsAndCannotExceedTheSource() throws {
+        let cache = home + "/Library/Caches"
+        let paths = ["failed", "truncated", "grew"].map { cache + "/" + $0 }
+        for path in paths { write(path + "/file", String(repeating: "x", count: 8192)) }
+        tool("du", #"""
+        case "$2" in
+            "$HOME/.Trash/failed") printf '4\t%s\n' "$2"; exit 1 ;;
+            "$HOME/.Trash/truncated") printf '4\t'; exit 0 ;;
+            "$HOME/.Trash/grew") printf '16\t%s\n' "$2"; exit 0 ;;
+        esac
+        exec /usr/bin/du "$@"
+        """#)
+        let run = try makeRun(["clean"])
+        for path in paths { run.register(task: "clean.test", level: 1, label: "Test", kb: 8, kind: .trash, paths: path) }
+        for index in run.candidates.list.indices { Cleanup.execute(run, index) }
+        XCTAssertEqual(run.outcomes.map(\.outcome), [.cleaned, .cleaned, .cleaned])
+        XCTAssertEqual(run.outcomes.map(\.kb), [0, 0, 8])
+        XCTAssertEqual(run.trashed, 8)
+        XCTAssertEqual(run.freed, 0)
+    }
+
     func testSuccessfulCommandCannotClaimAnUnmeasuredDecrease() throws {
         let cache = home + "/.npm"
         write(cache + "/keep", String(repeating: "x", count: 8192))
@@ -285,6 +428,21 @@ extension FailClosedTests {
         try checkPick("clean.orphan_data", source: "odata|" + cache, action: "trash", reason: .failed)
         XCTAssertTrue(exists(home + "/rescued/file"))
         XCTAssertFalse(exists(home + "/.Trash"))
+    }
+
+    func testShrinkingOrphanCountsOnlyMovedDataInEventsAndHistory() throws {
+        let cache = try orphanCache()
+        write(cache + "/extra", String(repeating: "y", count: 65536))
+        tool("du", #"exec /usr/bin/du "$@""#)
+        tool("mkdir", #"""
+        [[ "$2" == "$HOME/.Trash" ]] || exit 1
+        /bin/mv "$HOME/Library/Caches/com.example.gone/extra" "$HOME/rescued" || exit 1
+        exec /bin/mkdir "$@"
+        """#)
+        try checkPick("clean.orphan_data", source: "odata|" + cache, action: "trash", expected: .cleaned, reason: nil, trashed: 8)
+        XCTAssertTrue(exists(home + "/rescued"))
+        XCTAssertTrue(exists(home + "/.Trash/com.example.gone/file"))
+        XCTAssertFalse(exists(cache))
     }
 
     func testDeniedOrphanTrashCreationIncludesPermissionError() throws {
@@ -403,6 +561,27 @@ extension FailClosedTests {
         XCTAssertEqual(run.trashed, 4)
         XCTAssertTrue(exists(home + "/rescued/file"))
         XCTAssertFalse(exists(container + "/extra"))
+    }
+
+    func testContainerWithShrinkingChildCountsOnlyWhatReachedTrash() throws {
+        let container = home + "/Library/Containers/dev.example.test"
+        write(container + "/Data/file", String(repeating: "x", count: 8192))
+        write(container + "/Data/extra", String(repeating: "y", count: 16384))
+        write(container + "/" + Leftovers.containerMarker)
+        tool("mdfind", "exit 0")
+        tool("du", #"""
+        /usr/bin/du "$@" || exit 1
+        if [[ "$2" == "$HOME/Library/Containers/dev.example.test" && -e "$2/Data/extra" ]]; then /bin/mv "$2/Data/extra" "$HOME/rescued"; fi
+        """#)
+        let run = try makeRun(["clean"], config: "dev_container_prefixes = dev.example\n")
+        run.register(task: "clean.dev_containers", level: 3, label: "Test", kb: 24, kind: .cmd, paths: "devc:" + container, manual: true)
+        Cleanup.execute(run, 0)
+        XCTAssertEqual(run.outcomes.first?.outcome, .cleaned)
+        XCTAssertEqual(run.outcomes.first?.kb, 8)
+        XCTAssertEqual(run.trashed, 8)
+        XCTAssertTrue(exists(home + "/rescued"))
+        XCTAssertTrue(exists(home + "/.Trash/dev.example.test/Data/file"))
+        XCTAssertTrue(exists(container + "/" + Leftovers.containerMarker))
     }
 
     func testContainerMoveWithRefusedLinkCountsOnlyMovedData() throws {

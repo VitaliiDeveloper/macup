@@ -152,7 +152,7 @@ final class ExecTests: XCTestCase {
         Leftovers.state(run).allow = allowed.map { "\(root)/\($0)" }.joined(separator: "\n") + "\n"
         let swift = calls.map { call -> String in
             let parts = call.split(separator: "|").map(String.init)
-            return Leftovers.toTrash(run, call.isEmpty ? "" : "\(root)/\(parts[0])", sudo: parts.count > 1) ? "0" : "1"
+            return Leftovers.toTrash(run, call.isEmpty ? "" : "\(root)/\(parts[0])", sudo: parts.count > 1) == nil ? "1" : "0"
         }
         try? FileManager.default.moveItem(atPath: run.log.raw, toPath: root + "/raw")
         let raw = ["macup refused to move: ", "macup refused to move: H/data/../data/a", "macup refused to move: H/data/..", "macup refused to move: H/data/./a", "macup refused a symlink: H/link",

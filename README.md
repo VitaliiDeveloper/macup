@@ -73,7 +73,9 @@ To skip the server checks again, add `--skip check.mcp` each time you run `check
 | I want to… | Where to start |
 | --- | --- |
 | Check disk health, battery or security | [Read the checks](docs/checks.md) in `macup check` |
-| See large folders and the total size of old downloads | `macup check --deep --skip check.mcp` adds a [disk scan](docs/usage.md) to the usual check |
+| See large folders and the total size of old downloads | `macup check --deep --skip check.mcp` adds a [disk scan](docs/storage.md#add-a-scan-to-a-check) to the usual check |
+| Inspect one folder without running a check | [Scan Downloads, compare sizes or find duplicates](docs/storage.md) |
+| See what belongs to an installed app | [Inspect apps and review a move to the Trash](docs/storage.md#inspect-installed-apps) |
 | See which apps have updates | `macup apps` checks apps outside Homebrew and the App Store |
 | Update tools | `macup update` **installs updates** for [supported tools](docs/updates.md). macOS updates are reported only. |
 | Review old chats or project files | [See which items need their own number](docs/what-it-cleans.md#only-after-macup-check-never-with-enable) |

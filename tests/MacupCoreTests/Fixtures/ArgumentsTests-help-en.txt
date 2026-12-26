@@ -30,9 +30,9 @@ Storage (use absolute paths without symbolic links)
   Scan lists immediate contents, large files, old Downloads, installers and archives.
   With --changes, macup skips ~/Library/Application Support/macup and saves group totals there.
   Duplicates and apps only report findings. Allocated bytes may include shared blocks.
-  Review creates a local key and private tokens. Review-app includes the app and only
-  the related paths you name. Check each path before passing its token to trash.
-  Trash moves reviewed items in order. A failure leaves earlier moves in place.
+  Review creates a local key and private tokens that never expire. Review-app includes only
+  the app and the related paths you name. Check each path before passing its token to trash.
+  Trash moves items in order without asking. A failure leaves earlier moves in place.
   Storage commands accept --json, --lang and --no-color. They do not support --events.
 
 Options (combine with any run command)

@@ -26,10 +26,28 @@ public enum Help {
               macup uninstall    Видалити macup і все, що він створив; --yes без питання
               macup help         Ця довідка
 
+            Місце на диску (використовуй абсолютні шляхи без символічних посилань)
+              macup storage scan FOLDER [--exclude-dir FOLDER]... [--changes]
+              macup storage duplicates FOLDER [--exclude-dir FOLDER]...
+              macup storage apps
+              macup storage review FOLDER --file FILE [--file FILE]... [--exclude-dir FOLDER]...
+              macup storage review-app APP [--related PATH]...
+              macup storage trash TOKEN [--token TOKEN]...
+
+              scan показує вміст папки, великі файли, старі завантаження, інсталятори й архіви.
+              З --changes macup пропускає ~/Library/Application Support/macup і зберігає там підсумки груп.
+              duplicates і apps лише звітують. Різні файли можуть займати ті самі блоки на диску.
+              review створює локальний ключ і приватні токени без обмеження строку дії.
+              review-app вибирає програму й лише вказані супутні дані. Перевір кожен шлях.
+              trash переміщує вибране в Кошик по черзі без запиту. Помилка не скасовує попередніх дій.
+              Команди storage підтримують --json, --lang і --no-color. Опція --events недоступна.
+
             Опції (до будь-якої команди запуску)
               --level РІВЕНЬ     Що можуть видаляти clean/all: safe (типово), standard, aggressive
               --deep             Ще й найбільші папки, старі Downloads, артефакти збірки в проєктах
                                  (macup --deep без команди — глибока перевірка)
+              --exclude-dir ШЛЯХ Пропустити папку під час глибокої перевірки. Опцію можна повторювати.
+                                 Винятки для перевірки не захищають файли від очищення.
               --skip a,b         Пропустити задачі на цей запуск, напр. --skip update.brew,clean.*
               --only a,b         Виконати лише ці задачі, напр. --only check.*
               --enable a,b       Увімкнути вимкнені типово задачі на цей запуск, напр. --enable clean.trash
@@ -41,8 +59,8 @@ public enum Help {
               --pick КЛЮЧ,…      Почистити саме ці пункти з macup check --json (поле key), без питань
               --events           З --json: по JSON-об'єкту на рядок, поки йде перевірка чи чистка
 
-            Код виходу: 0 — готово · 3 — крок оновлення чи чистки не вдався · 2 — помилка в аргументах.
-            Без команди (all, update, clean) чи твого вибору після перевірки нічого не змінюється.
+            Код виходу: 0 — готово · 2 — хибні аргументи · 3 — помилка або неповний результат · 130 — перервано.
+            Після перевірки очищається лише вибране. Команди review і review-app нічого не переміщують.
             Рівні: safe — відновиться само · standard — перекачається · aggressive — програми можуть вийти з акаунта.
             Звіти: ~/Library/Logs/macup/
             Налаштування: \(conf)
@@ -71,10 +89,28 @@ public enum Help {
               macup uninstall    Удалить macup и всё, что он создал; --yes без вопроса
               macup help         Эта справка
 
+            Место на диске (используйте абсолютные пути без символических ссылок)
+              macup storage scan FOLDER [--exclude-dir FOLDER]... [--changes]
+              macup storage duplicates FOLDER [--exclude-dir FOLDER]...
+              macup storage apps
+              macup storage review FOLDER --file FILE [--file FILE]... [--exclude-dir FOLDER]...
+              macup storage review-app APP [--related PATH]...
+              macup storage trash TOKEN [--token TOKEN]...
+
+              scan показывает содержимое папки, большие файлы, старые загрузки, установщики и архивы.
+              С --changes macup пропускает ~/Library/Application Support/macup и сохраняет там итоги групп.
+              duplicates и apps только показывают результаты. Файлы могут занимать одни и те же блоки.
+              review создаёт локальный ключ и приватные токены без ограничения срока действия.
+              review-app выбирает приложение и только указанные данные. Проверьте каждый путь.
+              trash перемещает выбранное в Корзину по очереди без запроса. Ошибка не отменяет предыдущих действий.
+              Команды storage поддерживают --json, --lang и --no-color. Опция --events недоступна.
+
             Опции (к любой команде запуска)
               --level УРОВЕНЬ    Что могут удалять clean/all: safe (по умолчанию), standard, aggressive
               --deep             Ещё и самые большие папки, старые Downloads, артефакты сборки в проектах
                                  (macup --deep без команды — глубокая проверка)
+              --exclude-dir ПУТЬ Пропустить папку при глубокой проверке. Опцию можно повторять.
+                                 Исключения для проверки не защищают файлы от очистки.
               --skip a,b         Пропустить задачи в этом запуске, напр. --skip update.brew,clean.*
               --only a,b         Выполнить только эти задачи, напр. --only check.*
               --enable a,b       Включить выключенные по умолчанию задачи на этот запуск, напр. --enable clean.trash
@@ -86,8 +122,8 @@ public enum Help {
               --pick КЛЮЧ,…      Почистить именно эти пункты из macup check --json (поле key), без вопросов
               --events           С --json: по JSON-объекту на строку, пока идёт проверка или очистка
 
-            Код выхода: 0 — готово · 3 — шаг обновления или очистки не удался · 2 — ошибка в аргументах.
-            Без команды (all, update, clean) или вашего выбора после проверки ничего не меняется.
+            Код выхода: 0 — готово · 2 — неверные аргументы · 3 — ошибка или неполный результат · 130 — прервано.
+            После проверки очищается только выбранное. Команды review и review-app ничего не перемещают.
             Уровни: safe — восстановится само · standard — скачается заново · aggressive — приложения могут выйти из аккаунта.
             Отчёты: ~/Library/Logs/macup/
             Настройки: \(conf)
@@ -127,9 +163,9 @@ public enum Help {
               Scan lists immediate contents, large files, old Downloads, installers and archives.
               With --changes, macup skips ~/Library/Application Support/macup and saves group totals there.
               Duplicates and apps only report findings. Allocated bytes may include shared blocks.
-              Review creates a local key and private tokens. Review-app includes the app and only
-              the related paths you name. Check each path before passing its token to trash.
-              Trash moves reviewed items in order. A failure leaves earlier moves in place.
+              Review creates a local key and private tokens that never expire. Review-app includes only
+              the app and the related paths you name. Check each path before passing its token to trash.
+              Trash moves items in order without asking. A failure leaves earlier moves in place.
               Storage commands accept --json, --lang and --no-color. They do not support --events.
 
             Options (combine with any run command)

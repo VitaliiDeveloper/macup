@@ -62,7 +62,7 @@ If macup handles SIGTERM during startup, for example while waiting for the run l
 
 SIGTERM requests cancellation. During a check, macup tries to stop interruptible tools and any descendants it finds. It sends SIGTERM, then tries SIGKILL after a five-second grace period for signaled processes that are still running. Descendants that macup misses can keep running after `stopped`.
 
-A clean finishes its current item before stopping. Pending file operations, including [automatic retention](#example-with-a-bundled-executable), can finish first. If macup is reloading a repaired schedule, it waits for the reload attempts and reports any failure before stopping. A slow or stalled `launchctl` can delay that step indefinitely.
+A clean finishes its current item before stopping. Pending file operations, including [automatic retention](#example-with-a-bundled-executable), can finish first. If macup is reloading a repaired schedule, it waits for the reload attempts before stopping. It warns if all attempts to load the schedule fail. A slow or stalled `launchctl` can delay that step indefinitely.
 
 Continue reading until a terminal event arrives or the stream ends. `stopped` reports outcomes recorded so far. Earlier actions can remain in effect.
 

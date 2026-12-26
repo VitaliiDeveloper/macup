@@ -169,13 +169,46 @@ final class StorageFilterTests: XCTestCase {
         }
     }
 
+    func testReviewDeduplicatesOnlyIdenticalNormalizedExclusionBytes() throws {
+        let selected = try file(downloads + "/copy")
+        let excluded = downloads + "/café", alternate = downloads + "/cafe\u{301}"
+        try files.createDirectory(atPath: excluded, withIntermediateDirectories: false)
+        if !files.fileExists(atPath: alternate) {
+            try files.createDirectory(atPath: alternate, withIntermediateDirectories: false)
+        }
+        try files.createDirectory(atPath: home + "/.Trash", withIntermediateDirectories: false)
+        let service = ReviewedTrash(env: try Env(["HOME": home]))
+        let repeated = Array(repeating: excluded + "/.", count: 1_200)
+        let exclusions = try ScanExclusions(paths: repeated + [excluded + "//", alternate])
+        let expected = try service.review(scope: downloads, path: selected, exclusions: [excluded, alternate])
+        let selection = try service.reviewFiles(scope: downloads, paths: [selected], exclusions: exclusions)[0]
+        XCTAssertEqual(selection.token.utf8.count, expected.token.utf8.count)
+        XCTAssertEqual(service.consume(selection.token).result, "trashed")
+        XCTAssertEqual(try String(contentsOfFile: home + "/.Trash/copy", encoding: .utf8), "example")
+    }
+
+    func testReviewRefusesOversizedTokenWithoutDroppingDistinctExclusions() throws {
+        let selected = try file(downloads + "/copy")
+        try files.createDirectory(atPath: home + "/.Trash", withIntermediateDirectories: false)
+        let service = ReviewedTrash(env: try Env(["HOME": home]))
+        let directories = (0..<1_200).map { downloads + "/private-\($0)" }
+        for directory in directories { try files.createDirectory(atPath: directory, withIntermediateDirectories: false) }
+        let exclusions = try ScanExclusions(paths: directories)
+        XCTAssertThrowsError(try service.reviewFiles(scope: downloads, paths: [selected], exclusions: exclusions)) { error in
+            XCTAssertEqual((error as? ReviewedTrash.Failure)?.rawValue, "token_too_large")
+        }
+        XCTAssertTrue(files.fileExists(atPath: selected))
+        XCTAssertEqual(try files.contentsOfDirectory(atPath: home + "/.Trash"), [])
+    }
+
     func testReviewCarriesValidatedExclusionsThroughConsumption() throws {
         let selected = try file(downloads + "/copy")
         let excluded = downloads + "/private"
         try files.createDirectory(atPath: excluded, withIntermediateDirectories: false)
         try files.createDirectory(atPath: home + "/.Trash", withIntermediateDirectories: false)
         let service = ReviewedTrash(env: try Env(["HOME": home]))
-        let exclusions = try ScanExclusions(paths: [excluded + "/.", excluded + "//"])
+        try files.createDirectory(atPath: excluded + "2", withIntermediateDirectories: false)
+        let exclusions = try ScanExclusions(paths: [excluded + "2", excluded + "/.", excluded + "//"])
         let selections = try service.reviewFiles(scope: downloads, paths: [selected], exclusions: exclusions)
         try files.moveItem(atPath: excluded, toPath: excluded + ".saved")
         try files.createDirectory(atPath: excluded, withIntermediateDirectories: false)

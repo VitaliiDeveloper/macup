@@ -112,6 +112,8 @@ Only local regular files you own with a single link qualify. Personal review ref
 
 Both review commands can create a [private key](configuration.md#files-macup-makes), even if a later item fails. Each token authorizes one specific selection and has **no time limit**. Keep the key and tokens private. Do not paste tokens into logs, tickets or shell history. Discard unwanted tokens. No selection list is saved by macup.
 
+Each token can use up to half of the Mac’s command-line limit in bytes (`getconf ARG_MAX`). Each file token includes all its exclusions. Repeated paths count once if their UTF-8 bytes match after removing extra slashes and `.` components. Different spellings stay separate. If any token is too large, review exits with code 3 and `token_too_large`. It returns no tokens. Splitting the file list cannot shrink an individual token. Keep all required exclusions. If they do not fit, leave the file in place.
+
 ## Inspect installed apps
 
 ```bash
@@ -149,6 +151,8 @@ unset token
 ```
 
 Use `--token "$secondToken"` after the first token only for another deliberately reviewed item. A repeated token or malformed option rejects the command before any move. Keep related items before their app. Each move rechecks scope, exclusions, parent and item identities, file metadata and Trash. App moves also repeat app validation. A change or name collision can block a move. No permanent deletion fallback is used.
+
+The command, all tokens and your shell environment share the system limit. If the shell reports “argument list too long”, run the command above once per token. Never split a token. Check each outcome before continuing and skip items already moved. Keep the app last.
 
 **Read every outcome.** A refusal or failure gives exit 3. Other moves can succeed. On Control–C or SIGTERM, macup waits for the current move and reports completed outcomes before exiting 130. Checks and renames are separate operations. A crash or concurrent change can leave files in an unexpected location.
 

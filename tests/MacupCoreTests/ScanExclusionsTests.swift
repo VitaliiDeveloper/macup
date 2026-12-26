@@ -55,4 +55,17 @@ final class ScanExclusionsTests: XCTestCase {
         XCTAssertEqual(exclusions.paths.first?.utf8.map { $0 }, Array(directory.utf8))
         XCTAssertTrue(exclusions.excludes(directory))
     }
+
+    func testReplacementUnderRenamedParent() throws {
+        let parent = root + "/private", renamed = root + "/renamed"
+        let alias = files.fileExists(atPath: parent + "/CHILD") ? "CHILD" : "child"
+        let exclusions = try ScanExclusions(paths: [parent + "/" + alias + "/"])
+        try files.moveItem(atPath: parent, toPath: renamed)
+        try files.moveItem(atPath: renamed + "/child", toPath: renamed + "/old")
+        try files.createDirectory(atPath: renamed + "/child/new", withIntermediateDirectories: true)
+        XCTAssertTrue(exclusions.excludes(renamed + "/old/file"))
+        XCTAssertTrue(exclusions.excludes(renamed + "/child"))
+        XCTAssertTrue(exclusions.excludes(renamed + "/" + alias + "/new"))
+        XCTAssertFalse(exclusions.excludes(renamed))
+    }
 }

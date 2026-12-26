@@ -4,7 +4,7 @@
 
 You need **macOS 13 Ventura or later** on Apple silicon or Intel. [Install macup](#install-macup), then run the first check in Terminal as yourself.
 
-**A plain `macup check` can start Claude’s configured servers. Before a prompt, it can also permanently delete old reports and trim history or `schedule.log`.** The command below skips server probes and report cleanup for this run.
+**A plain `macup check` can start Claude’s configured servers. Before a prompt, it can also permanently delete old reports and trim history or `schedule.log`.** The command below skips server probes and report cleanup for this run. Copy the whole line, including `clean.reports` at the end.
 
 ```bash
 macup check --skip check.mcp,clean.reports

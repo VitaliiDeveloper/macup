@@ -84,11 +84,17 @@ During comparison macup asks macOS to avoid downloading cloud-only content. Only
 
 ## Add a scan to a check
 
+**An ordinary deep check can permanently delete old reports and stale temporary files and trim `history.csv` and `schedule.log` before any prompt.** Copy the whole command, including `clean.reports` at the end. It skips MCP server probes and automatic report cleanup for this run.
+
 ```bash
-macup check --deep --skip check.mcp
+macup check --deep --skip check.mcp,clean.reports
 ```
 
-`macup deep` and `macup --deep` also start a deep check. `-n` and `--dry-run` are aliases for `check`. Combining `--deep` with `update`, `clean` or `all` **still runs the requested updates or cleanup** and does not allow exclusions. Add `--skip check.mcp` to skip server probes each time. This is a [normal check](safety.md) with update queries, local caches, history and a report that can contain file names. **Press Return on an empty selection to leave without cleaning.** Storage results never create cleanup keys. Other tasks can still offer items independently.
+The check still queries update services, can refresh local caches, writes a new report that can contain file names, and appends a history entry. See [network access and local writes](safety.md#before-a-check).
+
+**At `Clean now?`, leave the line empty and press Return to skip the listed items.** Storage results never create cleanup keys. Other tasks can still offer items independently.
+
+`macup deep` and `macup --deep` also start a deep check. `-n` and `--dry-run` are aliases for `check`. Combining `--deep` with `update`, `clean` or `all` **still runs the requested updates or cleanup** and does not allow exclusions.
 
 | Group | Deep results |
 | --- | --- |

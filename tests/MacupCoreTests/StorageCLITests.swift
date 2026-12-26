@@ -65,6 +65,10 @@ extension EventsTests {
         }
         let invalid: [([String], String, [String], Int32, String)] = [
             (["check"], "--only", ["--wat"], 1, "bad_argument"),
+            (["check"], "--only", ["unexpected"], 1, "bad_argument"),
+            (["check"], "--only", ["--foo", "bar"], 1, "bad_argument"),
+            (["check"], "--lang", ["unexpected"], 2, "bad_argument"),
+            (["check"], "--only", ["--wat", "unexpected"], 1, "bad_argument"),
             (["check"], "--only", ["--skip", "bad"], 2, "unknown_task"),
             (["--wat"], "--skip", ["check"], 1, "bad_argument"),
             ([], "--level", ["--wat"], 2, "bad_argument"),

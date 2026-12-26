@@ -190,9 +190,14 @@ ev_lines "$work/evstop2.jsonl" "assert sum(line['event'] in ('result', 'stopped'
   && pass "--events and SIGTERM in a check: the running tool is stopped at once, a child that ignores SIGTERM too, stopped, 130" \
   || { fail "--events SIGTERM in a check (rc=$rc, took ${took}s)"; cat "$work/evstop2.jsonl"; /bin/kill -9 "$(cat "$home/su.sleep")" 2>/dev/null; }
 
+LK="$home/Library/Application Support/macup/lock"
+[ ! -e "$LK" ] && env "${ev_env[@]}" macup_run check --json --events --only clean.trash </dev/null >"$work/retry.jsonl" \
+  && ev_lines "$work/retry.jsonl" "assert lines[-1]['event'] == 'result'" && [ ! -e "$LK" ] \
+  && pass "check after SIGTERM can take and release the lock" || fail "check after SIGTERM"
+
 # --- a run that never began says why in one line
 # the holder lives until the test removes its file, however slow the runs below are
-LK="$home/Library/Application Support/macup/lock"; touch "$work/evhold"; (while [ -e "$work/evhold" ]; do sleep 0.2; done) & holder_pid=$!
+touch "$work/evhold"; (while [ -e "$work/evhold" ]; do sleep 0.2; done) & holder_pid=$!
 mkdir -p "$LK"; echo "$holder_pid" >"$LK/pid"; printf 'mode=clean\nby=terminal\nstarted=2026-12-03 14:02\n' >"$LK/run"
 env "${ev_env[@]}" macup_run check --json --events </dev/null >"$work/evbusy.jsonl" 2>/dev/null; rc=$?
 ev_lines "$work/evbusy.jsonl" "assert len(lines) == 1 and lines[0]['event'] == 'refused' and lines[0]['code'] == 'busy' and lines[0]['message'] and lines[0]['run'] == {'pid': $holder_pid, 'mode': 'clean', 'by': 'terminal', 'started': '2026-12-03 14:02'}, lines" \
@@ -214,6 +219,7 @@ workspace="$home/Library/Application Support/Code/User/workspaceStorage/abc123"
 only=clean.editor_workspaces,clean.trash
 env "${ev_env[@]}" macup_run check --only "$only" --json --events </dev/null >"$work/workspace.jsonl" || { fail "workspace check"; return 1; }
 key=$(ev_lines "$work/workspace.jsonl" '
+assert sum(line["event"] in ("result", "stopped", "refused") for line in lines) == 1
 found = [line for line in lines if line["event"] == "found"]
 assert sorted(item["task"] for item in found) == ["clean.editor_workspaces", "clean.trash"], found
 assert lines[-1]["event"] == "result" and lines[-1]["cleanable"] == [{field: value for field, value in item.items() if field != "event"} for item in found]

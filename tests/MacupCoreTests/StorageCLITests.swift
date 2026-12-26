@@ -86,6 +86,22 @@ extension EventsTests {
         }
     }
 
+    func testConsumedTrashAndStorageKeepMalformedArgumentRefusals() throws {
+        for words in [["check", "--skip", "trash", "--only", "storage"],
+                      ["clean", "--only", "clean.quicklook", "--pick", "storage", "--pick", "trash"]] {
+            for suffix in [[], ["--wat"]] {
+                let arguments = words + ["--json", "--events"] + suffix
+                for result in [try cli(arguments + [""], status: 1), try cli(arguments, status: 1, invalidByteAfter: "")] {
+                    XCTAssertTrue(result.error.isEmpty)
+                    XCTAssertTrue(result.output.hasSuffix("\n"))
+                    let refusal = try object(result.output)
+                    XCTAssertEqual(refusal["event"] as? String, "refused")
+                    XCTAssertEqual(refusal["code"] as? String, "bad_argument")
+                }
+            }
+        }
+    }
+
     private func checkRetention(_ arguments: [String], skip: String = "", keepsOld: Bool) throws {
         let env = try Env(["HOME": home])
         for directory in [env.confDir, env.logDir, env.stateDir, home + "/Apps"] {
@@ -219,6 +235,8 @@ extension EventsTests {
                       ["apps", "--only", "storage", "trash", "private-token"],
                       ["apps", "--only", "storage", "--skip", "trash", "private-token"],
                       ["apps", "--skip", "trash", "--only", "storage", "--json", "private-token"],
+                      ["check", "--skip", "trash", "--only", "storage", "", "private-token"],
+                      ["check", "--skip", "trash", "--only", "storage", "private-token\u{FFFD}"],
                       ["--only", "storage", "--skip", "--token", "private-token"],
                       ["help", "--only", "storage", "/private-path"],
                       ["help", "--only", "storage", "--json", "scan", "/private-path"],

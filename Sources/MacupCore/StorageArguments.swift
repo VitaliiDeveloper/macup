@@ -8,26 +8,21 @@ public enum StorageCommand: Equatable {
 }
 
 extension Arguments {
-    // Only a legacy run can consume "storage" as an invalid filter or setting. Never accept it as a pick.
+    // Legacy options consume the next word verbatim. Keep extra command words out of legacy dispatch and diagnostics.
     public static func isStorageRequest(_ argv: [String]) -> Bool {
         guard argv.contains("storage") else { return false }
         var words = argv[...]
-        var legacyRun = false
         while let word = words.popFirst() {
             switch word {
-            case "check", "-n", "--dry-run", "deep", "--deep", "clean", "--no-update", "update", "--no-clean", "all", "run": legacyRun = true
-            case "--pick":
-                guard let key = words.popFirst(), key != "storage" else { return true }
-            case _ where word.hasPrefix("--pick="): break
-            case "--yes", "-y", "--json", "--events", "-q", "--quiet", "--no-color", "--notify": break
-            case "--exclude-dir": _ = words.popFirst()
+            case "--skip", "--only", "--enable", "--level", "--lang", "--pick", "--exclude-dir": _ = words.popFirst()
+            case "check", "deep", "clean", "update", "all", "run": break
+            case "--last", "--history", "--reports", "--tasks", "--config", "--help", "-h", "--version", "-v": return true
             default:
-                let option = word.prefix { $0 != "=" }
-                guard ["--skip", "--only", "--enable", "--level", "--lang"].contains(option) else { return true }
-                if option == word { _ = words.popFirst() }
+                guard word.hasPrefix("-") else { return true }
+                if ["--token", "--related", "--file", "--changes"].contains(word.prefix { $0 != "=" }) { return true }
             }
         }
-        return !legacyRun
+        return false
     }
 
     static func parseStorage(_ argv: [String]) throws -> Arguments {

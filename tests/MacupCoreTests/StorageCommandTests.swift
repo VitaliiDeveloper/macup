@@ -31,6 +31,15 @@ final class StorageCommandTests: XCTestCase {
         XCTAssertTrue(try Arguments.parse(["apps"]).apps)
     }
 
+    func testStorageAsLegacyPickMatchesJoinedForm() throws {
+        for prefix in [[], ["clean"], ["check"], ["--no-update"], ["--pick", "missing"]] {
+            let arguments = try Arguments.parse(prefix + ["--pick", "storage"])
+            XCTAssertEqual(arguments, try Arguments.parse(prefix + ["--pick=storage"]))
+            XCTAssertEqual(arguments.action, "clean")
+            XCTAssertNil(arguments.storage)
+        }
+    }
+
     func testWholeStorageRequestIsRejectedBeforeLegacyOrDestructiveDispatch() {
         let invalid = [
             "storage", "storage garbage", "storage apps --events", "storage scan relative", "storage scan /one/../two",
@@ -43,7 +52,8 @@ final class StorageCommandTests: XCTestCase {
             "storage trash first --pick key", "storage trash first --yes", "storage trash first --events",
             "storage trash first --exclude-dir /one", "storage trash first uninstall", "storage scan /one clean",
             "storage apps update", "clean --pick storage apps", "uninstall --yes storage apps", "reports storage apps",
-            "clean --pick storage", "uninstall --yes --only storage", "self-update --skip storage", "check --pick storage",
+            "clean --pick storage trash first", "uninstall --yes --only storage", "self-update --skip storage",
+            "--pick storage --json scan /one", "check --pick storage review /one --file /one/file",
             "clean --only storage apps", "--only storage --json apps", "--skip --only storage apps", "check --lang storage apps",
             "--deep storage scan /one", "--only storage apps", "clean --token first", "uninstall --yes --file /one",
             "check --exclude-dir /one", "deep --exclude-dir relative", "deep --exclude-dir /one --pick key",

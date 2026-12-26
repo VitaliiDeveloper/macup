@@ -1,0 +1,353 @@
+"""Black-box storage checks for the binary selected by tests/run.sh."""
+
+import json
+import os
+from pathlib import Path
+import plistlib
+import subprocess
+import sys
+import time
+
+
+os.umask(0o077)
+work = Path(sys.argv[1]).resolve()
+tools = work / "storage-bin"
+home = work / "storage-home"
+library = home / "Library"
+state = library / "Application Support/macup"
+history = state / "history.csv"
+logs = library / "Logs/macup"
+downloads = home / "Downloads"
+trash = home / ".Trash"
+apps = home / "Applications"
+system = work / "storage-system"
+temp = work / "storage-tmp"
+home.mkdir(mode=0o700)
+for directory in (downloads, trash, apps, system, temp):
+    directory.mkdir(mode=0o700)
+
+# Only the wrapper's dirname and the fixture measurement use real tools.
+for name in ("dirname", "du"):
+    (tools / name).symlink_to("/usr/bin/" + name)
+processes = temp / "processes"
+processes.write_text("/sbin/launchd\n")
+probe = tools / "ps"
+probe.write_text('''#!/bin/sh
+[ "$*" = "-Aww -o comm=" ] || exit 1
+for staged in "$MACUP_APPS"/macup-recovery-*/Canvas.app; do
+    [ -d "$staged" ] || continue
+    if [ -f "$TMPDIR/block-restore" ]; then
+        set -C
+        echo replacement > "$MACUP_APPS/Canvas.app"
+    elif [ -f "$TMPDIR/pause" ]; then
+        : > "$TMPDIR/staged"
+        while [ -f "$TMPDIR/pause" ]; do /bin/sleep 0.02; done
+    fi
+done
+exec /bin/cat "$TMPDIR/processes"
+''')
+probe.chmod(0o700)
+wrapper = Path("tests/macup_run").resolve()
+env = dict(HOME=str(home), TMPDIR=str(temp), PATH=str(tools), MACUP_PATH="keep",
+           MACUP_APPS=str(apps), MACUP_SYSLIB=str(system), MACUP_LANG="en", MACUP_BY="app",
+           MACUP_BIN=str(Path(os.environ["MACUP_BIN"]).resolve()))
+
+
+def run(*args, status=0):
+    result = subprocess.run([wrapper, *args], env=env, cwd=home, stdin=subprocess.DEVNULL,
+                            capture_output=True, text=True, timeout=30, start_new_session=True)
+    if args[:2] == ("storage", "trash") and args[2] != "--file":
+        assert args[2] not in result.stderr + result.stdout
+    assert result.returncode == status, (args[:2], result.returncode, result.stderr)
+    return result.stdout
+
+
+def storage(*args, status=0):
+    return json.loads(run("storage", *args, "--json", status=status))
+
+
+def paths(group):
+    return [Path(item["path"]) for item in group["items"]]
+
+
+def groups(report):
+    return {group["group"]: group for group in report["groups"]}
+
+
+def events(*args, status=0):
+    lines = [json.loads(line) for line in run(*args, "--json", "--events", status=status).splitlines()]
+    assert lines[0]["event"] == "start" and lines[-1]["event"] == "result"
+    assert all(line["event"] not in ("result", "stopped", "refused") and "storage" not in line
+               for line in lines[:-1])
+    return lines[-1]
+
+
+private = downloads / "private"
+sibling = downloads / "private2"
+private.mkdir()
+sibling.mkdir()
+secret = private / "excluded-secret.dmg"
+secret.write_bytes(b"fixture")
+hidden = private / "hidden-large.pkg"
+with hidden.open("wb") as stream:
+    stream.truncate(2**30 + 2)
+link = downloads / "linked"
+link.symlink_to(private)
+original = downloads / "a"
+copy = downloads / "a copy"
+other = downloads / "other"
+original.write_bytes(b"fixture")
+copy.write_bytes(b"fixture")
+other.write_bytes(b"another")
+os.link(original, downloads / "alias")
+archive = sibling / " name 雪\tline\n.zip"
+archive.write_bytes(b"archive-data")
+installer = downloads / "large-installer.dmg"
+with installer.open("wb") as stream:
+    stream.truncate(2**30 + 1)
+os.utime(installer, (1700000000, 1700000000))
+exclude = ("--exclude-dir", private)
+check = ("check", "--only", "clean.trash,clean.quicklook", "--skip", "clean.quicklook")
+control = trash / "control"
+control.write_bytes(os.urandom(1024 * 1024))
+
+# A denied subtree must affect only explicit scans.
+private.chmod(0o100)  # Exclusion validation needs search access, enumeration needs read access.
+try:
+    plain = json.loads(run(*check, "--json"))
+    streamed = events(*check)
+    for result in (plain, streamed):
+        assert result["schema"] == 1 and "storage" not in result and result["failed_steps"] == 0
+        assert [item["task"] for item in result["cleanable"]] == ["clean.trash"]
+        assert installer.name not in Path(result["report"]).read_text()
+    assert "event" not in plain and "health" not in plain
+    assert "Deep scan" not in run(*check, "--no-color")
+    partial = events(*check, "--deep", status=3)
+    assert partial["failed_steps"] == 1 and partial["storage"]["incomplete"]
+    deep = json.loads(run(*check, "--deep", *exclude, "--json"))
+    final = events(*check, "--deep", *exclude)
+    for result in (deep, final):
+        report = result["storage"]
+        assert result["schema"] == 1 and report["scope"] == str(home) and not report["incomplete"]
+        assert list(groups(report)) == ["home", "application_support", "old_downloads", "large_files", "project_artifacts"]
+        assert paths(groups(report)["large_files"]) == paths(groups(report)["old_downloads"]) == [installer]
+        assert hidden.name not in json.dumps(result) and hidden.name not in Path(result["report"]).read_text()
+        assert [item["key"] for item in result["cleanable"]] == [plain["cleanable"][0]["key"]]
+    assert groups(deep["storage"])["large_files"] == groups(final["storage"])["large_files"]
+    assert "check+deep" in run("--deep", *check[1:], *exclude, "--no-color")
+finally:
+    private.chmod(0o700)
+assert installer.name not in history.read_text() and hidden.name not in history.read_text()
+assert not (state / "lock").exists()
+print("PASS ordinary and deep checks, task filters, schema 1 and final-only storage events")
+
+before = history.read_bytes()
+reports = set(logs.iterdir())
+for args in [
+    ("check", *exclude, *check[1:]),
+    ("check", "storage", "scan", downloads, *check[1:]), ("storage", "scan", downloads, "check"),
+    ("storage", "scan", downloads, "--only", "clean.trash"), ("storage", "scan", downloads, "--json", "--events"),
+    ("storage", "duplicates", downloads, "--changes"), ("storage", "scan", "relative"),
+    ("storage", "scan", downloads, "--exclude-dir", link), ("storage", "review", downloads),
+    ("storage", "apps", "--pick", "clean.trash:1"), ("storage", "trash", "--file", copy),
+]:
+    run(*args, status=2)
+rejected = json.loads(run(*check, "--deep", "--exclude-dir", link, "--json", "--events", status=2))
+assert rejected["event"] == "refused" and rejected["code"] == "bad_argument"
+assert history.read_bytes() == before and control.exists()
+print("PASS invalid exclusions, mixed commands and unsupported options fail before work")
+
+scan = ("scan", downloads, *exclude)
+report = storage(*scan, *exclude)["storage"]
+assert report["scope"] == str(downloads) and not report["incomplete"]
+assert hidden.name not in json.dumps(report) and secret.name not in json.dumps(report)
+found = groups(report)
+assert list(found) == ["children", "large_files", "old_downloads", "installers", "archives"]
+assert all(paths(found[name]) == [installer] for name in ("large_files", "old_downloads", "installers"))
+assert paths(found["archives"]) == [archive]
+assert found["large_files"]["items"][0]["modified"] == 1700000000
+assert report["matched_logical_bytes"] == sum(path.stat().st_size for path in (installer, archive))
+assert report["matched_allocated_bytes"] == sum(path.stat().st_blocks * 512 for path in (installer, archive))
+children = found["children"]
+assert children["logical_bytes"] == report["matched_logical_bytes"] + 3 * 7
+assert len(paths(children)) == 5 and sibling in paths(children) and link not in paths(children)
+assert all("key" not in item and "token" not in item for group in found.values() for item in group["items"])
+assert all(not group["items"] for group in storage("scan", private, *exclude)["storage"]["groups"])
+assert storage("scan", home / "missing", status=3)["storage"]["incomplete"]
+for language in ("en", "uk", "ru"):
+    output = run("storage", *scan, "--no-color", "--lang", language)
+    assert installer.name in output and secret.name not in output and "\x1b" not in output
+    assert "雪\\tline\\n.zip" in output
+
+many = home / "many"
+many.mkdir()
+for index in range(101):
+    (many / str(index)).write_bytes(b"x")
+capped = groups(storage("scan", many)["storage"])["children"]
+assert capped["truncated"] and len(capped["items"]) == 100 and capped["logical_bytes"] == 101
+assert paths(capped) == sorted(many.iterdir(), key=lambda path: (-path.stat().st_blocks, path.name))[:100]
+
+duplicates = ("duplicates", downloads, *exclude)
+matches = storage(*duplicates)["storage"]
+assert not matches["incomplete"]
+pair, = matches["groups"]
+assert pair["group"] == "duplicates" and pair["logical_bytes"] == 14
+assert set(paths(pair)) in ({copy, original}, {copy, downloads / "alias"})
+assert all("key" not in item and "token" not in item for item in pair["items"])
+other.chmod(0)
+try:
+    partial = storage(*duplicates, status=3)["storage"]
+    assert partial["incomplete"] and partial["groups"] == [pair]
+finally:
+    other.chmod(0o600)
+assert copy.read_bytes() == original.read_bytes() == secret.read_bytes() == b"fixture"
+assert other.read_bytes() == b"another" and archive.read_bytes() == b"archive-data"
+print("PASS scope, exclusions, unique filter totals, hard links and partial duplicate results")
+
+baseline = state / "storage-changes-v1.json"
+assert not baseline.exists()
+changes = (*scan, "--changes")
+initial = storage(*changes)["storage"]
+assert initial["private_state_excluded"] and all(group["baseline_missing"] for group in initial["groups"])
+assert not baseline.stat().st_mode & 0o077
+saved = baseline.read_bytes()
+assert b"Downloads" not in saved and b"installer" not in saved and str(home).encode() not in saved
+growth = downloads / "new.pkg"
+growth.write_bytes(os.urandom(16384))
+size = growth.stat().st_blocks * 512
+sibling.chmod(0)
+try:
+    partial = storage(*changes, status=3)["storage"]
+    assert partial["incomplete"] and all("delta_bytes" not in group for group in partial["groups"])
+    assert baseline.read_bytes() == saved
+finally:
+    sibling.chmod(0o700)
+assert groups(storage(*changes)["storage"])["installers"]["delta_bytes"] == size > 0
+growth.unlink()
+assert groups(storage(*changes)["storage"])["installers"]["delta_bytes"] == -size
+text = run("storage", *changes, "--no-color")
+assert "Skipped the private macup state folder." in text and "Change in allocated bytes: 0" in text
+assert groups(storage(*changes, "--exclude-dir", sibling)["storage"])["children"]["baseline_missing"]
+saved = baseline.read_bytes()
+baseline.chmod(0o644)
+try:
+    assert storage(*changes, status=3)["storage"]["incomplete"]
+    assert baseline.read_bytes() == saved
+finally:
+    baseline.chmod(0o600)
+assert storage(*scan)["storage"] == report and baseline.read_bytes() == saved
+print("PASS changes, signed byte deltas, different exclusions and failed persistence")
+
+
+def selections(*args):
+    return [(Path(item["path"]), item["token"]) for item in storage(*args)["selections"]]
+
+
+def restore(path, outcome):
+    destination = trash / path.name
+    assert outcome == dict(path=str(path), result="trashed", destination=str(destination))
+    assert not os.path.lexists(path) and destination.exists()
+    destination.rename(path)
+
+
+review = ("review", downloads, *exclude, "--file", copy)
+assert storage(*review, "--file", secret, status=3) == {"selections": []}
+assert storage(*review, "--file", original, status=3) == {"selections": []}
+selected = selections(*review, "--file", other)
+assert [path for path, _ in selected] == [copy, other] and copy.exists()
+copy_token, other_token = [token for _, token in selected]
+assert not run("storage", "trash", copy_token, "--token", "clean", "--json", status=2)
+assert copy.exists() and not (trash / copy.name).exists()
+other.unlink()
+other.write_bytes(b"changed")
+moved, refused = storage("trash", copy_token, "--token", other_token, status=3)["outcomes"]
+assert refused == dict(path=str(other), result="refused", reason="changed") and other.read_bytes() == b"changed"
+restore(copy, moved)
+assert copy.read_bytes() == original.read_bytes() == b"fixture"
+(_, token), = selections(*review)
+trash.rename(home / "aside")
+try:
+    refused, = storage("trash", token, status=3)["outcomes"]
+    assert refused["reason"] == "trash_unavailable" and copy.read_bytes() == b"fixture"
+finally:
+    (home / "aside").rename(trash)
+print("PASS explicit review, independent outcomes, changed files, missing Trash and manual restore")
+
+app = apps / "Canvas.app"
+cache = library / "Caches/com.example.canvas"
+shared = library / "Group Containers/group.com.example.shared"
+for title in ("Canvas", "Studio"):
+    contents = apps / (title + ".app") / "Contents"
+    program = contents / "MacOS" / title
+    program.parent.mkdir(parents=True)
+    program.write_bytes(b"fixture")
+    program.chmod(0o700)
+    info = dict(CFBundleIdentifier="com.example." + title.lower(), CFBundlePackageType="APPL", CFBundleExecutable=title)
+    (contents / "Info.plist").write_bytes(plistlib.dumps(info))
+for folder in (cache, shared):
+    folder.mkdir(parents=True)
+    (folder / "data").write_bytes(b"keep")
+inventory = storage("apps")
+assert not inventory["incomplete"] and "token" not in json.dumps(inventory)
+canvas, studio = inventory["apps"]
+assert canvas["path"] == str(app) and studio["path"] == str(apps / "Studio.app")
+assert [item["path"] for item in canvas["related"] if item["selectable"]] == [str(cache)]
+assert any(item["path"] == str(shared) and item["kind"] == "shared" for item in canvas["related"])
+assert storage("review-app", app, "--related", shared, status=3) == {"selections": []}
+(owner, token), = selections("review-app", app)
+assert owner == app
+processes.write_text(str(app / "Contents/MacOS/Canvas") + "\n")
+refusal, = storage("trash", token, status=3)["outcomes"]
+assert refusal["reason"] == "app_refused" and app.is_dir()
+processes.write_text("/sbin/launchd\n")
+
+# Occupy the vacated name during revalidation. Neither object may be overwritten.
+block = temp / "block-restore"
+block.touch()
+failure, = storage("trash", token, status=3)["outcomes"]
+block.unlink()
+assert failure["result"] == "failed" and failure["reason"] == "recovery_required"
+staged, = apps.glob("macup-recovery-*/Canvas.app")
+assert failure["destination"] == str(staged) and app.read_bytes() == b"replacement\n"
+app.rename(temp / "replacement")
+staged.rename(app)
+staged.parent.rmdir()
+assert (app / "Contents/MacOS/Canvas").read_bytes() == b"fixture"
+print("PASS app ownership, intervening launch and recovery after blocked rollback")
+
+# Signal the exact child only once the fake ps sees the staged bundle.
+related = selections("review-app", app, "--related", cache)
+assert [path for path, _ in related] == [cache, app]
+cache_token, bundle_token = [token for _, token in related]
+(_, file_token), = selections(*review)
+pause = temp / "pause"
+pause.touch()
+with subprocess.Popen([wrapper, "storage", "trash", cache_token, "--token", bundle_token, "--token", file_token, "--json"],
+                      cwd=home, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                      stderr=subprocess.PIPE, start_new_session=True) as child:
+    try:
+        deadline = time.monotonic() + 15
+        while not (temp / "staged").exists():
+            assert child.poll() is None and time.monotonic() < deadline, "did not reach app staging"
+            time.sleep(0.01)
+        child.terminate()
+    finally:
+        pause.unlink()
+    output, errors = child.communicate(timeout=20)
+    assert child.returncode == 130, (child.returncode, errors)
+moved_cache, moved_app = json.loads(output)["outcomes"]
+assert copy.exists() and not (state / "lock").exists()
+restore(app, moved_app)
+restore(cache, moved_cache)
+(_, bundle_token), = selections("review-app", app)
+moved_app, = storage("trash", bundle_token)["outcomes"]
+assert cache.exists()
+restore(app, moved_app)
+assert (shared / "data").read_bytes() == (cache / "data").read_bytes() == b"keep"
+assert (apps / "Studio.app").is_dir() and control.exists()
+assert not list(apps.glob("macup-recovery-*"))
+assert before == history.read_bytes() and reports == set(logs.iterdir())
+assert not (home / "calls.log").exists()
+assert events(*check)["schema"] == 1 and not (state / "lock").exists()
+assert baseline.read_bytes() == saved
+print("PASS SIGTERM during app move, lock reuse, explicit related data and standalone privacy")

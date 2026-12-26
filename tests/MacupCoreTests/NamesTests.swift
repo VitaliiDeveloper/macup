@@ -71,7 +71,7 @@ final class NamesTests: XCTestCase {
     /// The report tidy-up keeps the first names `ls -r` lists: two reports from the same second come in the locale's order,
     /// and names strcoll ties come in the order of ls's own qsort.
     func testReportsAsLsReversed() throws {
-        let folder = NSTemporaryDirectory() + "macup-tidy-\(UUID().uuidString)"
+        let folder = NSTemporaryDirectory() + "macup-tidy-2026-\(UUID().uuidString)"
         defer { try? FileManager.default.removeItem(atPath: folder) }
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         for name in ["2026-11-01_10-00-00", "2026-11-01_10-00-00_123", "б", "в", "г", "д", "ж", "з", "к", "л", "м"] {
@@ -82,7 +82,7 @@ final class NamesTests: XCTestCase {
             try useLocale(locale.vars)
             let swift = Names.lsReversed(Names.glob(folder, "macup_*.md"))
             XCTAssertEqual(bytes(swift, in: folder), bytes(Self.orders.ls[locale.collate.rawValue]!.joined(separator: "\n")), "\(locale.vars)")
-            orders.insert(swift.filter { $0.contains("2026") })
+            orders.insert(swift.filter { ($0 as NSString).lastPathComponent.hasPrefix("macup_2026-") })
         }
         XCTAssertEqual(orders.count, 2, "UTF-8 and C order the two reports of one second differently")
     }

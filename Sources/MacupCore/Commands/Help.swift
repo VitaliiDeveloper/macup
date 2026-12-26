@@ -49,15 +49,16 @@ public enum Help {
                                  (macup --deep без команди — глибока перевірка)
               --exclude-dir ШЛЯХ Пропустити папку під час глибокої перевірки. Опцію можна повторювати.
                                  Винятки для перевірки не захищають файли від очищення.
-              --skip a,b         Пропустити задачі на цей запуск, напр. --skip update.brew,clean.*
-              --only a,b         Виконати лише ці задачі, напр. --only check.*
+              --skip a,b         Пропустити задачі на цей запуск, напр. --skip 'update.brew,clean.*'
+              --only a,b         Виконати лише ці задачі, напр. --only 'check.*'
               --enable a,b       Увімкнути вимкнені типово задачі на цей запуск, напр. --enable clean.trash
               --lang en|uk|ru    Мова для цього запуску
               --no-color         Без кольорів
               --quiet            Лише підсумок (усе інше — у звіті)
               --json             Увесь результат одним JSON-об'єктом, для скриптів та інших програм
                                  (також: macup tasks --json, macup history --json, macup reports --json)
-              --pick КЛЮЧ,…      Почистити саме ці пункти з macup check --json (поле key), без питань
+              --pick КЛЮЧ,…      Очистити за ключем із macup check --json без запиту.
+                                 Ключі папок і груп можуть назавжди видалити й нові файли.
               --events           З --json: по JSON-об'єкту на рядок, поки йде перевірка чи чистка
 
             Код виходу: 0 — готово · 2 — хибні аргументи · 3 — помилка або неповний результат · 130 — перервано.
@@ -113,15 +114,16 @@ public enum Help {
                                  (macup --deep без команды — глубокая проверка)
               --exclude-dir ПУТЬ Пропустить папку при глубокой проверке. Опцию можно повторять.
                                  Исключения для проверки не защищают файлы от очистки.
-              --skip a,b         Пропустить задачи в этом запуске, напр. --skip update.brew,clean.*
-              --only a,b         Выполнить только эти задачи, напр. --only check.*
+              --skip a,b         Пропустить задачи в этом запуске, напр. --skip 'update.brew,clean.*'
+              --only a,b         Выполнить только эти задачи, напр. --only 'check.*'
               --enable a,b       Включить выключенные по умолчанию задачи на этот запуск, напр. --enable clean.trash
               --lang en|uk|ru    Язык для этого запуска
               --no-color         Без цветов
               --quiet            Только итог (всё остальное — в отчёте)
               --json             Весь результат одним JSON-объектом, для скриптов и других программ
                                  (также: macup tasks --json, macup history --json, macup reports --json)
-              --pick КЛЮЧ,…      Почистить именно эти пункты из macup check --json (поле key), без вопросов
+              --pick КЛЮЧ,…      Очистить по ключу из macup check --json без запроса.
+                                 Ключи папок и групп могут навсегда удалить и новые файлы.
               --events           С --json: по JSON-объекту на строку, пока идёт проверка или очистка
 
             Код выхода: 0 — готово · 2 — неверные аргументы · 3 — ошибка или неполный результат · 130 — прервано.
@@ -177,15 +179,16 @@ public enum Help {
                                  (macup --deep on its own is a deep check)
               --exclude-dir DIR  Skip this folder in a deep check. Repeat for more folders.
                                  Scan exclusions do not protect files from cleanup.
-              --skip a,b         Skip task ids for this run, e.g. --skip update.brew,clean.*
-              --only a,b         Run only these task ids, e.g. --only check.*
+              --skip a,b         Skip task ids for this run, e.g. --skip 'update.brew,clean.*'
+              --only a,b         Run only these task ids, e.g. --only 'check.*'
               --enable a,b       Turn on opt-in tasks for this run, e.g. --enable clean.trash
               --lang en|uk|ru    Language for this run
               --no-color         Plain output
               --quiet            Only the summary (the rest is in the report)
               --json             The whole result as one JSON object, for scripts and other programs
                                  (also: macup tasks --json, macup history --json, macup reports --json)
-              --pick KEY,…       Clean exactly these items of macup check --json (their key), without asking
+              --pick KEY,…       Clean by key from macup check --json without asking.
+                                 Folder and group keys can permanently delete new files too.
               --events           With --json: one JSON object per line while a check or a clean runs
 
             Exit status: 0 done · 2 bad arguments · 3 failed step or partial result · 130 interrupted.

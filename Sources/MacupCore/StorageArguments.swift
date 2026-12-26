@@ -12,18 +12,27 @@ extension Arguments {
         "uninstall", "schedule", "config", "lang", "language", "reports", "history", "last", "tasks",
         "help", "version", "storage", "scan", "duplicates", "review", "review-app", "trash"]
 
-    // Legacy options consume the next word verbatim. Keep extra command words out of legacy dispatch and diagnostics.
     public static func isStorageRequest(_ argv: [String]) -> Bool {
         guard argv.contains("storage") else { return false }
+        // Even a missing legacy value must not hide a token or a storage-only option.
+        if argv.contains(where: { word in
+            word == "trash" || ["--token", "--related", "--file", "--changes"].contains(word.prefix { $0 != "=" })
+        }) { return true }
         var words = argv[...]
+        var consumedStorage = false
         while let word = words.popFirst() {
             switch word {
-            case "--skip", "--only", "--enable", "--level", "--lang", "--pick", "--exclude-dir": _ = words.popFirst()
-            case "check", "deep", "clean", "update", "all", "run": break
-            case "--last", "--history", "--reports", "--tasks", "--config", "--help", "-h", "--version", "-v": return true
+            case "--skip", "--only", "--enable", "--level", "--lang", "--pick", "--exclude-dir":
+                if words.popFirst() == "storage" { consumedStorage = true }
+            // After a consumed storage value, apps could be a misplaced storage subcommand.
+            case "apps": if consumedStorage { return true }
+            case "check", "deep", "clean", "update", "all", "run",
+                 "last", "history", "tasks", "help", "version": break
+            case "reports", "--reports":
+                if words.first == "clean" || words.first == "open" { return true }
+            case "--config": return true
             default:
-                if commandWords.contains(word) { return true }
-                if ["--token", "--related", "--file", "--changes"].contains(word.prefix { $0 != "=" }) { return true }
+                if commandWords.contains(word) || word.hasPrefix("/") { return true }
             }
         }
         return false

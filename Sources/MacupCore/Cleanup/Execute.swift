@@ -117,21 +117,20 @@ extension Cleanup {
                 return true
             }
             for path in paths where !path.isEmpty {
-                let before: Int64?
-                if candidate.perPathBusy {
-                    // A session candidate can hold thousands of paths. One du each would take minutes.
-                    let measured = Size.walk(path)
-                    before = measured.newest == Int.max ? nil : measured.kb
-                } else {
-                    before = run.cleanupKB(path, missingIsZero: false)
-                }
-                guard canRemove(path, optional: candidate.kind != .trash && before == nil) else { continue }
                 let targets: [String]
                 if candidate.kind == .empty {
+                    guard canRemove(path, optional: true) else { continue }
+                    // Even a zero-byte file can disappear while find is starting.
+                    let hadContents = FileManager.default.enumerator(atPath: path)?.nextObject() != nil
                     guard Run.isDirectory(path),
                           let entries = Cleaners.findPaths(run, [path, "-mindepth", "1", "-maxdepth", "1"]),
                           entries.allSatisfy({ Cleaners.same(Measure.parent($0), path) }) else {
                         run.log.append("macup could not list: \(path)\n")
+                        stayed = true
+                        continue
+                    }
+                    if entries.isEmpty && hadContents {
+                        run.log.append("macup found nothing to remove: \(path)\n")
                         stayed = true
                         continue
                     }
@@ -140,25 +139,45 @@ extension Cleanup {
                 } else {
                     targets = [path]
                 }
-                var removedHere = false, removedBelow = false
+                // Measure after listing so a sibling that disappeared before find cannot inflate the decrease.
+                let before: Int64?
+                if candidate.perPathBusy {
+                    // A session candidate can hold thousands of paths. One du each would take minutes.
+                    let measured = Size.walk(path)
+                    before = measured.newest == Int.max ? nil : measured.kb
+                } else {
+                    before = run.cleanupKB(path, missingIsZero: false)
+                }
+                guard canRemove(path, optional: candidate.kind == .rm && before == nil) else { continue }
+                if candidate.kind == .trash {
+                    guard let target = moveToTrash(run, path), run.safePaths.pathStatus(path) == ENOENT else { stayed = true; continue }
+                    movedPaths.append(path)
+                    removed = true
+                    let moved = run.trashedKB(target, upTo: before, session: candidate.perPathBusy)
+                    freed = Size.addingKB(freed, moved) ?? freed
+                    continue
+                }
+                var removedHere = false, removedBelow = false, disappeared = false
                 for target in targets {
-                    if candidate.kind == .empty && !canRemove(target) { continue }
-                    let observe = candidate.kind == .empty && !removedHere && !removedBelow && (before ?? 0) > 0 && Run.isDirectory(target)
-                    let done = candidate.kind == .trash ? moveToTrash(run, target)
-                        : run.safePaths.remove(target, shell: run.shell, stderr: .file(run.log.raw),
-                                               onPartial: observe ? { removedBelow = true } : nil)
-                    if done && run.safePaths.pathStatus(target) == ENOENT { removedHere = true } else { stayed = true }
+                    let allowed = candidate.kind != .empty || canRemove(target)
+                    let observe = allowed && candidate.kind == .empty && !removedHere && !removedBelow && (before ?? 0) > 0 && Run.isDirectory(target)
+                    let done = allowed && run.safePaths.remove(target, shell: run.shell, stderr: .file(run.log.raw),
+                                                               onPartial: observe ? { removedBelow = true } : nil)
+                    let gone = run.safePaths.pathStatus(target) == ENOENT
+                    if gone && !done { disappeared = true }
+                    if done && gone { removedHere = true } else if allowed { stayed = true }
                 }
                 if removedHere || removedBelow {
                     let recovered = candidate.kind == .empty ? run.recoveredKB(path, since: before, missingIsZero: false) : before ?? 0
                     guard removedHere || recovered > 0 else { continue }
                     removed = true
-                    if candidate.kind == .trash { movedPaths.append(path) }
+                    // The root decrease also includes a listed child that vanished without a successful rm.
+                    if disappeared { continue }
                     freed = Size.addingKB(freed, recovered) ?? freed
                 }
             }
-            if !removed, !listed, !refused, !stayed, let missing = paths.first(where: { !$0.isEmpty }) {
-                run.log.append("\(missing): \(String(cString: strerror(ENOENT)))\n")
+            if !removed, !refused, !stayed, !listed || (candidate.kb ?? 0) > 0 {
+                run.log.append("macup found nothing to remove: \(candidate.label)\n")
                 stayed = true
             }
             if stayed && (candidate.kind != .empty || !removed) {
@@ -228,19 +247,19 @@ extension Cleanup {
         return records
     }
 
-    static func moveToTrash(_ run: Run, _ path: String) -> Bool {
+    static func moveToTrash(_ run: Run, _ path: String) -> String? {
         let trash = run.env.home + "/.Trash"
         guard run.safePaths.allows(path), !Run.isSymlink(trash) else {
             run.log.append("macup refused to move: \(path)\n")
-            return false
+            return nil
         }
         let target = freeTrashName(run, trashName(path))
         guard mkdir(trash, 0o700) == 0 || errno == EEXIST else {
             let error = errno
             run.log.append("mkdir: \(trash): \(String(cString: strerror(error)))\n")
-            return false
+            return nil
         }
-        return move(run, path, to: target)
+        return move(run, path, to: target) ? target : nil
     }
 
     static func move(_ run: Run, _ path: String, to target: String) -> Bool {

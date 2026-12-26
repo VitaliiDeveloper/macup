@@ -134,4 +134,14 @@ extension Run {
         guard let before, let after = cleanupKB(paths, missingIsZero: missingIsZero) else { return 0 }
         return max(0, before - after)
     }
+
+    // A folder can shrink between du and rename. Only the part that reached the chosen Trash name counts.
+    func trashedKB(_ target: String, upTo limit: Int64?, session: Bool = false) -> Int64 {
+        guard let limit, limit > 0, safePaths.pathStatus(target) == 0 else { return 0 }
+        if session || Files.isRegular(target, followingLinks: false) {
+            let measured = Size.walk(target)
+            return measured.newest == Int.max ? 0 : min(limit, measured.kb)
+        }
+        return min(limit, cleanupKB(target, missingIsZero: false) ?? 0)
+    }
 }

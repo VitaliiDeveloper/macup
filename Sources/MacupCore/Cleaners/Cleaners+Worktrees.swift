@@ -24,22 +24,23 @@ extension Cleaners {
             guard let done = doneWorktree(run, folder, records: scan.records, live: scan.live, files: files) else { continue }
             run.register(task: worktreeTask, level: 3,
                          label: format(run, "Claude Code worktree already merged: %s (%s, idle since %s)", run.env.paths.tildify(folder), done.branch, done.since),
-                         kb: run.kbl(folder), kind: .cmd, paths: "wt:" + folder, measureDir: folder, keySource: "wt|\(folder)|\(done.head)", manual: true)
+                         kb: run.kbl(folder), kind: .cmd, paths: "wt:" + folder, keySource: "wt|\(folder)|\(done.head)", manual: true)
         }
     }
 
     /// Asked again right before it goes: the check may be minutes old.
     static func removeWorktree(_ run: Run, _ folder: String) -> Cleanup.KeyResult {
+        let before = run.cleanupKB(folder, missingIsZero: false)
         let live = SessionBusy.live(home: run.env.home), records = Cleanup.currentRecords(run, live: live ?? [], now: Date())
         guard doneWorktree(run, folder, records: records, live: live, files: Cleanup.openFiles(run.shell)) != nil else {
             run.out.info("%s: kept — changed, in use or shown in Claude.app since the check", run.env.paths.tildify(folder))
             return (2, nil)
         }
-        guard Cleanup.moveToTrash(run, folder), !Run.isDirectory(folder) else { return (1, nil) }
+        guard let target = Cleanup.moveToTrash(run, folder), run.safePaths.pathStatus(folder) == ENOENT else { return (1, nil) }
         // until then git keeps the branch checked out there: no switch to it, no branch -d
         let repo = Measure.parent(Measure.parent(Measure.parent(folder)))
         run.out.info("%s: once you will not put it back, git forgets it with: git -C %s worktree prune", run.env.paths.tildify(folder), "'" + repo.replacingOccurrences(of: "'", with: "'\\''") + "'")
-        return (0, nil)
+        return (0, run.trashedKB(target, upTo: before))
     }
 
     /// A worktree of the repository two folders up with nothing uncommitted, its HEAD already in another branch, untouched by git

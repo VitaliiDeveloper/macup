@@ -81,6 +81,8 @@ The ids of `health` and their values: `uptime` (`days`), `disk` (`free_kb`, `tot
 
 In a clean, `gone` means no current candidate matched that key. The completed `item` event and the final outcome show `kb: 0` and omit `action`. This does not prove that the files disappeared. `skipped` means the item was left in place.
 
+A group can return `failed` and `kb: 0` even if an earlier file in the group reached the Trash. Use the final `freed_kb` and `trashed_kb` totals for the run. Adding up item values can miss that earlier work. Check the report before retrying.
+
 `text` and `message` are for people and can be localized. A program with words of its own keys them on `id`, `task` and `code`.
 
 `history --json` has `trashed_kb`, `by` (`app`, `schedule`, `terminal`) and `report` for each run; they are null or empty for runs of an older macup.

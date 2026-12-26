@@ -54,6 +54,9 @@ $FAKE_HOME/.Trash	2210000
 $AS/Perplexity/CometUpdater	340000
 $AS/Perplexity	340000
 $AS/Comet	403000
+$FAKE_HOME/.Trash/Comet	403000
+$FAKE_HOME/.Trash/Perplexity	340000
+$FAKE_HOME/.Trash/CometUpdater	340000
 EOF
 cat >"$FAKE_BIN/du" <<EOF
 #!/bin/bash

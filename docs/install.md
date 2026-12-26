@@ -12,7 +12,7 @@
 
 ## Installer (recommended)
 
-**This downloads and runs a script.** [Read the installer](../install.sh) first. It can replace old copies and edit your shell startup file. Decline the first check if you want to [skip server probes](../README.md#macup).
+**This downloads and runs a script.** [Read the installer](../install.sh) first. It can replace old copies and edit your shell startup file. To [skip server probes](../README.md#macup), type `n` at the first check prompt and press Return. Typing `no` or pressing Return alone starts the check.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/VitaliiDeveloper/macup/main/install.sh | bash

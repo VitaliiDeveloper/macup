@@ -106,7 +106,7 @@ For example, after checking an installer and keeping a backup, request a token f
 macup storage review "$HOME/Downloads" --file "$HOME/Downloads/Example.dmg"
 ```
 
-Review moves nothing. Repeat `--file` for distinct files inside that folder. Repeat any `--exclude-dir` options too. A scan is optional. Review can accept a file outside the displayed results. **Check every path yourself.** If one review fails, the request returns no usable batch.
+Review moves nothing. Repeat `--file` for distinct files inside that folder. Repeat any `--exclude-dir` options too. A scan is optional. Review can accept a file outside the displayed results. **Check every path yourself.** In text output, double quotes mark the ends of each path. A space before the closing quote belongs to the name. If one review fails, the request returns no usable batch.
 
 Only local regular files you own with a single link qualify. Personal review refuses directories, package contents, links, dataless items, `.icloud` components in any case, and aliases of the stored path. Use the exact path without a trailing slash. You need an existing writable `~/.Trash` owned by you on the same volume. Never use `sudo`.
 

@@ -8,7 +8,9 @@ A program that shows macup's results its own way (a menu bar app, a GUI) needs n
 
 1. `macup check --json` lists what can be cleaned, each item with a stable `key`.
 2. Your program shows the choice to the person.
-3. **`macup clean --pick key,… --json` acts without confirmation.** Send only nonempty keys the person approved, with the same task filters. A missing or empty `--pick` value can run ordinary cleanup. Never turn storage paths or review tokens into picks.
+3. **`macup clean --pick key,… --json` acts without confirmation.** Send only nonempty keys the person approved. Keep only the matching cleanup tasks in `--only` and preserve `--skip` and `--enable`. Never turn storage paths or review tokens into picks.
+
+**If nobody selected anything, skip the command.** Omitting `--pick` entirely can run ordinary cleanup. An empty value selects nothing. A trailing `--pick` also selects nothing on its own. If another option follows `--pick` directly, macup takes that option as a key.
 
 Add `--events` to either command to get the run as it goes, one JSON object per line: [events.md](events.md).
 
@@ -31,7 +33,7 @@ Leave self-update, self-uninstall and schedule installation to the owner of the 
 | `macup check --json` | One object, [below](#the-check-object) |
 | `macup check --deep --json` | Adds [storage](#storage-results) to the check result |
 | `macup storage … --json` | One [standalone reply](#storage-results). No event stream |
-| `macup clean --pick key,… --json` | Cleans exactly the items with these keys, opt-in and aggressive ones too, runs no update and no check, and prints the same object with [`outcomes`](#what-a-pick-returns) |
+| `macup clean --pick key,… --json` | Attempts only the selected items, including opt-in and aggressive ones. Skips updates. Checks can run if you include them in `--only`. Returns the same object with [`outcomes`](#what-a-pick-returns) |
 | `macup all --json`, `update`, `clean` | **Can install updates or permanently delete files.** The same object after the run with an empty `cleanable` |
 | `macup apps --json` | The object of a check with nothing to clean, and `updates`: which apps that update themselves are behind (`items`, with `via`), which could not be compared (`not_compared`) and every app with its state (`apps`). The fields: [events.md](events.md#new-fields-of-the-result) |
 | `macup tasks --json` | Every task: `id`, `group`, `default`, `on`, `text`; and the path of the config |

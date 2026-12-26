@@ -5,9 +5,10 @@ Just type  {B}macup{N}  to get a menu.
 Commands
   macup check        Check everything, then pick what to clean (or nothing)
   macup apps         Which apps outside Homebrew and the App Store have a newer version (installs nothing)
-  macup all          Update tools + safe cleanup + checks
+  macup all          Update tools, clean at the configured level and run checks
   macup update       Updates only (plus checks)
-  macup clean        Cleanup only (plus checks)
+  macup clean        Clean at the configured level and run checks
+                     Both all and clean can permanently delete files.
   macup last         Show the latest report
   macup history      Trends across runs: free space, swap, battery, freed space
   macup reports      How many reports and their size; macup reports clean removes them

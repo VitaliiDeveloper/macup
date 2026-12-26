@@ -89,7 +89,7 @@ In a clean, `gone` means nothing had this key any more (it went after the check)
 - **Leftovers that need an administrator** are offered only in an interactive terminal, so `--json` never lists them and no password is asked.
 - `found` lines come together, after the last `measuring` of the cleanup part: an item is final only once the sizes measured in the background are in and items in use are marked. A running total of what was found stays at zero until then. They come in the order of `cleanable`.
 - `measuring` comes once per cleaner step and per app, not per item, and not twice in a row with the same line. Steps without a size of their own send none.
-- A clean has `part` `cleanup` `started` and `done` around its items; its `start.parts` is `["cleanup"]`.
+- For a pick restricted to active cleanup tasks, `start.parts` is `["cleanup"]`. The `cleanup` part sends `started` and `done` around its items. Adding checks to `--only` can add parts and health events. For example, `--only clean.spm,check.disk` includes `mac` before `cleanup`.
 - An `item` `done` for a `gone` key has no `started` line before it.
 - `reason: open` also covers an item still in use or changed since the check. A failed item has `kb: 0`. The totals still include measured space recovered before the failure.
 - A field without a value is left out, not sent empty: `from`, `to`, `path` and `via` of an update, `id` and `version` of an app, `action` of a `gone` item, `reason` and `detail` when there is none.

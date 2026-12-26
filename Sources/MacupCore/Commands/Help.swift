@@ -12,9 +12,10 @@ public enum Help {
             Команди
               macup check        Перевірити все, потім вибрати, що почистити (або нічого)
               macup apps         Які програми поза Homebrew і App Store мають новішу версію (нічого не встановлює)
-              macup all          Оновити інструменти + безпечна чистка + перевірки
+              macup all          Оновити інструменти, очистити за налаштуваннями й перевірити Mac
               macup update       Лише оновлення (плюс перевірки)
-              macup clean        Лише чистка (плюс перевірки)
+              macup clean        Очистити за налаштуваннями й перевірити Mac
+                                 Команди all і clean можуть видалити файли назавжди.
               macup last         Останній звіт
               macup history      Тренди: вільне місце, swap, батарея, звільнене місце
               macup reports      Скільки звітів і їхній розмір; macup reports clean видаляє їх
@@ -75,9 +76,10 @@ public enum Help {
             Команды
               macup check        Проверить всё, потом выбрать, что почистить (или ничего)
               macup apps         У каких приложений вне Homebrew и App Store есть новая версия (ничего не устанавливает)
-              macup all          Обновить инструменты + безопасная очистка + проверки
+              macup all          Обновить инструменты, очистить по настройкам и проверить Mac
               macup update       Только обновления (плюс проверки)
-              macup clean        Только очистка (плюс проверки)
+              macup clean        Очистить по настройкам и проверить Mac
+                                 Команды all и clean могут удалить файлы навсегда.
               macup last         Последний отчёт
               macup history      Тренды: свободное место, swap, батарея, освобождённое место
               macup reports      Сколько отчётов и их размер; macup reports clean удаляет их
@@ -138,9 +140,10 @@ public enum Help {
             Commands
               macup check        Check everything, then pick what to clean (or nothing)
               macup apps         Which apps outside Homebrew and the App Store have a newer version (installs nothing)
-              macup all          Update tools + safe cleanup + checks
+              macup all          Update tools, clean at the configured level and run checks
               macup update       Updates only (plus checks)
-              macup clean        Cleanup only (plus checks)
+              macup clean        Clean at the configured level and run checks
+                                 Both all and clean can permanently delete files.
               macup last         Show the latest report
               macup history      Trends across runs: free space, swap, battery, freed space
               macup reports      How many reports and their size; macup reports clean removes them

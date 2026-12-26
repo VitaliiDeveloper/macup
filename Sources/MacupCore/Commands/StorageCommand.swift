@@ -62,9 +62,9 @@ extension StorageCommand {
                 if !changes { return show(StorageWalker(exclusions: exclusions).scan(scope: root, home: env.home)) }
                 var report = StorageReport(scope: root)
                 do {
-                    report = try StorageChanges(env: env).scan(scope: root, exclusions: exclusions) { walker in
-                        report = walker.scan(scope: root, home: env.home)
-                        return report
+                    report = try StorageChanges(env: env).scan(scope: root, exclusions: exclusions,
+                                                               beforeBaselineUpdate: { report = $0 }) { walker in
+                        walker.scan(scope: root, home: env.home)
                     }
                 } catch {
                     report.incomplete = true

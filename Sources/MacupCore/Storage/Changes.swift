@@ -16,6 +16,7 @@ struct StorageChanges {
     private enum Failure: Error { case unavailable }
 
     func scan(scope: String, exclusions: ScanExclusions,
+              beforeBaselineUpdate: (StorageReport) -> Void = { _ in },
               measure: (StorageWalker) -> StorageReport) throws -> StorageReport {
         Interrupt.check()
         guard !env.underSudo else { throw Failure.unavailable }
@@ -38,6 +39,7 @@ struct StorageChanges {
         var report = measure(StorageWalker(exclusions: effective, expectedRoot: expectedRoot))
         report.privateStateExcluded = true
         guard !excluded, !report.incomplete, !report.groups.contains(where: \.incomplete) else { return report }
+        beforeBaselineUpdate(report)
         guard report.scope.utf8.elementsEqual(scope.utf8) else { throw Failure.unavailable }
         let indices = report.groups.indices.filter { Self.groups.contains(report.groups[$0].group) }
         guard !indices.isEmpty else { return report }

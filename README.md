@@ -10,7 +10,7 @@ macup check --skip check.mcp
 
 **At `Clean now?`, leave the line empty and press Return.** That’s the Enter key on a Mac. The check finishes without cleaning. If there’s no prompt, just read the summary.
 
-This check contacts update services and maintains [local reports, history and caches](docs/configuration.md#files-macup-makes). The extra option skips testing Claude’s configured servers, which a plain `macup check` can start. Neither check installs updates.
+This check contacts update services and maintains [local reports, history and caches](docs/configuration.md#files-macup-makes). The extra option skips testing Claude’s configured servers for this run only. A plain `macup check` can start those servers. Neither check installs updates.
 
 ## Install macup
 
@@ -68,10 +68,12 @@ The sizes use decimal MB and GB. Free space can change by a different amount, es
 
 ## Find a task
 
+To skip the server checks again, add `--skip check.mcp` each time you run `check`, `update`, `clean` or `all`.
+
 | I want to… | Where to start |
 | --- | --- |
 | Check disk health, battery or security | [Read the checks](docs/checks.md) in `macup check` |
-| Find large folders and old downloads | `macup check --deep` adds a [disk scan](docs/usage.md) to the usual check |
+| See large folders and the total size of old downloads | `macup check --deep --skip check.mcp` adds a [disk scan](docs/usage.md) to the usual check |
 | See which apps have updates | `macup apps` checks apps outside Homebrew and the App Store |
 | Update tools | `macup update` **installs updates** for [supported tools](docs/updates.md). macOS updates are reported only. |
 | Review old chats or project files | [See which items need their own number](docs/what-it-cleans.md#only-after-macup-check-never-with-enable) |

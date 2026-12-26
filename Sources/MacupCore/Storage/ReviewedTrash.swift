@@ -174,6 +174,9 @@ struct ReviewedTrash {
         guard stillBound() else { throw Failure.changed }
         guard trash.vacant(name) else { throw Failure.collision }
         let recovery = "macup-recovery-" + UUID().uuidString
+        // A validator can run a tool that checks for signals while the item is in staging.
+        Interrupt.hold()
+        defer { Interrupt.release() }
         let stage = try Directory(recovery: recovery, in: parent)
         defer {
             if stage.vacant(name), parent.stamp(recovery)?.identity == stage.identity {

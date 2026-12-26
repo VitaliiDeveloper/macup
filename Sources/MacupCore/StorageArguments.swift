@@ -14,10 +14,11 @@ extension Arguments {
 
     public static func isStorageRequest(_ argv: [String]) -> Bool {
         guard argv.contains("storage") else { return false }
-        // Even a missing legacy value must not hide a token or a storage-only option.
+        // Even a missing legacy value must not hide a storage-only option.
         if argv.contains(where: { word in
-            word == "trash" || ["--token", "--related", "--file", "--changes"].contains(word.prefix { $0 != "=" })
+            ["--token", "--related", "--file", "--changes"].contains(word.prefix { $0 != "=" })
         }) { return true }
+        let hasTrash = argv.contains("trash")
         var words = argv[...]
         var consumedStorage = false
         while let word = words.popFirst() {
@@ -33,6 +34,8 @@ extension Arguments {
             case "--config": return true
             default:
                 if commandWords.contains(word) || word.hasPrefix("/") { return true }
+                // Both names can be option values, but a stray operand could be a private Trash token.
+                if hasTrash && !word.hasPrefix("-") { return true }
             }
         }
         return false

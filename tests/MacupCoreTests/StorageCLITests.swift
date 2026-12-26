@@ -63,6 +63,27 @@ extension EventsTests {
         }
     }
 
+    func testConsumedTrashAndStorageKeepLegacyEventsInEitherOrder() throws {
+        try stub("qlmanage", #"echo called > "$HOME/quicklook""#)
+        for filters in [["--skip", "trash", "--only", "storage"], ["--only", "storage", "--skip", "trash"]] {
+            let check = try cli(["check"] + filters + ["--json", "--events"], status: 2)
+            XCTAssertTrue(check.error.isEmpty)
+            let refusal = try object(check.output)
+            XCTAssertEqual(refusal["event"] as? String, "refused")
+            XCTAssertEqual(refusal["code"] as? String, "unknown_task")
+        }
+        for (first, second) in [("trash", "storage"), ("storage", "trash")] {
+            let clean = try cli(["clean", "--only", "clean.quicklook", "--pick", first, "--pick", second, "--json", "--events"], status: 3)
+            XCTAssertTrue(clean.error.isEmpty)
+            let events = try clean.output.split(separator: "\n").map { try object(String($0)) }
+            XCTAssertEqual(events.compactMap { $0["event"] as? String }, ["start", "part", "item", "item", "part", "result"])
+            XCTAssertEqual(events.last?["schema"] as? Int, 1)
+            XCTAssertEqual(events.last?["outcomes"] as? [[String: AnyHashable]],
+                           [first, second].map { ["key": $0, "result": "gone", "kb": 0] })
+            XCTAssertFalse(FileManager.default.fileExists(atPath: home + "/quicklook"))
+        }
+    }
+
     func testStorageAsLegacyOptionValueKeepsRefusedEvents() throws {
         for option in ["--only", "--skip", "--enable", "--lang", "--level"] {
             let separate = try cli(["check", option, "storage", "--json", "--events"], status: 2)
@@ -135,6 +156,7 @@ extension EventsTests {
                       ["--pick", "storage", "--token=private-token"],
                       ["apps", "--only", "storage", "trash", "private-token"],
                       ["apps", "--only", "storage", "--skip", "trash", "private-token"],
+                      ["apps", "--skip", "trash", "--only", "storage", "--json", "private-token"],
                       ["--only", "storage", "--skip", "--token", "private-token"],
                       ["help", "--only", "storage", "/private-path"],
                       ["help", "--only", "storage", "--json", "scan", "/private-path"],

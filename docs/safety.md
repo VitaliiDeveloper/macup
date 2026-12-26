@@ -10,6 +10,8 @@ Checks maintain local reports, history and caches, query update services includi
 
 **`clean` and `all` can permanently delete files without asking.** Both default to `safe` unless you change `--level` or `clean_level`. A single interactive choice can take effect as soon as you press Return. **`clean --pick` skips confirmation** even for aggressive and opt-in items. Check each action first. The summary counts direct deletions as freed. Shared blocks can make the actual gain smaller. Trashing leaves data on disk until the Trash is emptied. Stopping a program can lose unsaved work.
 
+**Review each [cleanup pick](scripting.md#cleanable-items) again before use.** A folder key can stay the same when its contents change. In particular, picking `clean.trash` can permanently delete new arrivals, including files moved there by `storage trash` since the check.
+
 ## Storage inspection and moves
 
 - [Scan one folder](storage.md) without update checks, a routine log or a cleanup prompt. A deep check still writes a report with names. Scan exclusions leave independent checks and cleanup tasks enabled.

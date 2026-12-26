@@ -13,7 +13,7 @@ macOS updates are reported, never installed ([`check.macos_updates`](checks.md#u
 | Task | Updates | Runs | Skipped when |
 |---|---|---|---|
 | `update.brew` | Homebrew formulae and casks | `brew update`, then `brew upgrade` | no `brew`. Casks that update themselves are listed, not upgraded |
-| `update.mas` | App Store apps | `mas upgrade <id>` for each outdated app | no [`mas`](https://github.com/mas-cli/mas), or no Mac password: it is asked once, in a terminal, and [forgotten right after](safety.md#no-sudo-with-two-exceptions) |
+| `update.mas` | App Store apps | `mas upgrade <id>` for each outdated app | no [`mas`](https://github.com/mas-cli/mas), or no Mac password: it is asked once, in a terminal, and [forgotten right after](safety.md#administrator-privileges) |
 | `update.apps` | Apps outside Homebrew and the App Store that update themselves (OBS, VS Code, Postman, …) | nothing: [their own update feeds and the Homebrew cask catalog](#apps-that-update-themselves) say which are behind, to open or restart | no `curl`, or no source can be read. Apps Homebrew installed and App Store apps are left to their own steps |
 
 If `brew update` fails, macup records the error, runs `brew outdated` and still tries `brew upgrade` if outdated packages are found. The run exits with status 3 even if the upgrade succeeds.

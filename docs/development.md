@@ -62,7 +62,7 @@ Building needs Xcode 16 or later, or its Command Line Tools.
 - Verify a release archive with `gh attestation verify ARCHIVE --repo VitaliiDeveloper/macup` for releases built with attestations.
 - The [tap workflow](https://github.com/VitaliiDeveloper/homebrew-macup/actions/workflows/update.yml) independently detects new stable releases twice an hour. It verifies the tag-bound attestation, Apple signature and archive checksum, tests both upgrade and installation, then updates the tap. Its manual trigger also tests the current release. No tap credentials are stored in macup.
 - For manual recovery, `tools/bump-formula.sh X.Y.Z [TAP_DIR]` points the Homebrew tap's `Formula/macup.rb` at that archive (URL and SHA-256, once the asset exists), shows the diff and prints the commit and push commands; `--commit` commits in the tap, nothing is ever pushed. The tap defaults to `~/Documents/Work-Projects/homebrew-macup`.
-- `tools/screenshots.sh` makes the screenshots in `docs/images` from the binary in the checkout, run against a made-up Mac (fake home, sizes and free space), so nothing of your own Mac shows up.
+- `tools/screenshots.sh` rebuilds macup and writes `check.svg`, `summary.svg` and `menu.svg` in `docs/images` using a fake home and simulated sizes. The README’s `guide-*.svg` files are separately wrapped excerpts. Check their text against sanitized terminal captures with `tools/screenshots/ansi2svg.py` and verify readability at phone width.
 
 Release notes are in [CHANGELOG.md](../CHANGELOG.md); the history of the port from bash is in [swift-port-plan.md](swift-port-plan.md).
 

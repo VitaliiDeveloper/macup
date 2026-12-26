@@ -100,7 +100,7 @@ Rankings and displayed sizes use allocation. The deep text rounds up to whole Ki
 
 ## Review a file
 
-For example, after checking an installer and keeping a backup, request a token for that file. Substitute your actual file name.
+After checking an installer and keeping a backup, request a token for that file. Substitute your actual file name. **Review prints a private token on screen.** Stop screen sharing or recording before either review command.
 
 ```bash
 macup storage review "$HOME/Downloads" --file "$HOME/Downloads/Example.dmg"
@@ -142,15 +142,26 @@ macup storage review-app "$HOME/Applications/Example.app" \
 
 ## Move only what you reviewed
 
-**This moves the selected item immediately, without another question.** Stop if the path is uncertain. In the Mac's default zsh shell, enter the following lines separately. Paste just one token at the hidden prompt. It can still be visible to process inspection while macup runs.
+**Pressing Return with a token moves that item immediately.** Check the quoted path in the latest review. Stop if you are unsure. For an app, move any selected related items first and the app last.
+
+**Keep the token private.** It is visible in the review and at the prompt. It may also appear in scrollback, clipboard history or process listings. Avoid clipboard syncing. Anyone with the token and access to your account could use it while the selection still passes validation.
+
+1. In macOS Terminal, run the whole block below as written. Leave the token out of the command.
+2. Wait until you see `Reviewed token:` on its own line. Copy only the long string below the path you approved. Omit the leading spaces and the line break. Paste it at that prompt, never at the shell prompt.
+3. Press **Control–C** to cancel before submitting, or **Return** to move. An empty Return skips the move. Check the result before repeating for another item.
 
 ```zsh
-read -rs "token?Reviewed token: "
-macup storage trash "$token"
-unset token
+/bin/zsh -f -c '
+  reviewToken=""
+  vared -p "Reviewed token: " reviewToken &&
+    [[ -n $reviewToken ]] &&
+    macup storage trash "$reviewToken"
+'
 ```
 
-Use `--token "$secondToken"` after the first token only for another deliberately reviewed item. A repeated token or malformed option rejects the command before any move. Keep related items before their app. Each move rechecks scope, exclusions, parent and item identities, file metadata and Trash. App moves also repeat app validation. A change or name collision can block a move. No permanent deletion fallback is used.
+The separate zsh process starts with an empty value each time. Its line editor (`vared`) accepts long tokens that a plain `read` can cut off on macOS. Only the command goes into normal shell history. If macup runs, the block returns its exit status. If the paste looks incomplete, cancel and review again.
+
+Each move rechecks scope, exclusions, parent and item identities, file metadata and Trash. App moves also repeat app validation. A change or name collision can block a move. No permanent deletion fallback is used. Scripts can add `--token` followed by another approved token for each additional item. A repeated token or malformed option rejects the command before any move.
 
 The command, all tokens and your shell environment share the system limit. If the shell reports “argument list too long”, run the command above once per token. Never split a token. Check each outcome before continuing and skip items already moved. Keep the app last.
 

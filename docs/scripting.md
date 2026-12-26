@@ -6,9 +6,9 @@ A program that shows macup's results its own way (a menu bar app, a GUI) needs n
 
 ## The flow
 
-1. `macup check --json` lists what can be cleaned, each item with a stable `key`.
-2. Your program shows the choice to the person.
-3. **`macup clean --pick key,… --json` acts without confirmation.** Send only nonempty keys the person approved. Keep only the matching cleanup tasks in `--only` and preserve `--skip` and `--enable`. Never turn storage paths or review tokens into picks.
+1. Run `macup check --json` for a fresh list of cleanup candidates.
+2. Show the scope and action of each choice. Get fresh approval for every run, including retries. **A folder pick can permanently delete files added after the check.** The default `safe` level leaves the Trash alone, but explicitly picking `clean.trash` can empty it even if every file in it has changed.
+3. **`macup clean --pick key,… --json` acts without confirmation.** Send only nonempty keys approved for this run. Keep only the matching cleanup tasks in `--only` and preserve `--skip` and `--enable`. Never turn storage paths or review tokens into picks.
 
 **If nobody selected anything, skip the command.** Omitting `--pick` entirely can run ordinary cleanup. An empty value selects nothing. A trailing `--pick` also selects nothing on its own. If another option follows `--pick` directly, macup takes that option as a key.
 
@@ -33,7 +33,7 @@ Leave self-update, self-uninstall and schedule installation to the owner of the 
 | `macup check --json` | One object, [below](#the-check-object) |
 | `macup check --deep --json` | Adds [storage](#storage-results) to the check result |
 | `macup storage … --json` | One [standalone reply](#storage-results). No event stream |
-| `macup clean --pick key,… --json` | Attempts only the selected items, including opt-in and aggressive ones. Skips updates. Checks can run if you include them in `--only`. Returns the same object with [`outcomes`](#what-a-pick-returns) |
+| `macup clean --pick key,… --json` | Acts on [current candidates](#cleanable-items) matching the keys, including opt-in and aggressive ones. Skips updates. Checks can run if you include them in `--only`. Returns the same object with [`outcomes`](#what-a-pick-returns) |
 | `macup all --json`, `update`, `clean` | **Can install updates or permanently delete files.** The same object after the run with an empty `cleanable` |
 | `macup apps --json` | The object of a check with nothing to clean, and `updates`: which apps that update themselves are behind (`items`, with `via`), which could not be compared (`not_compared`) and every app with its state (`apps`). The fields: [events.md](events.md#new-fields-of-the-result) |
 | `macup tasks --json` | Every task: `id`, `group`, `default`, `on`, `text`; and the path of the config |
@@ -71,11 +71,16 @@ Size fields ending in `_kb` count 1,024-byte units. The [storage fields](#storag
 
 `cleanable` comes in the order of the terminal list, items under 1 MB included: caches `safe`, `standard`, `aggressive`, then those taken only when picked, then leftovers, containers, worktrees, AI chats, editor workspace data and programs left running.
 
-A key stays the same from run to run while the item holds the same things. When it changes (another old version, a new stale build folder), so does the key; AI tool leftovers keep theirs.
+A `key` identifies a candidate or group. **It does not capture a snapshot.** macup looks for the key again at cleanup time. Skip the pick if the person wants to limit deletion to the files they saw.
+
+- The SwiftPM cache (`clean.spm`) and Trash (`clean.trash`) can keep the same key as files come and go. AI tool leftovers can also keep their key as the group changes.
+- Stale project groups (`clean.stale_node_modules` and `clean.stale_artifacts`) include the list of folder paths in the key calculation. A different list can change the key. Files inside the same folders can still change.
+
+If the person approves only specific personal files, skip the group pick. [Storage review](storage.md#review-a-file) issues a token for each eligible file. `storage trash` rechecks its identity and metadata before moving it to the Trash.
 
 ## What a pick returns
 
-A key that is no longer there is reported and the exit status is 3. `outcomes` says what became of each item: its `key` and `result`:
+An unmatched key gives `gone` and exit 3. Changes inside a folder can go undetected. Check the `key` and `result` of each entry in `outcomes`.
 
 | `result` | Meaning |
 |---|---|

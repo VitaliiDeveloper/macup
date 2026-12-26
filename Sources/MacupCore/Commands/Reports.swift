@@ -22,9 +22,7 @@ enum Reports {
 
     static func run(_ context: OneOff.Context) -> Int32 {
         let env = context.env, i18n = context.i18n, out = context.out
-        let dir = env.logDir, mds = Names.glob(dir, "macup_*.md")
-        let files = ownFiles(dir)
-        let kb = du(files, context.shell)
+        let dir = env.logDir
         switch context.arguments.repArg {
         case "": break
         case "open":
@@ -32,25 +30,16 @@ enum Reports {
             _ = OneOff.runTool(["open", dir], context.shell)
             return 0
         case "clean":
-            guard kb > 0 else { out.write(i18n.translate("Nothing to remove.") + "\n"); return 0 }
-            out.write(i18n.format("Reports to remove: %s (%s) in %s", mds.count, Size.hum(kb), env.paths.tildify(dir)) + "\n")
-            if !context.arguments.yes {
-                let answer = Terminal.available ? Terminal.ask(i18n.translate("Remove them? [y/N] ")) : ""
-                guard Terminal.isYes(answer) else { out.write(i18n.translate("Nothing removed.") + "\n"); return 0 }
+            do { return try clean(context) }
+            catch {
+                out.write(i18n.translate("Could not list or measure all report files. Nothing removed.") + "\n")
+                return 3
             }
-            var failed = false
-            for file in files {
-                if Files.isRegular(file, followingLinks: false), unlink(file) == 0 { continue }
-                failed = true
-                out.write(i18n.format("Could not remove report file: %s", JSON.quoted((file as NSString).lastPathComponent)) + "\n")
-            }
-            if failed { return 3 }
-            out.write(i18n.translate("Removed.") + "\n")
-            return 0
         default:
             out.write("macup reports [clean|open] [--yes] [--json]\n")
             return 2
         }
+        let mds = Names.glob(dir, "macup_*.md"), kb = du(ownFiles(dir), context.shell)
         if context.arguments.json {
             let reports = mds.map { file in
                 entryJSON(file: file, mode: self.mode(file), kb: du([file, String(file.dropLast(3)) + ".log"], context.shell))
@@ -64,6 +53,63 @@ enum Reports {
         let days = Config.num(context.config.value("keep_reports_days", "30"), "30"), runs = Config.num(context.config.value("keep_reports", "20"), "20")
         out.write(i18n.format("Kept: %s days, at most %s runs (keep_reports_days, keep_reports in %s)", days, runs, env.paths.tildify(env.conf)) + "\n")
         out.write(i18n.translate("Remove them all: macup reports clean · open the folder: macup reports open") + "\n")
+        return 0
+    }
+
+    private static func clean(_ context: OneOff.Context) throws -> Int32 {
+        let env = context.env, i18n = context.i18n, out = context.out
+        let dir = env.logDir
+        // HOME may start with /var or /tmp. Never resolve a link below it.
+        func directory() throws -> ReviewedTrash.Directory {
+            guard let home = realpath(env.home, nil) else { throw ReviewedTrash.Failure.unavailable }
+            defer { free(home) }
+            guard let physical = String(validatingUTF8: home), physical != "/" else { throw ReviewedTrash.Failure.invalidPath }
+            errno = 0
+            return try ReviewedTrash.Directory(physical + dir.dropFirst(env.home.count))
+        }
+
+        let folder: ReviewedTrash.Directory
+        do { folder = try directory() }
+        catch ReviewedTrash.Failure.unavailable where errno == ENOENT {
+            out.write(i18n.translate("Nothing to remove.") + "\n")
+            return 0
+        }
+        let names = try AppFiles(device: folder.info.st_dev).names(folder)
+        var files: [(name: String, stamp: ReviewedTrash.Stamp)] = []
+        var expected = Data(), kb: Int64 = 0
+        for name in names where Bash.starts(name, "macup_") && (Bash.ends(name, ".md") || Bash.ends(name, ".log")) {
+            var info = stat()
+            guard fstatat(folder.descriptor, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { throw ReviewedTrash.Failure.unavailable }
+            guard info.st_mode & S_IFMT == S_IFREG else { continue }
+            guard info.st_blocks >= 0, info.st_blocks < Int64.max else { throw ReviewedTrash.Failure.unavailable }
+            let size = (info.st_blocks + 1) / 2
+            guard size <= Int64.max - kb else { throw ReviewedTrash.Failure.unavailable }
+            files.append((name, ReviewedTrash.Stamp(info)))
+            kb += size
+            // Match complete records, including tabs and newlines in the file name.
+            expected.append(contentsOf: "\(size)\t\(dir)/\(name)\n".utf8)
+        }
+        guard try directory().chain == folder.chain else { throw ReviewedTrash.Failure.unavailable }
+        guard !files.isEmpty else { out.write(i18n.translate("Nothing to remove.") + "\n"); return 0 }
+        let paths = files.map { dir + "/" + $0.name }
+        let result = context.shell.timedCapture(context.shell.probeSeconds, ["du", "-k"] + paths, stdin: .null)
+        guard result.status == 0, result.data == expected, try directory().chain == folder.chain,
+              files.allSatisfy({ folder.stamp($0.name) == $0.stamp }) else { throw ReviewedTrash.Failure.unavailable }
+
+        out.write(i18n.format("Reports to remove: %s (%s) in %s", files.count, Size.hum(kb), env.paths.tildify(dir)) + "\n")
+        if !context.arguments.yes {
+            let answer = Terminal.available ? Terminal.ask(i18n.translate("Remove them? [y/N] ")) : ""
+            guard Terminal.isYes(answer) else { out.write(i18n.translate("Nothing removed.") + "\n"); return 0 }
+        }
+        var failed = false
+        for (name, stamp) in files {
+            if (try? directory().chain) == folder.chain, folder.stamp(name) == stamp,
+               unlinkat(folder.descriptor, name, 0) == 0 { continue }
+            failed = true
+            out.write(i18n.format("Could not remove report file: %s", JSON.quoted(name)) + "\n")
+        }
+        if failed { return 3 }
+        out.write(i18n.translate("Removed.") + "\n")
         return 0
     }
 

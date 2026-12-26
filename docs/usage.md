@@ -102,4 +102,8 @@ You get a notification only when something needs attention or more than 1 GB can
 
 Reports can contain file names and tool output. By default macup keeps them for `keep_reports_days` (30) and never more than `keep_reports` (20) runs, and removes its leftover temp files. `macup history` shows free space, swap and battery across runs.
 
-If `macup reports clean` cannot remove a report or an old `macup_*.log` file, it names the file, tries the remaining files and exits with code `3`. Files already deleted are gone permanently. Use `macup reports open` to see what remains.
+`macup reports clean` counts each regular `macup_*.md` report and old `macup_*.log` file, including empty files. It skips symbolic links. If the folder is missing or has no matching files, macup prints `Nothing to remove.` and exits with code `0`.
+
+If macup cannot read the folder or verify every file’s size with `du`, it deletes nothing and exits with code `3`. This can happen when two names refer to the same file and `du` only lists it once.
+
+After confirmation, macup checks the folder and each file again. It leaves new files alone. If a file changed, the folder was replaced or removal fails, macup names the affected file, tries the remaining files and exits with code `3`. Deletion is permanent. Use `macup reports open` to see what remains.

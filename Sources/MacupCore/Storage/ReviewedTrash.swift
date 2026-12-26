@@ -26,6 +26,7 @@ struct ReviewedTrash {
     enum Failure: String, Error {
         case invalidPath = "invalid_path", outsideScope = "outside_scope", excluded, unavailable, unsupported
         case trashUnavailable = "trash_unavailable", keyUnavailable = "key_unavailable", invalidToken = "invalid_token"
+        case tokenTooLarge = "token_too_large"
         case appRefused = "app_refused", changed, collision, moveFailed = "move_failed", recoveryRequired = "recovery_required"
     }
 
@@ -137,7 +138,10 @@ struct ReviewedTrash {
                             evidence: try request.evidence(validate, at: request.path))
         let sealed = try AES.GCM.seal(JSONEncoder().encode(ticket), using: key(state, create: true), authenticating: Data(env.home.utf8))
         guard let data = sealed.combined else { throw Failure.keyUnavailable }
-        return Selection(path: request.path, token: data.base64EncodedString(), identity: watch.item.identity)
+        let token = data.base64EncodedString()
+        // Reserve half the exec budget for the environment and other arguments.
+        guard token.utf8.count <= sysconf(_SC_ARG_MAX) / 2 else { throw Failure.tokenTooLarge }
+        return Selection(path: request.path, token: token, identity: watch.item.identity)
     }
 
     func consume(_ token: String, validateApp: AppValidator? = nil) -> Outcome {

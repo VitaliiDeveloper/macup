@@ -107,7 +107,8 @@ extension ReviewedTrash {
             guard path != "/", Bash.starts(path, prefix) else { throw Failure.outsideScope }
             guard !exclusions.excludes(path) else { throw Failure.excluded }
         }
-        let excluded = exclusions.paths.map(directorySpelling)
+        var seenExclusions = Set<Data>()
+        let excluded = exclusions.paths.map(directorySpelling).filter { seenExclusions.insert(Data($0.utf8)).inserted }
         var identities = Set<Identity>()
         return try paths.map { path in
             Interrupt.check()

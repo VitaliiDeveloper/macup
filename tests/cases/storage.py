@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import signal
 import subprocess
 import sys
 import time
@@ -174,8 +175,9 @@ assert len(paths(children)) == 5 and sibling in paths(children) and link not in 
 assert all("key" not in item and "token" not in item for group in found.values() for item in group["items"])
 assert all(not group["items"] for group in storage("scan", private, *exclude)["storage"]["groups"])
 assert storage("scan", home / "missing", status=3)["storage"]["incomplete"]
-for language in ("en", "uk", "ru"):
+for language, heading in (("en", "Files over 1 GiB"), ("uk", "Файли понад 1 ГіБ"), ("ru", "Файлы больше 1 ГиБ")):
     output = run("storage", *scan, "--no-color", "--lang", language)
+    assert heading in output
     assert installer.name in output and secret.name not in output and "\x1b" not in output
     assert "雪\\tline\\n.zip" in output
 
@@ -326,14 +328,21 @@ with subprocess.Popen([wrapper, "storage", "trash", cache_token, "--token", bund
                       cwd=home, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                       stderr=subprocess.PIPE, start_new_session=True) as child:
     try:
-        deadline = time.monotonic() + 15
-        while not (temp / "staged").exists():
-            assert child.poll() is None and time.monotonic() < deadline, "did not reach app staging"
-            time.sleep(0.01)
-        child.terminate()
-    finally:
-        pause.unlink()
-    output, errors = child.communicate(timeout=20)
+        try:
+            deadline = time.monotonic() + 15
+            while not (temp / "staged").exists():
+                assert child.poll() is None and time.monotonic() < deadline, "did not reach app staging"
+                time.sleep(0.01)
+            child.terminate()
+        finally:
+            pause.unlink()
+        output, errors = child.communicate(timeout=20)
+    except BaseException:
+        try:
+            os.killpg(child.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        raise
     assert child.returncode == 130, (child.returncode, errors)
 moved_cache, moved_app = json.loads(output)["outcomes"]
 assert copy.exists() and not (state / "lock").exists()

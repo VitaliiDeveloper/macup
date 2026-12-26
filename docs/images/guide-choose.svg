@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="431" height="327" viewBox="0 0 319 242" role="img" aria-label="Example selection">
+<title>Example selection</title>
+<rect width="319" height="242" rx="10" fill="#17181c"/>
+<rect x="0.5" y="0.5" width="318" height="241" rx="10" fill="none" stroke="#33353c"/>
+<path d="M10.5 0.5h298a10 10 0 0 1 10 10v23h-318v-23a10 10 0 0 1 10-10z" fill="#26272d"/>
+<circle cx="22" cy="17" r="6" fill="#ff5f57"/><circle cx="42" cy="17" r="6" fill="#febc2e"/><circle cx="62" cy="17" r="6" fill="#28c840"/>
+<text x="159.5" y="21.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#c6cad4">Example selection</text>
+<g font-family="ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace" font-size="13" xml:space="preserve">
+<text x="15.0" y="64" fill="#c792ea" font-weight="bold">❯</text>
+<text x="30.6" y="64" fill="#ffffff" font-weight="bold" textLength="39.0" lengthAdjust="spacing">macup</text>
+<text x="77.4" y="64" fill="#ffffff" font-weight="bold" textLength="39.0" lengthAdjust="spacing">check</text>
+<text x="124.2" y="64" fill="#ffffff" font-weight="bold" textLength="46.8" lengthAdjust="spacing">--skip</text>
+<text x="178.8" y="64" fill="#ffffff" font-weight="bold" textLength="70.2" lengthAdjust="spacing">check.mcp</text>
+<text x="15.0" y="83" fill="#f2f3f5" font-weight="bold" textLength="39.0" lengthAdjust="spacing">Clean</text>
+<text x="61.8" y="83" fill="#f2f3f5" font-weight="bold" textLength="31.2" lengthAdjust="spacing">now?</text>
+<text x="100.8" y="83" fill="#d6d8de" textLength="54.6" lengthAdjust="spacing">Numbers</text>
+<text x="163.2" y="83" fill="#d6d8de" textLength="31.2" lengthAdjust="spacing">(1,3</text>
+<text x="202.2" y="83" fill="#d6d8de" textLength="15.6" lengthAdjust="spacing">or</text>
+<text x="225.6" y="83" fill="#d6d8de" textLength="39.0" lengthAdjust="spacing">2-5),</text>
+<text x="15.0" y="102" fill="#d6d8de">a</text>
+<text x="30.6" y="102" fill="#d6d8de" textLength="39.0" lengthAdjust="spacing">level</text>
+<text x="77.4" y="102" fill="#d6d8de" textLength="46.8" lengthAdjust="spacing">(safe,</text>
+<text x="132.0" y="102" fill="#d6d8de" textLength="70.2" lengthAdjust="spacing">standard,</text>
+<text x="210.0" y="102" fill="#d6d8de" textLength="93.6" lengthAdjust="spacing">aggressive),</text>
+<text x="15.0" y="121" fill="#d6d8de" textLength="15.6" lengthAdjust="spacing">or</text>
+<text x="38.4" y="121" fill="#d6d8de" textLength="39.0" lengthAdjust="spacing">Enter</text>
+<text x="85.2" y="121" fill="#d6d8de" textLength="15.6" lengthAdjust="spacing">to</text>
+<text x="108.6" y="121" fill="#d6d8de" textLength="39.0" lengthAdjust="spacing">skip:</text>
+<text x="155.4" y="121" fill="#5cc8dc" font-weight="bold" textLength="39.0" lengthAdjust="spacing">1,2,4</text>
+<text x="15.0" y="159" fill="#d6d8de" textLength="31.2" lengthAdjust="spacing">This</text>
+<text x="54.0" y="159" fill="#d6d8de" textLength="62.4" lengthAdjust="spacing">includes</text>
+<text x="124.2" y="159" fill="#d6d8de" textLength="78.0" lengthAdjust="spacing">aggressive</text>
+<text x="210.0" y="159" fill="#d6d8de" textLength="15.6" lengthAdjust="spacing">or</text>
+<text x="233.4" y="159" fill="#d6d8de" textLength="46.8" lengthAdjust="spacing">opt-in</text>
+<text x="15.0" y="178" fill="#d6d8de" textLength="46.8" lengthAdjust="spacing">items:</text>
+<text x="69.6" y="178" fill="#d6d8de" textLength="31.2" lengthAdjust="spacing">apps</text>
+<text x="108.6" y="178" fill="#d6d8de" textLength="23.4" lengthAdjust="spacing">may</text>
+<text x="139.8" y="178" fill="#d6d8de" textLength="31.2" lengthAdjust="spacing">sign</text>
+<text x="178.8" y="178" fill="#d6d8de" textLength="23.4" lengthAdjust="spacing">you</text>
+<text x="210.0" y="178" fill="#d6d8de" textLength="23.4" lengthAdjust="spacing">out</text>
+<text x="241.2" y="178" fill="#d6d8de" textLength="15.6" lengthAdjust="spacing">or</text>
+<text x="15.0" y="197" fill="#d6d8de" textLength="54.6" lengthAdjust="spacing">rebuild</text>
+<text x="77.4" y="197" fill="#d6d8de" textLength="46.8" lengthAdjust="spacing">caches</text>
+<text x="132.0" y="197" fill="#d6d8de" textLength="54.6" lengthAdjust="spacing">slowly.</text>
+<text x="194.4" y="197" fill="#d6d8de" textLength="31.2" lengthAdjust="spacing">Quit</text>
+<text x="233.4" y="197" fill="#d6d8de" textLength="39.0" lengthAdjust="spacing">those</text>
+<text x="15.0" y="216" fill="#d6d8de" textLength="31.2" lengthAdjust="spacing">apps</text>
+<text x="54.0" y="216" fill="#d6d8de" textLength="46.8" lengthAdjust="spacing">first.</text>
+<text x="108.6" y="216" fill="#f2f3f5" font-weight="bold" textLength="70.2" lengthAdjust="spacing">Continue?</text>
+<text x="186.6" y="216" fill="#f2f3f5" font-weight="bold" textLength="39.0" lengthAdjust="spacing">[y/N]</text>
+<text x="233.4" y="216" fill="#5cc8dc" font-weight="bold">y</text>
+</g>
+</svg>

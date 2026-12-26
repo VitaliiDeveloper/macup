@@ -142,6 +142,19 @@ extension FailClosedTests {
         XCTAssertFalse(exists(home + "/.Trash"))
     }
 
+    func testTrashRootGoneBeforeMeasurementIsNotACleanup() throws {
+        write(".Trash/file", String(repeating: "x", count: 8192))
+        folder("tmp")
+        tool("du", #"""
+        /usr/bin/du "$@" || exit 1
+        if [[ "$2" == "$HOME/.Trash" ]]; then /bin/mv "$2" "$HOME/rescued"; fi
+        """#)
+        tool("rm", #": > "$HOME/unexpected"; exit 1"#)
+        try checkPick("clean.trash", source: "empty|" + home + "/.Trash", action: "delete", reason: .failed)
+        XCTAssertTrue(exists(home + "/rescued/file"))
+        XCTAssertFalse(exists(home + "/unexpected"))
+    }
+
     func testMissingOptionalPathsAndMeasuredZeroByteRemoval() throws {
         let cache = home + "/Library/Caches"
         folder("Library/Caches/empty")
@@ -156,8 +169,9 @@ extension FailClosedTests {
         run.register(task: "clean.test", level: 1, label: "Empty", kb: 0, kind: .empty, paths: cache + "/missing\n" + cache + "/empty")
         run.register(task: "clean.test", level: 1, label: "Group", kb: 8, kind: .rm, paths: cache + "/known\n" + cache + "/missing")
         run.register(task: "clean.test", level: 1, label: "Remove", kb: 0, kind: .rm, paths: cache + "/file")
+        run.register(task: "clean.test", level: 1, label: "Absent", kb: 0, kind: .rm, paths: cache + "/missing\n" + cache + "/absent")
         for index in run.candidates.list.indices { Cleanup.execute(run, index) }
-        XCTAssertEqual(run.outcomes.map(\.outcome), [.cleaned, .cleaned, .failed])
+        XCTAssertEqual(run.outcomes.map(\.outcome), [.cleaned, .cleaned, .failed, .failed])
         XCTAssertEqual(run.freed, 8)
         XCTAssertFalse(exists(cache + "/known"))
         XCTAssertTrue(exists(cache + "/empty"))

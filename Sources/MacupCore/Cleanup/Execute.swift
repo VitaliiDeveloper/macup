@@ -157,6 +157,10 @@ extension Cleanup {
                     freed = Size.addingKB(freed, recovered) ?? freed
                 }
             }
+            if !removed, !listed, !refused, !stayed, let missing = paths.first(where: { !$0.isEmpty }) {
+                run.log.append("\(missing): \(String(cString: strerror(ENOENT)))\n")
+                stayed = true
+            }
             if stayed && (candidate.kind != .empty || !removed) {
                 recordRecovery()
                 if removed { run.didClean = true }

@@ -1,16 +1,18 @@
 # macup
 
-**Find out what takes up space on your Mac before you delete anything.** macup is a Terminal tool for people who build software. It checks your Mac’s health, looks for updates and lists files such as app caches, project build files and data left by deleted apps.
+**See what you can clean on your Mac.** macup is a Terminal tool for software developers. It checks system health, looks for updates and lists caches, build files and data left by deleted apps.
 
-You need **macOS 13 Ventura or later** on Apple silicon or Intel. [Install macup](#install-macup), then open Terminal and run this as yourself.
+You need **macOS 13 Ventura or later** on Apple silicon or Intel. [Install macup](#install-macup), then run the first check in Terminal as yourself.
+
+**A plain `macup check` can start Claude’s configured servers. Before a prompt, it can also permanently delete old reports and trim history or `schedule.log`.** The command below skips server probes and report cleanup for this run.
 
 ```bash
-macup check --skip check.mcp
+macup check --skip check.mcp,clean.reports
 ```
 
-**At `Clean now?`, leave the line empty and press Return.** That’s the Enter key on a Mac. The check finishes without cleaning. If there’s no prompt, just read the summary.
+**At `Clean now?`, press Return (Enter) on an empty line to skip every listed item.** If there’s no prompt, read the summary.
 
-This check contacts update services and maintains [local reports, history and caches](docs/configuration.md#files-macup-makes). The extra option skips testing Claude’s configured servers for this run only. A plain `macup check` can start those servers. Neither check installs updates.
+The check can contact Apple, GitHub, package registries and app update feeds. It installs no updates, writes a [new local report and history entry](docs/configuration.md#files-macup-makes), and can refresh local update caches.
 
 ## Install macup
 
@@ -25,7 +27,7 @@ curl -fsSL https://raw.githubusercontent.com/VitaliiDeveloper/macup/main/install
 ```
 
 1. Choose a language and the folders where you keep projects.
-2. Answer **n** to the first check offer so you can use the command above.
+2. If the installer offers a first check, type **n** and press Return so you can use the command above.
 3. Open a new Terminal window with **Command–N** and [run the first check](#macup).
 
 [Installation details, updates and removal](docs/install.md) · [Change the language or project folders](docs/configuration.md)
@@ -40,9 +42,9 @@ These excerpts use sample files and simulated sizes. The test run was limited to
 - **3 would permanently empty the Trash**, including files added since the check. Leave it alone if you might need anything in it.
 - **4** is data from a deleted app. It can include settings, history and saved passwords. Keep it if you’re unsure.
 
-Pressing Return on the empty line gives **Could free: ~17.1 GB** in this example. That’s an estimate for the two caches at the default `safe` level. Nothing was cleaned.
+Pressing Return on the empty line gives **Could free: ~17.1 GB** in this example. That’s an estimate for the two caches at the default `safe` level. All four listed items stayed in place.
 
-**You can stop here.** If the summary suggests `macup all`, that starts a new run. It can install updates and permanently delete files without a selection prompt. It uses your configured cleanup level and does not carry over options such as `--skip check.mcp`.
+**You can stop here.** If the summary suggests `macup all`, that starts a new run with your configured cleanup level. It can install updates and permanently delete files without a selection prompt. Your first check’s `--skip` options apply only to that check.
 
 ## Choose what to clean
 
@@ -70,12 +72,12 @@ The sizes use decimal MB and GB. Free space can change by a different amount, es
 
 ## Find a task
 
-To skip the server checks again, add `--skip check.mcp` each time you run `check`, `update`, `clean` or `all`.
+For later runs, `--skip check.mcp` skips server probes on `check`, `update`, `clean` and `all`. `--skip clean.reports` skips [automatic report cleanup](docs/configuration.md#automatic-report-cleanup) on those commands and on `apps`. Combine both task IDs with a comma as above.
 
 | I want to… | Where to start |
 | --- | --- |
 | Check disk health, battery or security | [Read the checks](docs/checks.md) in `macup check` |
-| See large folders and the total size of old downloads | `macup check --deep --skip check.mcp` adds a [disk scan](docs/storage.md#add-a-scan-to-a-check) to the usual check |
+| See large folders and the total size of old downloads | Add `--deep` to the first check for a [disk scan](docs/storage.md#add-a-scan-to-a-check) |
 | Inspect one folder without running a check | [Scan Downloads, compare sizes or find duplicates](docs/storage.md) |
 | See what belongs to an installed app | [Inspect apps and review a move to the Trash](docs/storage.md#inspect-installed-apps) |
 | See which apps have updates | `macup apps` checks apps outside Homebrew and the App Store |

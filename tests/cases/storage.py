@@ -233,10 +233,30 @@ assert groups(storage(*changes, "--exclude-dir", sibling)["storage"])["children"
 saved = baseline.read_bytes()
 baseline.chmod(0o644)
 try:
-    assert storage(*changes, status=3)["storage"]["incomplete"]
-    assert baseline.read_bytes() == saved
+    for failed_scan, measured_child in ((changes, sibling), (("scan", home, *exclude, "--changes"), downloads)):
+        failed = storage(*failed_scan, status=3)["storage"]
+        assert failed["incomplete"] and failed.get("private_state_excluded") is True
+        assert measured_child in paths(groups(failed)["children"])
+        assert all("delta_bytes" not in group and "baseline_missing" not in group for group in failed["groups"])
+        text = run("storage", *failed_scan, "--no-color", status=3)
+        assert "Storage scan is incomplete." in text and "Skipped the private macup state folder." in text
+        assert "Change in allocated bytes:" not in text and "No previous measurement." not in text
+
+    excluded = storage(*changes, "--exclude-dir", downloads)["storage"]
+    assert not excluded["incomplete"] and "private_state_excluded" not in excluded
+    assert all(not group["items"] for group in excluded["groups"])
+    assert baseline.read_bytes() == saved and baseline.stat().st_mode & 0o777 == 0o644
 finally:
     baseline.chmod(0o600)
+
+state.chmod(0o777)
+try:
+    unmeasured = storage("scan", home, "--changes", status=3)["storage"]
+    assert unmeasured["incomplete"] and "private_state_excluded" not in unmeasured and not unmeasured["groups"]
+    text = run("storage", "scan", home, "--changes", "--no-color", status=3)
+    assert "Storage scan is incomplete." in text and "Skipped the private macup state folder." not in text
+finally:
+    state.chmod(0o700)
 assert storage(*scan)["storage"] == report and baseline.read_bytes() == saved
 print("PASS changes, signed byte deltas, different exclusions and failed persistence")
 

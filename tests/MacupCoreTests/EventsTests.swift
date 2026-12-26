@@ -6,7 +6,7 @@ final class EventsTests: XCTestCase {
     var home = ""
 
     override func setUpWithError() throws {
-        home = (NSTemporaryDirectory() as NSString).resolvingSymlinksInPath + "/macup-events-\(UUID().uuidString)"
+        home = PythonPath.realpath(NSTemporaryDirectory()) + "/macup-events-\(UUID().uuidString)"
         try FileManager.default.createDirectory(atPath: home + "/bin", withIntermediateDirectories: true)
     }
 

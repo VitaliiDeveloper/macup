@@ -26,9 +26,25 @@ struct StorageWalker {
 
     func walk(scope: String, directory: (String, Int) -> Descent = { _, _ in .descend },
               visit: (StorageItem, stat, Int) -> Void) -> Status {
+        walk(scope: scope, grouped: false, directory: directory) { item, info, depth, _ in
+            visit(item, info, depth)
+        }
+    }
+
+    struct LinkedFile {
+        let device: dev_t
+        let inode: ino_t
+        let logicalBytes: Int64
+        let allocatedBytes: Int64
+    }
+
+    // Grouped walks can measure the root at depth zero. Directory totals omit the links passed to visit.
+    func walk(scope: String, grouped: Bool, directory: (String, Int) -> Descent,
+              visit: (StorageItem, stat, Int, ArraySlice<LinkedFile>) -> Void) -> Status {
         let start = DispatchTime.now().uptimeNanoseconds
         var status = Status.complete
         var hardLinks = Set<ino_t>()
+        var links = [LinkedFile]()
 
         func stopped() -> Bool {
             Interrupt.check()
@@ -71,6 +87,12 @@ struct StorageWalker {
         }
         var volume = statfs()
         guard fstatfs(root, &volume) == 0, volume.f_flags & UInt32(MNT_LOCAL) != 0 else { return .incomplete }
+        var rootAction = Descent.descend
+        if grouped {
+            guard bound(root, to: path) else { return .incomplete }
+            rootAction = directory(path, 0)
+            guard bound(root, to: path), rootAction != .skip else { return status }
+        }
 
         func decision(_ parent: Int32, _ name: String, _ path: String, _ info: stat, _ depth: Int, _ report: Bool) -> Descent {
             guard let child = opened(parent, name, path, info, O_SEARCH) else {
@@ -126,25 +148,35 @@ struct StorageWalker {
                 }
                 let child = prefix + name
                 let item: StorageItem
+                let firstLink = links.count
                 switch info.st_mode & S_IFMT {
                 case S_IFREG:
                     guard info.st_size >= 0, info.st_blocks >= 0, info.st_blocks <= Int64.max / 512 else {
                         status = .incomplete
                         continue
                     }
-                    if info.st_nlink > 1, !hardLinks.insert(info.st_ino).inserted { continue }
+                    if info.st_nlink > 1 {
+                        if grouped {
+                            links.append(LinkedFile(device: info.st_dev, inode: info.st_ino, logicalBytes: info.st_size, allocatedBytes: info.st_blocks * 512))
+                        } else if !hardLinks.insert(info.st_ino).inserted { continue }
+                    }
                     item = StorageItem(path: child, logicalBytes: info.st_size, allocatedBytes: info.st_blocks * 512,
                                        modified: Int64(info.st_mtimespec.tv_sec))
                 case S_IFDIR:
                     if exclusions.excludes(info) { continue }
                     let action = decision(descriptor, name, child, info, depth + 1, report)
                     guard bound(descriptor, to: path) else { return nil }
-                    guard action != .skip, let result = measure(descriptor, name, child, info, depth + 1, action == .descend) else { continue }
+                    guard action != .skip, let result = measure(descriptor, name, child, info, depth + 1, action == .descend) else {
+                        links.removeSubrange(firstLink...)
+                        continue
+                    }
                     item = result
                 default: continue
                 }
                 guard bound(descriptor, to: path) else { return nil }
-                if report { visit(item, info, depth + 1) }
+                if report { visit(item, info, depth + 1, links[firstLink...]) }
+                if depth == 0, report, !links.isEmpty { links.removeAll(keepingCapacity: true) }
+                if grouped, info.st_mode & S_IFMT == S_IFREG, info.st_nlink > 1 { continue }
                 guard logical <= Int64.max - item.logicalBytes, allocated <= Int64.max - item.allocatedBytes else {
                     status = .incomplete
                     continue
@@ -166,7 +198,8 @@ struct StorageWalker {
             return StorageItem(path: path, logicalBytes: logical, allocatedBytes: allocated, modified: Int64(expected.st_mtimespec.tv_sec))
         }
 
-        _ = measure(root, ".", path, rootInfo, 0, true)
+        let total = measure(root, ".", path, rootInfo, 0, rootAction == .descend)
+        if rootAction == .measure, let total { visit(total, rootInfo, 0, links[...]) }
         return status
     }
 

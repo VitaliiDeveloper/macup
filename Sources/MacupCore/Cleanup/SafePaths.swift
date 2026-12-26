@@ -171,11 +171,15 @@ public struct SafePaths {
     }
 
     public func projectRoots() -> [String] {
+        configuredProjectRoots().filter(Run.isDirectory)
+    }
+
+    func configuredProjectRoots() -> [String] {
         let paths = Paths(home: home)
         return projectDirs.split(separator: ",", omittingEmptySubsequences: false).compactMap { entry -> String? in
             var folder = paths.expand(entry.trimmingCharacters(in: .whitespacesAndNewlines))
             if Bash.ends(folder, "/") { folder.unicodeScalars.removeLast() }
-            guard !folder.isEmpty, !folder.utf8.elementsEqual(home.utf8), !Bash.starts(home + "/", folder + "/"), Run.isDirectory(folder) else { return nil }
+            guard !folder.isEmpty, !folder.utf8.elementsEqual(home.utf8), !Bash.starts(home + "/", folder + "/") else { return nil }
             return folder
         }
     }

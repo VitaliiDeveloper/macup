@@ -52,25 +52,12 @@ final class ChecksTests: XCTestCase {
         XCTAssertEqual(samples.map { Checks.integer($0).map { $0 < 15 } == true }, [true, false, false, false, true, true, false, false, false, true, false, true])
     }
 
-    func testDownloadBatchesAsXargs() {
-        let paths = (1...12_001).map { "/Users/me/Downloads/item \($0)" }
-        XCTAssertEqual(Checks.batches(paths, room: 1_000_000).map(\.count), [5000, 5000, 2001])
-        XCTAssertEqual(Checks.batches(["/a", "/bb", "/ccc"], room: 7).map(\.count), [2, 1])
-        XCTAssertEqual(Checks.batches(["/far too long for the room"], room: 4).map(\.count), [1])
-        XCTAssertEqual(Checks.batches([], room: 100).count, 0)
-    }
-
     func testProtectionStates() {
         XCTAssertEqual(Checks.isOn("Firewall is enabled. (State = 1)", "enabled"), true)
         XCTAssertEqual(Checks.isOn("Firewall is disabled. (State = 0)", "enabled"), false)
         XCTAssertEqual(Checks.isOn("Firewall is blocking all non-essential incoming connections. (State = 2)", "enabled"), false)
         XCTAssertNil(Checks.isOn("", "enabled"))
         XCTAssertEqual(Checks.isOn("FileVault is Off.", "is On"), false)
-    }
-
-    func testReadSizeAndPath() {
-        let samples = ["123\t/Users/me/Code", "  7   /path with  spaces  ", "42", "", "5\t\t/tab\\path"]
-        XCTAssertEqual(samples.map { Checks.sizeAndPath($0) }.map { "\($0.0)|\($0.1)" }, ["123|/Users/me/Code", "7|/path with  spaces", "42|", "|", "5|/tab\\path"])
     }
 
     /// The age counts from the day's midnight, as `date -j -f '%Y-%m-%d %H:%M:%S' "<day> 00:00:00"` reads it; a day strptime

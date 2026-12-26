@@ -3,19 +3,27 @@ import Foundation
 
 public enum MainPass {
     public static func run(_ arguments: Arguments, env: Env, translations: String) -> Never {
+        let shell = Shell(env: env)
+        var active: Run?
+        Interrupt.install({
+            if let active { interrupted(active) }
+            if arguments.events { Events(fd: 1).stopped(freeKB: 0, outcomes: "[]") }
+            exit(130)
+        }, pipeClosed: { active?.end(141); exit(141) }, shell: shell)
+        if arguments.dry { Interrupt.stopToolsOnSignal(true) }
         let exclusions: ScanExclusions?
         if arguments.excludedDirectories.isEmpty {
             exclusions = nil
         } else {
             do { exclusions = try ScanExclusions(paths: arguments.excludedDirectories) }
             catch {
+                Interrupt.check()
                 exit(OneOff.rejected(.badExclusion(arguments.lang), env: env, translations: translations, events: arguments.events))
             }
             Schedule.repair(env, translations: translations)
         }
         let started = Date()
         env.apply()
-        let shell = Shell(env: env)
         let config = Config(env: env)
         var lang = Lang.initial(env: env, config: config, shell: shell)   // 2.9's core.sh reads it before the options
         if let chosen = arguments.lang { lang = chosen }
@@ -25,6 +33,7 @@ public enum MainPass {
         let out = Output(i18n: i18n, colors: colors)
         // with --events a run that never begins says why as its only line, in place of the text
         func refuse(_ code: String, _ message: String, status: Int32, pid: String? = nil, holder: RunLock.About? = nil) -> Never {
+            Interrupt.check()
             if arguments.events { Events(fd: 1).end(Events.refused(code: code, message: message, pid: pid, holder: holder)) } else { out.write(message + "\n") }
             exit(status)
         }
@@ -42,14 +51,6 @@ public enum MainPass {
         let fm = FileManager.default
         try? fm.createDirectory(atPath: env.logDir, withIntermediateDirectories: true)
         try? fm.createDirectory(atPath: env.stateDir, withIntermediateDirectories: true)
-        // A signal during lock acquisition or report setup must wait until the run can release the lock.
-        var active: Run?
-        Interrupt.install({
-            if let active { interrupted(active) }
-            exit(130)
-        }, pipeClosed: { active?.end(141); exit(141) }, shell: shell)
-        if arguments.dry { Interrupt.stopToolsOnSignal(true) }
-        Interrupt.hold()
         let lock: RunLock
         switch RunLock.acquire(stateDir: env.stateDir, about: RunLock.About(mode: Run.mode(arguments), by: env.by, started: Run.date("%Y-%m-%d %H:%M"))) {
         case .acquired(let held): lock = held
@@ -57,9 +58,12 @@ public enum MainPass {
             refuse("busy", i18n.format("macup is already running (pid %s). If it is not, remove %s", args: [other, env.paths.tildify(env.stateDir + "/lock")]),
                    status: 1, pid: other, holder: RunLock.About.read(env.stateDir + "/lock"))
         }
+        // Once acquired, defer cancellation until the lock is released or the run owns it.
+        Interrupt.hold()
         Tidy.run(env: env, settings: settings, shell: shell)
         guard let report = Report.create(env: env) else {
             lock.release()
+            Interrupt.release()
             let message = "macup: cannot write a temporary file in \(env.tmpDir)"
             if arguments.events { refuse("no_temp", message, status: 1) }
             Shell.writeText(message + "\n", to: 2)
@@ -124,7 +128,7 @@ public enum MainPass {
         let message = run.reportDone ? "Interrupted. Report: %s" : "Couldn't write %s"
         Shell.writeText("\n\(colors.yellow)\(run.out.i18n.format(message, args: [run.env.paths.tildify(run.report.path)]))\(colors.reset)\n", to: 2)
         if let events = run.events, !events.ended {
-            events.end("{\"event\":\"stopped\",\"free_kb\":\(Summary.freeKB(run)),\"outcomes\":\(Cleanup.outcomesJSON(run, full: true))}")
+            events.stopped(freeKB: Summary.freeKB(run), outcomes: Cleanup.outcomesJSON(run, full: true))
         }
         run.end(130)
     }

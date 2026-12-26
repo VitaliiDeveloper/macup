@@ -75,9 +75,22 @@ public enum OneOff {
     /// What 2.9's arguments.sh says and exits with for a command line it rejects. core.sh has read the language by then: a config
     /// sed cannot read says so first.
     public static func rejected(_ failure: Arguments.Failure, env: Env, translations: String, events: Bool = false, fd: Int32 = 1) -> Int32 {
-        let shell = Shell(env: env), initial = Lang.initial(env: env, config: Config(env: env), shell: shell)
+        let initial: Lang
+        switch failure {
+        case .badStorage(let lang), .badExclusion(let lang): initial = StorageCommand.language(lang, env: env)
+        default: initial = Lang.initial(env: env, config: Config(env: env), shell: Shell(env: env))
+        }
         let text: String, status: Int32
         switch failure {
+        case .badStorage:
+            let i18n = I18n(lang: initial, translationsJSON: translations)
+            text = i18n.translate("Invalid storage arguments. See macup help.") + "\n"
+            status = 2
+            if !events { Shell.writeText(text, to: 2); return status }
+        case .badExclusion:
+            let i18n = I18n(lang: initial, translationsJSON: translations)
+            text = i18n.translate("Use --exclude-dir with a deep check and an existing absolute folder without symbolic links.") + "\n"
+            status = 2
         case .badLevel:
             (text, status) = ("--level: safe | standard | aggressive\n", 2)
         case .badLang:

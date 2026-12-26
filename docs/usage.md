@@ -4,13 +4,21 @@
 
 ## Your first check
 
-Start with `macup check --skip check.mcp` in Terminal as yourself. This skips testing Claude’s configured MCP servers for this run. The check can contact update services but installs nothing. A plain `macup check` can also start those servers.
+Open Terminal and run the first check as yourself.
 
-**Before you choose anything, macup can permanently delete old reports and trim history and `schedule.log`.** To keep them, run `macup check --skip check.mcp,clean.reports`. macup still writes a new report and appends a history entry.
+**A plain `macup check` can start Claude’s configured MCP servers. Before a prompt, it can also permanently delete old reports and trim history or `schedule.log`.** The command below skips server probes and report cleanup for this run.
+
+```bash
+macup check --skip check.mcp,clean.reports
+```
+
+**At `Clean now?`, leave the line empty and press Return to skip every listed item.** If there’s no prompt, read the summary. “Could free” is an estimate.
+
+The check can contact Apple, GitHub, package registries and app update feeds. It installs no updates, writes a new local report and history entry, and can refresh local update caches. See [network access and local writes](safety.md#before-a-check).
 
 If the [installer](install.md#installer-recommended) offers a first check, **type `n` and press Return** to skip it. Pressing Return alone or typing `no` starts the plain check.
 
-**At `Clean now?`, leave the line empty and press Return to finish without cleanup.** If there’s no prompt, read the summary. “Could free” is an estimate. The suggested `macup all` starts a new run without your command-line filters, installs updates and can permanently delete files.
+The suggested `macup all` starts a new run without your command-line filters. It can install updates and permanently delete files without a selection prompt.
 
 See the [illustrated walkthrough](../README.md#read-your-first-check) before choosing. **Some choices take effect immediately.** If you select an aggressive item or one marked “only if you pick it”, macup asks for confirmation. Press Return at that prompt to cancel the whole selection.
 
@@ -25,7 +33,7 @@ See the [illustrated walkthrough](../README.md#read-your-first-check) before cho
 |---|---|
 | `macup` | Interactive menu. Outside a terminal it prints help and exits 2 |
 | `macup check` | Check updates, health and security, list what can be cleaned, let you pick |
-| `macup check --deep` | Add a [home and project scan](storage.md#add-a-scan-to-a-check) to the check. Press Return on an empty choice to finish without cleanup |
+| `macup check --deep` | Add a [home and project scan](storage.md#add-a-scan-to-a-check) to the check. Press Return on an empty choice to skip the listed items |
 | `macup storage scan "$HOME/Downloads"` | [Inspect one folder](storage.md) without a check. Add `--changes` to save local totals |
 | `macup storage duplicates "$HOME/Downloads"` | Compare matching files. No copy is chosen for you |
 | `macup storage apps` | List installed apps and related data locally |

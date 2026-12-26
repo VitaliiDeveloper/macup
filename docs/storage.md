@@ -12,6 +12,8 @@ Read the first group to see which files or folders take up space. To look inside
 
 Standalone `storage` commands skip updates, MCP server probes, cleanup, reports and run history. They make no network requests of their own. They accept `--json`, `--lang en|uk|ru` and `--no-color`. They reject `--events`, `--yes`, `--pick` and task filters. Pass option values as separate arguments. Text escapes special characters in paths and shows local modification times with a UTC offset. For exact path values use JSON. [Comparisons](#compare-two-scans), [review](#review-a-file) and [moves](#move-only-what-you-reviewed) have separate local effects. Treat paths, output and tokens as private.
 
+To get syntax errors in your language, put `--lang` before `storage`. For example, `macup --lang uk storage scan "$HOME/Downloads"` uses Ukrainian. If a mistake comes before `--lang`, macup can report it in the default language.
+
 ## Read the sizes
 
 **Logical bytes** measure file length. **Allocated bytes** count blocks reported by the file system, including folder allocation. A small file may occupy a whole block. A sparse file can have a large length with few blocks. APFS copies can share blocks. Neither number predicts how much space you could get back.

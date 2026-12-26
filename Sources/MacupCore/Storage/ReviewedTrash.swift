@@ -26,8 +26,15 @@ struct ReviewedTrash {
         case appRefused = "app_refused", changed, collision, moveFailed = "move_failed", recoveryRequired = "recovery_required"
     }
 
-    /// Return stable, nonempty ownership evidence only while this exact app and item are safe to remove.
-    typealias AppValidator = (_ app: String, _ path: String) throws -> String
+    struct AppItem {
+        let scope: String
+        let app: String
+        let originalPath: String
+        let currentPath: String
+    }
+
+    /// Check eligibility at the original paths and return stable ownership and content evidence from currentPath.
+    typealias AppValidator = (AppItem) throws -> String
 
     private struct Request: Codable {
         let scope: String
@@ -35,10 +42,11 @@ struct ReviewedTrash {
         let exclusions: [String]
         let app: String?
 
-        func evidence(_ validate: AppValidator?) throws -> String? {
+        func evidence(_ validate: AppValidator?, at currentPath: String) throws -> String? {
             guard let app else { return nil }
-            guard Directory.valid(app), Bash.ends(app, ".app"), let validate,
-                  let evidence = try? validate(app, path), !evidence.isEmpty else { throw Failure.appRefused }
+            guard Directory.valid(app), Bash.ends(app, ".app"), let validate else { throw Failure.appRefused }
+            let item = AppItem(scope: scope, app: app, originalPath: path, currentPath: currentPath)
+            guard let evidence = try? validate(item), !evidence.isEmpty else { throw Failure.appRefused }
             return evidence
         }
     }
@@ -54,6 +62,12 @@ struct ReviewedTrash {
         let boundaries: Boundaries
         let item: Stamp
         let evidence: String?
+
+        func accepts(_ validate: AppValidator?, at path: String) -> Bool {
+            guard request.app != nil else { return true }
+            guard let evidence, let fresh = try? request.evidence(validate, at: path) else { return false }
+            return fresh.utf8.elementsEqual(evidence.utf8)
+        }
     }
 
     private struct Locations {
@@ -86,7 +100,7 @@ struct ReviewedTrash {
             boundaries = Boundaries(parent: parent.chain, trash: trash.chain, exclusions: exclusions)
         }
 
-        func inspect(_ request: Request, state: Directory) throws -> Stamp {
+        func inspect(_ request: Request, state: Directory) throws -> Watch {
             let name = SafePaths.lastName(request.path)
             guard let item = parent.stamp(name) else { throw Failure.unavailable }
             let directory = item.mode & S_IFMT == S_IFDIR
@@ -94,7 +108,9 @@ struct ReviewedTrash {
                   item.owner == getuid(), item.flags & UInt32(SF_DATALESS) == 0, item.identity.device == trash.info.st_dev,
                   !parent.chain.contains(state.identity), !state.chain.contains(item.identity), !trash.chain.contains(item.identity)
             else { throw Failure.unsupported }
-            return item
+            let watch = try Watch(parent: parent, name: name, expected: item)
+            guard watch.exactPath(name) != nil else { throw Failure.changed }
+            return watch
         }
     }
 
@@ -109,8 +125,9 @@ struct ReviewedTrash {
     private func issue(_ request: Request, validate: AppValidator?) throws -> Selection {
         let locations = try Locations(request, home: env.home)
         let state = try Directory(env.stateDir, creatingBelow: env.home)
-        let item = try locations.inspect(request, state: state)
-        let ticket = Ticket(request: request, boundaries: locations.boundaries, item: item, evidence: try request.evidence(validate))
+        let watch = try locations.inspect(request, state: state)
+        let ticket = Ticket(request: request, boundaries: locations.boundaries, item: watch.item,
+                            evidence: try request.evidence(validate, at: request.path))
         let sealed = try AES.GCM.seal(JSONEncoder().encode(ticket), using: key(state, create: true), authenticating: Data(env.home.utf8))
         guard let data = sealed.combined else { throw Failure.keyUnavailable }
         return Selection(path: request.path, token: data.base64EncodedString())
@@ -126,28 +143,30 @@ struct ReviewedTrash {
             let request = ticket.request
             path = request.path
             let locations = try Locations(request, home: env.home)
-            guard locations.boundaries == ticket.boundaries, try locations.inspect(request, state: state) == ticket.item
-            else { throw Failure.changed }
-            let evidence = try request.evidence(validateApp)
-            guard (evidence ?? "").utf8.elementsEqual((ticket.evidence ?? "").utf8) else { throw Failure.appRefused }
-            return try move(ticket, in: locations)
+            guard locations.boundaries == ticket.boundaries else { throw Failure.changed }
+            let watch = try locations.inspect(request, state: state)
+            guard watch.item == ticket.item else { throw Failure.changed }
+            guard ticket.accepts(validateApp, at: path) else { throw Failure.appRefused }
+            return try move(ticket, in: locations, watch: watch, validateApp: validateApp)
         } catch {
             let failure = error as? Failure ?? .invalidToken
             return Outcome(path: path, result: failure == .moveFailed ? "failed" : "refused", reason: failure.rawValue)
         }
     }
 
-    private func move(_ ticket: Ticket, in locations: Locations) throws -> Outcome {
+    private func move(_ ticket: Ticket, in locations: Locations, watch: Watch, validateApp: AppValidator?) throws -> Outcome {
         let parent = locations.parent, trash = locations.trash
         let path = ticket.request.path, name = SafePaths.lastName(path)
-        let watch = try Watch(parent: parent, name: name, expected: ticket.item)
         func stillBound() -> Bool {
             (try? Locations(ticket.request, home: env.home).boundaries) == ticket.boundaries
         }
+        func recoveryRequired() -> Outcome {
+            Outcome(path: path, result: "failed", destination: watch.path, reason: Failure.recoveryRequired.rawValue)
+        }
         func restore(_ directory: Directory, _ failure: Failure) throws -> Outcome {
-            guard rename(directory.descriptor, name, parent.descriptor) == 0 else {
-                return Outcome(path: path, result: "failed", destination: directory.path(of: name), reason: Failure.recoveryRequired.rawValue)
-            }
+            guard directory.stamp(name)?.identity == ticket.item.identity,
+                  rename(directory.descriptor, name, parent.descriptor) == 0,
+                  parent.stamp(name)?.identity == ticket.item.identity else { return recoveryRequired() }
             throw failure
         }
 
@@ -161,23 +180,30 @@ struct ReviewedTrash {
                 _ = unlinkat(parent.descriptor, recovery, AT_REMOVEDIR)
             }
         }
-        guard parent.stamp(recovery)?.identity == stage.identity, parent.stamp(name) == ticket.item, watch.unchanged else { throw Failure.changed }
-        // Darwin cannot condition a rename on an inode. Check the captured entry in private before it can enter Trash.
-        guard rename(parent.descriptor, name, stage.descriptor) == 0 else { throw Failure.moveFailed }
-        guard stillBound(), parent.stamp(recovery)?.identity == stage.identity, parent.vacant(name),
-              ticket.item.matchesMove(stage.stamp(name)), watch.unchanged else {
-            return try restore(stage, .changed)
+        func verify(_ directory: Directory) -> Failure? {
+            func captured() -> Bool {
+                stillBound() && parent.vacant(name) && parent.stamp(recovery)?.identity == stage.identity &&
+                    ticket.item.matchesMove(directory.stamp(name)) && watch.unchanged
+            }
+            guard captured(), let current = watch.exactPath(name) else { return .changed }
+            if ticket.request.app != nil {
+                guard ticket.accepts(validateApp, at: current) else { return .appRefused }
+                guard captured(), watch.exactPath(name)?.utf8.elementsEqual(current.utf8) == true else { return .changed }
+            }
+            return nil
         }
+        guard parent.stamp(recovery)?.identity == stage.identity, parent.stamp(name) == ticket.item,
+              watch.exactPath(name) != nil, watch.unchanged else { throw Failure.changed }
+        // Darwin cannot condition a rename on an inode. Check the captured entry in private before it can enter Trash.
+        guard rename(parent.descriptor, name, stage.descriptor) == 0 else {
+            guard parent.stamp(name)?.identity == ticket.item.identity else { return recoveryRequired() }
+            throw Failure.moveFailed
+        }
+        if let failure = verify(stage) { return try restore(stage, failure) }
         guard rename(stage.descriptor, name, trash.descriptor) == 0 else {
             return try restore(stage, errno == EEXIST ? .collision : .moveFailed)
         }
-        guard stillBound(), parent.vacant(name), ticket.item.matchesMove(trash.stamp(name)), watch.unchanged else {
-            // Never take a different item back out of Trash if another writer already replaced the destination.
-            guard trash.stamp(name)?.identity == ticket.item.identity else {
-                return Outcome(path: path, result: "failed", destination: watch.path, reason: Failure.recoveryRequired.rawValue)
-            }
-            return try restore(trash, .changed)
-        }
+        if let failure = verify(trash) { return try restore(trash, failure) }
         return Outcome(path: path, result: "trashed", destination: env.home + "/.Trash/" + name)
     }
 

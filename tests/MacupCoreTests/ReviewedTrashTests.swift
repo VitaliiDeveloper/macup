@@ -22,10 +22,18 @@ final class ReviewedTrashTests: AIChatsTestCase {
         try String(contentsOfFile: path, encoding: .utf8)
     }
 
+    private func writeExactName(_ path: String) {
+        // Foundation can decompose Unicode in a path before creating the file.
+        let file = open(path, O_CREAT | O_TRUNC | O_WRONLY, 0o600)
+        XCTAssertGreaterThanOrEqual(file, 0)
+        XCTAssertEqual(Darwin.write(file, "example", 7), 7)
+        XCTAssertEqual(close(file), 0)
+    }
+
     func testReviewAcrossInvocationsAndManualRestorePreserveExactNamesAndIdentity() throws {
         for name in ["a", " leading\tї\ntrailing ", "\u{301}xx"] {
             let path = scope + "/" + name
-            write(path, "example")
+            writeExactName(path)
             var before = stat(), after = stat()
             XCTAssertEqual(lstat(path, &before), 0)
             let selection = try service.review(scope: scope, path: path)
@@ -43,6 +51,19 @@ final class ReviewedTrashTests: AIChatsTestCase {
             XCTAssertEqual(before.st_ino, after.st_ino)
             XCTAssertEqual(try read(path), "example")
             XCTAssertEqual(other.consume(selection.token).result, "refused")
+        }
+    }
+
+    func testReviewRequiresTheStoredCaseAndUnicodeBytesOfTheLeaf() throws {
+        for (name, alias) in [("MiXeDCase", "mixedcase"), ("café", "cafe\u{301}"), ("e\u{301}xample", "éxample")] {
+            let path = scope + "/" + name
+            writeExactName(path)
+            XCTAssertThrowsError(try service.review(scope: scope, path: scope + "/" + alias))
+            let selection = try service.review(scope: scope, path: path)
+            let outcome = service.consume(selection.token)
+            XCTAssertEqual(outcome.result, "trashed")
+            let entries = try FileManager.default.contentsOfDirectory(atPath: trash)
+            XCTAssertTrue(entries.contains { $0.utf8.elementsEqual(name.utf8) })
         }
     }
 
@@ -175,6 +196,7 @@ final class ReviewedTrashTests: AIChatsTestCase {
 
     func testLastInstantLeafReplacementsNeverEnterTrash() throws {
         for useLink in [false, true] {
+            write(source, "example")
             let saved = source + (useLink ? "-link" : "-regular")
             let outcome = try consumeRacing(before: 1) { [self] _ in
                 XCTAssertEqual(rename(source, saved), 0)
@@ -184,10 +206,15 @@ final class ReviewedTrashTests: AIChatsTestCase {
                     write(source, "foreign")
                 }
             }
-            XCTAssertEqual(outcome.reason, "changed")
-            XCTAssertEqual(Run.isSymlink(source), useLink)
-            XCTAssertTrue(exists(saved))
-            XCTAssertEqual(try read(source), "foreign")
+            XCTAssertEqual(outcome.result, "failed")
+            XCTAssertEqual(outcome.reason, "recovery_required")
+            XCTAssertEqual(outcome.destination, saved)
+            XCTAssertEqual(try read(saved), "example")
+            XCTAssertFalse(exists(source))
+            let folders = try FileManager.default.contentsOfDirectory(atPath: scope)
+            let replacements = folders.filter { $0.hasPrefix("macup-recovery-") }.map { scope + "/" + $0 + "/a" }
+            let replacement = try XCTUnwrap(replacements.first { Run.isSymlink($0) == useLink })
+            XCTAssertEqual(try read(replacement), useLink ? "example" : "foreign")
             XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: trash), [])
         }
     }
@@ -266,19 +293,21 @@ final class ReviewedTrashTests: AIChatsTestCase {
         let app = scope + "/Example.app", data = scope + "/Related"
         write("Downloads/Example.app/Contents/Info.plist")
         write("Downloads/Related/file")
-        let allow: ReviewedTrash.AppValidator = { owner, selected in
-            XCTAssertEqual(owner, app)
-            XCTAssertTrue([app, data].contains(selected))
+        let allow: ReviewedTrash.AppValidator = { [self] item in
+            XCTAssertEqual(item.scope, scope)
+            XCTAssertEqual(item.app, app)
+            XCTAssertTrue([app, data].contains(item.originalPath))
+            XCTAssertTrue(exists(item.currentPath))
             return "owner-1"
         }
         XCTAssertThrowsError(try service.review(scope: scope, path: app))
-        XCTAssertThrowsError(try service.reviewApp(scope: scope, path: app, app: app) { _, _ in "" })
+        XCTAssertThrowsError(try service.reviewApp(scope: scope, path: app, app: app) { _ in "" })
         let bundle = try service.reviewApp(scope: scope, path: app, app: app, validate: allow)
         let related = try service.reviewApp(scope: scope, path: data, app: app, validate: allow)
         for selection in [bundle, related] {
             XCTAssertEqual(service.consume(selection.token).reason, "app_refused")
-            XCTAssertEqual(service.consume(selection.token) { _, _ in "owner-2" }.reason, "app_refused")
-            XCTAssertEqual(service.consume(selection.token) { _, _ in throw ReviewedTrash.Failure.appRefused }.reason, "app_refused")
+            XCTAssertEqual(service.consume(selection.token) { _ in "owner-2" }.reason, "app_refused")
+            XCTAssertEqual(service.consume(selection.token) { _ in throw ReviewedTrash.Failure.appRefused }.reason, "app_refused")
             XCTAssertTrue(exists(selection.path))
         }
         XCTAssertEqual(service.consume(related.token, validateApp: allow).result, "trashed")
@@ -288,25 +317,91 @@ final class ReviewedTrashTests: AIChatsTestCase {
         XCTAssertTrue(exists(trash + "/Example.app/Contents/Info.plist"))
     }
 
-    func testDestinationReplacementAfterRenameIsNotRestoredOverTheSource() throws {
-        let selection = try service.review(scope: scope, path: source)
-        let native = service.rename
-        var calls = 0
-        service.rename = { [unowned self] from, name, to in
-            calls += 1
-            let result = native(from, name, to)
-            if calls == 2 {
-                XCTAssertEqual(rename(trash + "/a", trash + "/saved"), 0)
-                write(".Trash/a", "other")
+    func testNestedAppChangesDuringEitherRenameAreRolledBack() throws {
+        let validator: ReviewedTrash.AppValidator = { [self] item in try read(item.currentPath + "/Contents/file") }
+        for step in [1, 2] {
+            let app = scope + "/Example\(step).app"
+            write(app + "/Contents/file", "reviewed")
+            let selection = try service.reviewApp(scope: scope, path: app, app: app, validate: validator)
+            var moving = service!
+            let native = moving.rename
+            var calls = 0
+            moving.rename = { from, name, to in
+                calls += 1
+                if calls == step {
+                    let file = openat(from, name + "/Contents/file", O_WRONLY)
+                    XCTAssertGreaterThanOrEqual(file, 0)
+                    XCTAssertEqual(Darwin.write(file, "modified", 8), 8)
+                    XCTAssertEqual(close(file), 0)
+                }
+                return native(from, name, to)
             }
-            return result
+            let outcome = moving.consume(selection.token, validateApp: validator)
+            XCTAssertEqual(outcome.result, "refused")
+            XCTAssertEqual(outcome.reason, "app_refused")
+            XCTAssertEqual(calls, step + 1)
+            XCTAssertEqual(try read(app + "/Contents/file"), "modified")
+            XCTAssertFalse(exists(trash + "/Example\(step).app"))
         }
-        let outcome = service.consume(selection.token)
-        XCTAssertEqual(outcome.reason, "recovery_required")
-        XCTAssertEqual(outcome.destination, trash + "/saved")
-        XCTAssertFalse(exists(source))
-        XCTAssertEqual(try read(trash + "/saved"), "example")
-        XCTAssertEqual(try read(trash + "/a"), "other")
+    }
+
+    func testRelatedItemNeedsPositiveEvidenceInStagingAndTrash() throws {
+        let app = scope + "/Example.app", data = scope + "/Related"
+        write(app + "/Contents/Info.plist")
+        write(data + "/file", "reviewed")
+        for refuseInTrash in [false, true] {
+            let validator: ReviewedTrash.AppValidator = { [self] item in
+                XCTAssertEqual(item.scope, scope)
+                XCTAssertEqual(item.app, app)
+                XCTAssertEqual(item.originalPath, data)
+                if item.currentPath == trash + "/Related" {
+                    XCTAssertTrue(refuseInTrash)
+                    throw ReviewedTrash.Failure.unavailable
+                }
+                if item.currentPath != data && !refuseInTrash { return "" }
+                return try read(item.currentPath + "/file")
+            }
+            let selection = try service.reviewApp(scope: scope, path: data, app: app, validate: validator)
+            let outcome = service.consume(selection.token, validateApp: validator)
+            XCTAssertEqual(outcome.reason, "app_refused")
+            XCTAssertEqual(try read(data + "/file"), "reviewed")
+            XCTAssertFalse(exists(trash + "/Related"))
+        }
+    }
+
+    func testStageAndTrashReplacementsAreNotRestoredOverTheSource() throws {
+        for step in [1, 2] {
+            write(source, "example")
+            let selection = try service.review(scope: scope, path: source)
+            var moving = service!
+            let native = moving.rename
+            var calls = 0
+            moving.rename = { from, name, to in
+                calls += 1
+                let result = native(from, name, to)
+                if calls == step {
+                    XCTAssertEqual(renameat(to, name, to, "saved"), 0)
+                    let file = openat(to, name, O_CREAT | O_EXCL | O_WRONLY, 0o600)
+                    XCTAssertGreaterThanOrEqual(file, 0)
+                    XCTAssertEqual(Darwin.write(file, "other", 5), 5)
+                    XCTAssertEqual(close(file), 0)
+                }
+                return result
+            }
+            let outcome = moving.consume(selection.token)
+            XCTAssertEqual(outcome.result, "failed")
+            XCTAssertEqual(outcome.reason, "recovery_required")
+            XCTAssertFalse(exists(source))
+            let directory = Measure.parent(try XCTUnwrap(outcome.destination))
+            if step == 1 {
+                XCTAssertTrue(directory.hasPrefix(scope + "/macup-recovery-"))
+            } else {
+                XCTAssertEqual(directory, trash)
+            }
+            XCTAssertEqual(outcome.destination, directory + "/saved")
+            XCTAssertEqual(try read(directory + "/saved"), "example")
+            XCTAssertEqual(try read(directory + "/a"), "other")
+        }
     }
 
     func testTrashNeedsWriteAndSearchButNotListing() throws {
@@ -341,8 +436,8 @@ final class ReviewedTrashTests: AIChatsTestCase {
     func testAppValidationCannotRedirectAPreviouslyCheckedFolder() throws {
         let app = scope + "/Example.app"
         write("Downloads/Example.app/Contents/Info.plist", "original")
-        let selection = try service.reviewApp(scope: scope, path: app, app: app) { _, _ in "example" }
-        let outcome = service.consume(selection.token) { [self] _, _ in
+        let selection = try service.reviewApp(scope: scope, path: app, app: app) { _ in "example" }
+        let outcome = service.consume(selection.token) { [self] _ in
             XCTAssertEqual(rename(app, app + "-saved"), 0)
             write("Downloads/Example.app/Contents/Info.plist", "new")
             return "example"

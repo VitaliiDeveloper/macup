@@ -119,24 +119,26 @@ extension ReviewedTrash {
         func vacant(_ name: String) -> Bool {
             stamp(name) == nil && errno == ENOENT
         }
-
-        func path(of name: String) -> String? {
-            ReviewedTrash.path(of: descriptor).map { $0 + "/" + name }
-        }
-    }
-
-    private static func path(of descriptor: Int32) -> String? {
-        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
-        guard fcntl(descriptor, F_GETPATH, &buffer) == 0 else { return nil }
-        return String(cString: buffer)
     }
 
     final class Watch {
+        let item: Stamp
         private let file: Int32
         private let queue: Int32
-        var path: String? { ReviewedTrash.path(of: file) }
+
+        var path: String? {
+            var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+            guard fcntl(file, F_GETPATH, &buffer) == 0 else { return nil }
+            return String(validatingUTF8: buffer)
+        }
+
+        func exactPath(_ name: String) -> String? {
+            guard let path, SafePaths.lastName(path).utf8.elementsEqual(name.utf8) else { return nil }
+            return path
+        }
 
         init(parent: Directory, name: String, expected: Stamp) throws {
+            item = expected
             file = openat(parent.descriptor, name, O_EVTONLY | O_NOFOLLOW_ANY | O_CLOEXEC | O_NONBLOCK)
             guard file >= 0 else { throw Failure.unavailable }
             queue = kqueue()

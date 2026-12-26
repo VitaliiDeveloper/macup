@@ -14,14 +14,18 @@ struct ScanExclusions {
         }
     }
 
-    let paths: [String]
+    private(set) var paths = [String]()
     private var directories = Set<Identity>()
     private var absoluteNames = Set<String>()
     private var names = [Identity: Set<String>]()
     private var caseInsensitive = Set<dev_t>()
 
     init(paths: [String]) throws {
-        self.paths = paths
+        try add(paths)
+    }
+
+    mutating func add(_ paths: [String]) throws {
+        self.paths.append(contentsOf: paths)
         for path in paths {
             guard Self.valid(path) else { throw Failure.invalidDirectory }
             let components = path.utf8.split(separator: UInt8(ascii: "/"))

@@ -23,7 +23,8 @@ enum Reports {
     static func run(_ context: OneOff.Context) -> Int32 {
         let env = context.env, i18n = context.i18n, out = context.out
         let dir = env.logDir, mds = Names.glob(dir, "macup_*.md")
-        let kb = du(ownFiles(dir), context.shell)
+        let files = ownFiles(dir)
+        let kb = du(files, context.shell)
         switch context.arguments.repArg {
         case "": break
         case "open":
@@ -37,7 +38,13 @@ enum Reports {
                 let answer = Terminal.available ? Terminal.ask(i18n.translate("Remove them? [y/N] ")) : ""
                 guard Terminal.isYes(answer) else { out.write(i18n.translate("Nothing removed.") + "\n"); return 0 }
             }
-            for file in ownFiles(dir) { unlink(file) }
+            var failed = false
+            for file in files {
+                if Files.isRegular(file, followingLinks: false), unlink(file) == 0 { continue }
+                failed = true
+                out.write(i18n.format("Could not remove report file: %s", JSON.quoted((file as NSString).lastPathComponent)) + "\n")
+            }
+            if failed { return 3 }
             out.write(i18n.translate("Removed.") + "\n")
             return 0
         default:

@@ -30,6 +30,41 @@ final class CommandsTests: XCTestCase {
         XCTAssertEqual(files.map { Reports.mode($0) ?? "" }, ["check", "all+deep", "", "", "", "", "", "clean", "", ""])
     }
 
+    func testReportsCleanReportsFailedAndPartialRemoval() throws {
+        let home = PythonPath.realpath(folder)
+        let logs = home + "/Library/Logs/macup"
+        let report = logs + "/macup_locked.md", legacy = logs + "/macup_old.log"
+        try FileManager.default.createDirectory(atPath: logs, withIntermediateDirectories: true)
+        for path in [report, legacy, logs + "/schedule.log"] {
+            try "fixture".write(toFile: path, atomically: true, encoding: .utf8)
+        }
+        try FileManager.default.createSymbolicLink(atPath: logs + "/macup_link.md", withDestinationPath: report)
+
+        func checkFailure(_ failed: [String]) throws {
+            let process = Process(), output = Pipe()
+            process.executableURL = Bundle(for: CommandsTests.self).bundleURL.deletingLastPathComponent().appendingPathComponent("macup")
+            process.arguments = ["reports", "clean", "--yes", "--no-color"]
+            process.environment = ["HOME": home, "TMPDIR": home, "PATH": "/usr/bin:/bin", "MACUP_PATH": "keep", "MACUP_LANG": "en"]
+            process.standardInput = FileHandle.nullDevice
+            process.standardOutput = output
+            try process.run()
+            process.waitUntilExit()
+            let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            XCTAssertEqual(process.terminationStatus, 3, text)
+            XCTAssertEqual(text.split(separator: "\n").dropFirst().map(String.init), failed.map { "Could not remove report file: \"\($0)\"" })
+        }
+
+        XCTAssertEqual(chmod(logs, 0o500), 0)
+        defer { chmod(logs, 0o755) }
+        try checkFailure(["macup_locked.md", "macup_old.log"])
+        XCTAssertTrue(Files.isRegular(legacy))
+        XCTAssertEqual(chmod(logs, 0o755), 0)
+        XCTAssertEqual(chflags(report, UInt32(UF_IMMUTABLE)), 0)
+        defer { chflags(report, 0) }
+        try checkFailure(["macup_locked.md"])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: logs).sorted(), ["macup_link.md", "macup_locked.md", "schedule.log"])
+    }
+
     func testBrewPrefixIsBashs() throws {
         let fm = FileManager.default
         try fm.createDirectory(atPath: "\(folder)/brew/Cellar/macup/1.0/bin", withIntermediateDirectories: true)

@@ -101,3 +101,5 @@ You get a notification only when something needs attention or more than 1 GB can
 ## Reports and history
 
 Reports can contain file names and tool output. By default macup keeps them for `keep_reports_days` (30) and never more than `keep_reports` (20) runs, and removes its leftover temp files. `macup history` shows free space, swap and battery across runs.
+
+If `macup reports clean` cannot remove a report or an old `macup_*.log` file, it names the file, tries the remaining files and exits with code `3`. Files already deleted are gone permanently. Use `macup reports open` to see what remains.

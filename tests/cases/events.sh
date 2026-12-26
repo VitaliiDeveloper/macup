@@ -65,6 +65,7 @@ ev_lines(){ python3 -I -c "import json,sys; lines=[json.loads(line) for line in 
 env "${ev_env[@]}" macup_run check --json --events --only "$ev_only" --skip check.time_machine </dev/null >"$work/ev.jsonl" 2>"$work/ev.err"; rc=$?
 ev_lines "$work/ev.jsonl" '
 start, last = lines[0], lines[-1]
+assert last["schema"] == 1 and "storage" not in last
 assert start["event"] == "start" and start["mode"] == "check" and start["version"] and len(start["date"]) == 16, start
 assert start["parts"] == ["mac", "protection", "updates", "cleanup"], start
 assert last["event"] == "result" and sum(line["event"] in ("result", "stopped", "refused") for line in lines) == 1
@@ -110,6 +111,7 @@ grep -qE 'itunes\.apple\.com/lookup\?bundleId=com\.example\.known&country=[a-z]{
 rm -f "$home/calls.log"; env "${ev_env[@]}" FAKE_OFFLINE=1 macup_run check --json --events --only update.mas </dev/null >"$work/ev-offline.jsonl" 2>/dev/null
 ev_lines "$work/ev-offline.jsonl" '
 result = lines[-1]
+assert sum(line["event"] in ("result", "stopped", "refused") for line in lines) == 1
 assert result["event"] == "result", result
 assert {s["source"]: s["state"] for s in result["updates"]["sources"]} == {"macos": "off", "app_store": "offline", "app": "off"}, result["updates"]
 assert result["updates"]["not_compared"] == [] and result["updates"]["items"] == [], result["updates"]
@@ -119,6 +121,7 @@ assert result["updates"]["not_compared"] == [] and result["updates"]["items"] ==
 rm -f "$home/calls.log"; env "${ev_env[@]}" macup_run check --json --only "$ev_only" --skip check.time_machine </dev/null >"$work/ev-plain.json" 2>/dev/null
 ev_lines "$work/ev-plain.json" '
 assert len(lines) == 1; data = lines[0]
+assert data["schema"] == 1 and "storage" not in data
 assert not {"event", "health", "updates", "unseen"} & set(data), sorted(data)
 assert data["cleanable"] and all("name" not in entry for entry in data["cleanable"])
 ' && ! grep -qs 'itunes' "$home/calls.log" && pass "plain --json: no event lines and no new fields" || { fail "plain --json changed"; head -c 600 "$work/ev-plain.json"; }
@@ -182,7 +185,7 @@ env "${ev_env[@]}" FAKE_SU_SLEEP=60 macup_run check --json --events --only check
 # shellcheck disable=SC2034  # waits, counts nothing
 for tries in $(seq 1 100); do [ -s "$home/su.sleep" ] && break; sleep 0.1; done
 began=$SECONDS; kill -TERM "$pid" 2>/dev/null; wait "$pid"; rc=$?; took=$((SECONDS - began))
-ev_lines "$work/evstop2.jsonl" "assert lines[0]['event'] == 'start' and lines[-1]['event'] == 'stopped' and lines[-1]['outcomes'] == [], lines[-1]" && [ $rc = 130 ] \
+ev_lines "$work/evstop2.jsonl" "assert sum(line['event'] in ('result', 'stopped', 'refused') for line in lines) == 1; assert lines[0]['event'] == 'start' and lines[-1]['event'] == 'stopped' and lines[-1]['outcomes'] == [], lines[-1]" && [ $rc = 130 ] \
   && [ "$took" -lt 15 ] && ! /bin/kill -0 "$(cat "$home/su.started")" 2>/dev/null && ! /bin/kill -0 "$(cat "$home/su.sleep")" 2>/dev/null \
   && pass "--events and SIGTERM in a check: the running tool is stopped at once, a child that ignores SIGTERM too, stopped, 130" \
   || { fail "--events SIGTERM in a check (rc=$rc, took ${took}s)"; cat "$work/evstop2.jsonl"; /bin/kill -9 "$(cat "$home/su.sleep")" 2>/dev/null; }
@@ -199,8 +202,48 @@ ev_lines "$work/evbusy.jsonl" "assert lines[0]['code'] == 'busy' and lines[0]['r
   && pass "--events: busy with an older macup, which says nothing of its run" || { fail "--events busy, older (rc=$rc)"; cat "$work/evbusy.jsonl"; }
 rm -f "$work/evhold"; wait "$holder_pid" 2>/dev/null; rm -rf "$LK"
 env "${ev_env[@]}" macup_run check --json --events --only chek.disk </dev/null >"$work/evunk.jsonl" 2>/dev/null; rc=$?
-ev_lines "$work/evunk.jsonl" "assert len(lines) == 1 and lines[0]['code'] == 'unknown_task' and 'chek.disk' in lines[0]['message'] and 'run' not in lines[0], lines" && [ $rc = 2 ] \
+ev_lines "$work/evunk.jsonl" "assert len(lines) == 1 and lines[0]['event'] == 'refused' and lines[0]['code'] == 'unknown_task' and 'chek.disk' in lines[0]['message'] and 'run' not in lines[0], lines" && [ $rc = 2 ] \
   && pass "--events: an unknown task, 2" || { fail "--events unknown task (rc=$rc)"; cat "$work/evunk.jsonl"; }
 env "${ev_env[@]}" TMPDIR="$work/no-such-folder" macup_run check --json --events --only check.system </dev/null >"$work/evtmp.jsonl" 2>/dev/null; rc=$?
-ev_lines "$work/evtmp.jsonl" "assert len(lines) == 1 and lines[0]['code'] == 'no_temp' and lines[0]['message'], lines" && [ $rc = 1 ] && [ ! -e "$LK" ] \
+ev_lines "$work/evtmp.jsonl" "assert len(lines) == 1 and lines[0]['event'] == 'refused' and lines[0]['code'] == 'no_temp' and lines[0]['message'], lines" && [ $rc = 1 ] && [ ! -e "$LK" ] \
   && pass "--events: no temporary file, 1, the lock let go" || { fail "--events no_temp (rc=$rc)"; cat "$work/evtmp.jsonl"; }
+
+# Pick a real key once, then retry it after the only matching workspace has moved.
+fakes "$EB" ps
+workspace="$home/Library/Application Support/Code/User/workspaceStorage/abc123"
+only=clean.editor_workspaces,clean.trash
+env "${ev_env[@]}" macup_run check --only "$only" --json --events </dev/null >"$work/workspace.jsonl" || { fail "workspace check"; return 1; }
+key=$(ev_lines "$work/workspace.jsonl" '
+found = [line for line in lines if line["event"] == "found"]
+assert sorted(item["task"] for item in found) == ["clean.editor_workspaces", "clean.trash"], found
+assert lines[-1]["event"] == "result" and lines[-1]["cleanable"] == [{field: value for field, value in item.items() if field != "event"} for item in found]
+print(next(item["key"] for item in found if item["task"] == "clean.editor_workspaces"))
+') || { fail "workspace key"; return 1; }
+env "${ev_env[@]}" macup_run clean --only "$only" --pick "$key" --json --events </dev/null >"$work/workspace-clean.jsonl" &&
+  env "${ev_env[@]}" macup_run history --json </dev/null >"$work/workspace-history.json" &&
+  python3 -I - "$work/workspace-clean.jsonl" "$work/workspace-history.json" "$key" <<'PYTHON' &&
+import json, sys
+lines = [json.loads(line) for line in open(sys.argv[1])]
+key = sys.argv[3]
+result = lines[-1]
+assert sum(line['event'] in ('result', 'stopped', 'refused') for line in lines) == 1
+assert result['schema'] == 1 and result['event'] == 'result'
+assert [(line['key'], line['state']) for line in lines if line['event'] == 'item'] == [(key, 'started'), (key, 'done')]
+item, = result['outcomes']
+assert item['key'] == key and item['result'] == 'cleaned' and item['action'] == 'trash', item
+assert result['freed_kb'] == 0 and result['trashed_kb'] == item['kb'] > 0, result
+history = json.load(open(sys.argv[2]))
+run = history['runs'][-1]
+assert history['schema'] == 1 and run['by'] == 'app' and run['mode'] == 'clean', run
+assert run['freed_kb'] == 0 and run['trashed_kb'] == item['kb'], run
+PYTHON
+  [ ! -e "$workspace" ] && [ -f "$home/.Trash/abc123/state.vscdb" ] && [ -f "$home/.Trash/thing/blob" ] \
+  && pass "picked workspace: only Trash grows, history matches, the unpicked control stays" || { fail "picked workspace"; cat "$work/workspace-clean.jsonl"; }
+env "${ev_env[@]}" macup_run clean --only "$only" --pick "$key" --json --events </dev/null >"$work/workspace-gone.jsonl"; rc=$?
+ev_lines "$work/workspace-gone.jsonl" "
+result = lines[-1]
+assert sum(line['event'] in ('result', 'stopped', 'refused') for line in lines) == 1
+assert result['event'] == 'result' and result['freed_kb'] == result['trashed_kb'] == 0
+assert result['outcomes'] == [{'key': '$key', 'result': 'gone', 'kb': 0}], result
+" && [ "$rc" = 3 ] && [ -f "$home/.Trash/thing/blob" ] && [ -f "$home/.Trash/abc123/state.vscdb" ] \
+  && pass "repeated pick: gone, exit 3, nothing else moved" || { fail "repeated pick (rc=$rc)"; cat "$work/workspace-gone.jsonl"; }

@@ -1,89 +1,88 @@
 # macup
 
-[![CI](https://github.com/VitaliiDeveloper/macup/actions/workflows/ci.yml/badge.svg)](https://github.com/VitaliiDeveloper/macup/actions/workflows/ci.yml)
+**Find out what takes up space on your Mac before you delete anything.** macup is a Terminal tool for people who build software. It checks your Mac’s health, looks for updates and lists files such as app caches, project build files and data left by deleted apps.
 
-**One command to update, clean and check a developer's Mac.**
+You need **macOS 13 Ventura or later** on Apple silicon or Intel. [Install macup](#install-macup), then open Terminal and run this as yourself.
 
-Xcode DerivedData, simulators nobody uses, npm, Gradle and Cargo caches, old Node versions, the updater of an app you deleted last year, Claude Code chats of worktrees that are long gone. macup finds them, shows how big each one is, and deletes only what rebuilds itself or what you pick.
+```bash
+macup check --skip check.mcp
+```
 
-> On the author's Mac, October to December 2026: **105 GB freed** in 10 cleanups, up to **22 GB** in one.
+**At `Clean now?`, leave the line empty and press Return.** That’s the Enter key on a Mac. The check finishes without cleaning. If there’s no prompt, just read the summary.
 
-![macup check: a numbered list of what can be cleaned, leftovers of deleted apps explained in plain words, startup items, then the pick](docs/images/check.svg)
+This check contacts update services and maintains [local reports, history and caches](docs/configuration.md#files-macup-makes). The extra option skips testing Claude’s configured servers for this run only. A plain `macup check` can start those servers. Neither check installs updates.
 
-## Installation
+## Install macup
+
+Press **Command–Space**, type **Terminal** and press **Return**. Choose one way to install.
+
+**If you use Homebrew**, run `brew install vitaliideveloper/macup/macup`. Then [run the first check](#macup).
+
+**Without Homebrew**, [review the installer](install.sh). The command below downloads and runs it. It installs macup, writes settings and can change your shell’s startup file.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/VitaliiDeveloper/macup/main/install.sh | bash
 ```
 
-or `brew install vitaliideveloper/macup/macup`. Then:
+1. Choose a language and the folders where you keep projects.
+2. Answer **n** to the first check offer so you can use the command above.
+3. Open a new Terminal window with **Command–N** and [run the first check](#macup).
 
-```bash
-macup check
-```
+[Installation details, updates and removal](docs/install.md) · [Change the language or project folders](docs/configuration.md)
 
-Review the list and press Enter to skip cleanup. macOS 13 or later, Apple silicon or Intel, one binary with no dependencies. [More ways to install](docs/install.md).
+## Read your first check
 
-## What it does
+These excerpts use sample files and simulated sizes. The test run was limited to four tasks. Lines wrap here to fit a phone. Your numbers will differ.
 
-**🔄 Updates everything in one command.** Homebrew, the App Store, npm, pnpm, Bun, pipx, uv, rustup, cargo, mise, asdf, Claude Code and its plugins, VS Code and Cursor extensions, and [more](docs/updates.md). Tools you don't have are skipped. macOS updates are reported, never installed.
+![Four cleanup choices. Xcode build files and the SwiftPM cache are marked safe. Emptying Trash and moving Sample Labs data require an explicit choice. The prompt offers Enter to skip.](docs/images/guide-inspect.svg)
 
-**🧹 Cleans in three levels.**
+- **1 and 2** are files that Xcode can rebuild or SwiftPM, the Swift package manager, can download again. A cache is a local copy that saves time. Removing it can slow the next build.
+- **3 would empty the Trash.** Leave it alone if you might need anything in it.
+- **4** is data from a deleted app. It can include settings, history and saved passwords. Keep it if you’re unsure.
 
-| Level | What goes | Example |
-|---|---|---|
-| 🟢 `safe` (default) | Rebuilds itself | DerivedData, simulator caches, npm/pip/Homebrew caches, Electron app caches, old logs |
-| 🟡 `standard` | Gets downloaded again | Gradle, Maven, Cargo registry, Docker build cache, old Node/Ruby/Python patch versions |
-| 🔴 `aggressive` | Apps may sign you out | Browser caches (profiles, passwords and history stay) |
+Pressing Return on the empty line gives **Could free: ~17.1 GB** in this example. That’s an estimate for the two caches at the default `safe` level. Nothing was cleaned.
 
-**👻 Finds what deleted apps left behind.** Updaters still running, settings, data, containers, system services. Each one is explained in plain words, and the ones you pick go to the Trash.
+## Choose what to clean
 
-**🤖 Tidies AI coding tools.** Claude Code chats of folders that are gone, merged worktrees idle for a week, an MCP server still running after its terminal quit, memory that points at files that no longer exist. Memory, `CLAUDE.md` and `AGENTS.md` are never touched.
+**Only try this after reviewing your own list.** Run the check again. Read the names before you type any numbers. A single cache selection can delete files permanently as soon as you press Return. A level such as `safe` selects a whole set of tasks. [Check what each task removes](docs/what-it-cleans.md).
 
-**🩺 Checks health and security.** Disk SMART, memory and swap, battery, FileVault, Firewall, SIP, Gatekeeper, Time Machine, `brew doctor`, broken commands, expiring signing certificates, apps that keep crashing.
+In this example, the developer can rebuild the project and has already saved the passwords they need. They enter `1,2,4` to clear both caches and move the old app’s data to the Trash. They leave out `3` so they can still recover what’s in the Trash.
 
-**📈 Remembers.** Every run saves a Markdown report; `macup history` shows free space, swap and battery across runs. `macup schedule weekly` runs a check on its own and notifies you only when something needs a look.
+![Example only. The developer enters 1,2,4 at Clean now? and answers y to Continue? after a warning about signing out or rebuilding caches.](docs/images/guide-choose.svg)
 
-Everything it [updates](docs/updates.md), [cleans](docs/what-it-cleans.md) and [checks](docs/checks.md), task by task
+Choosing the app data triggers **`Continue? [y/N]`**. Press Return to cancel the whole selection. Typing `y` and pressing Return confirms it. Some system items also require your Mac password. [Review the safeguards](docs/safety.md).
 
-## Safe by design
+## Read the result
 
-- `macup check` waits for your selection before cleaning. It contacts update services, tests configured Claude MCP servers, and maintains its own reports and caches. Use `--skip check.mcp` to skip the server checks.
-- **Only listed cache folders.** Automatic cleanup skips browser profiles, chat history and symlinked cache paths.
-- **Leftovers of deleted apps, old AI chats and worktrees go to the Trash**, and only when you pick them, so you can put them back.
-- **Open apps are skipped,** and versions pinned in `.nvmrc`, `.tool-versions` or `package.json` stay.
-- App Store updates, some Homebrew installers and the system leftovers you pick may need your password.
+Xcode opened between the scan and cleanup. macup checked again and skipped its build files.
 
-[All the guarantees](docs/safety.md)
+![Cleanup summary. SwiftPM freed 1.9 GB, 761 MB of Sample Labs data moved to the Trash, and 15.2 GB of Xcode DerivedData stayed in place.](docs/images/guide-result.svg)
 
-## Commands
+| Result | What happened |
+| --- | --- |
+| **Freed** · 1.9 GB | macup deleted the SwiftPM cache directly. It counts toward space freed now. You can’t restore it from the Trash. |
+| **Moved to the Trash** · 761 MB | These files still use disk space. Find the original paths in `macup last`. Open Trash in Finder and drag the files back without overwriting newer copies. |
+| **Skipped** · 15.2 GB | Xcode was open. Save your work and quit Xcode before checking again if you still want to clear those files. |
 
-| Command | What it does |
-|---|---|
-| `macup check` | Look at everything, then pick what to clean |
-| `macup all` | Update, clean up to your level, check |
-| `macup clean --level standard` | Clean more |
-| `macup check --deep` | Find what fills the disk |
-| `macup apps` | Which apps that update themselves are behind |
-| `macup history` | Trends across runs |
-| `macup` | Interactive menu |
+The sizes use decimal MB and GB. Free space can change by a different amount, especially when files share disk blocks. If a step fails or you press **Control–C**, earlier changes can remain. Check the report and the Trash before retrying. Never empty the Trash until you’ve reviewed everything in it.
 
-[All commands and options](docs/usage.md)
+## Find a task
 
-## Documentation
+To skip the server checks again, add `--skip check.mcp` each time you run `check`, `update`, `clean` or `all`.
 
-- [Installation](docs/install.md): installer, Homebrew, from source, update, remove, moving from 2.9
-- [Usage](docs/usage.md): commands, options, exit status, schedule
-- [What it updates](docs/updates.md): every tool, the command macup runs, when it is skipped
-- [What it cleans](docs/what-it-cleans.md): every level and opt-in item: what goes, why, what stays
-- [Checks](docs/checks.md): what each check looks at, why, when it warns
-- [Safety](docs/safety.md): what macup never does
-- [Configuration](docs/configuration.md): the config file, app containers, files macup makes
-- [For scripts and other programs](docs/scripting.md): `--json`, `--pick`, [live events](docs/events.md)
-- [Development](docs/development.md): architecture, tests, releases
-- [Release notes](CHANGELOG.md)
+| I want to… | Where to start |
+| --- | --- |
+| Check disk health, battery or security | [Read the checks](docs/checks.md) in `macup check` |
+| See large folders and the total size of old downloads | `macup check --deep --skip check.mcp` adds a [disk scan](docs/usage.md) to the usual check |
+| See which apps have updates | `macup apps` checks apps outside Homebrew and the App Store |
+| Update tools | `macup update` **installs updates** for [supported tools](docs/updates.md). macOS updates are reported only. |
+| Review old chats or project files | [See which items need their own number](docs/what-it-cleans.md#only-after-macup-check-never-with-enable) |
+| Look back at a run | `macup last` shows the latest report. `macup history` shows trends. |
+| Browse the menu | `macup` opens it in Terminal. Choose English, Ukrainian or Russian. |
 
-The interface is in English, Ukrainian and Russian.
+**`macup clean` and `macup all` can delete files without a selection prompt.** Both use your configured cleanup level (default `safe`). `macup all` also installs updates. [Review cleanup levels and opt-in tasks](docs/what-it-cleans.md#cleanup-levels) first.
+
+[Commands and scheduling](docs/usage.md) · [Configuration](docs/configuration.md) · [Scripting and JSON](docs/scripting.md) · [Live events](docs/events.md) · [Development](docs/development.md) · [Release notes](CHANGELOG.md)
 
 ## License
 
@@ -92,3 +91,5 @@ The interface is in English, Ukrainian and Russian.
 ## Author
 
 **Vitalii Lavreniuk** · [GitHub](https://github.com/VitaliiDeveloper) · [LinkedIn](https://www.linkedin.com/in/vitalii-lavreniuk)
+
+[![CI](https://github.com/VitaliiDeveloper/macup/actions/workflows/ci.yml/badge.svg)](https://github.com/VitaliiDeveloper/macup/actions/workflows/ci.yml)

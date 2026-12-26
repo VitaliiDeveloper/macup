@@ -16,6 +16,8 @@ With `--json --events`, a check and a clean print one JSON object per line while
 
 ## Example with a bundled executable
 
+**Even with `--only`, both check and clean can permanently delete old reports and trim history and `schedule.log`.** This happens before the selected tasks run. The cleanup estimate excludes these removals. To keep the old entries, add `--skip clean.reports` to each check and clean command below. Completed runs can still write a new report and history entry.
+
 Here `macup` stands for the [bundled binary](scripting.md#invoking-a-bundled-executable). Limit the check to the SwiftPM cache. A small or missing cache may give no selection. The second command adds local storage measurements to that same check.
 
 ```bash

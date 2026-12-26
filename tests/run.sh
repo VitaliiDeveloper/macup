@@ -4,7 +4,7 @@
 #   tests/run.sh   on the binary: MACUP_BIN, else .build/debug/macup (./build.sh builds it)
 # Every run goes through tests/macup_run, which starts the binary under test.
 cd "$(dirname "$0")/.." || exit 1
-work=$(mktemp -d "${TMPDIR:-/tmp}/macup-tests.XXXXXX"); trap 'rm -rf "$work"' EXIT
+work=$(mktemp -d "${TMPDIR:-/tmp}/macup-tests.XXXXXX") || exit 1; trap 'rm -rf "$work"' EXIT
 unset ZDOTDIR XDG_CONFIG_HOME   # the installer would edit this Mac's own .zshrc and config there
 failed=0; pass(){ echo "PASS $*"; }; fail(){ echo "FAIL $*"; failed=1; }
 export MACUP_BIN=${MACUP_BIN:-$PWD/.build/debug/macup}; build_path=$MACUP_BIN
@@ -32,6 +32,17 @@ deleted(){ # fixture-dir macup-args… → files the run deleted
 until_done(){ local tries=0; while [ $tries -lt 240 ]; do grep -qE 'Report: |Звіт: |Отчёт: ' "$1" 2>/dev/null && return; sleep 0.5; tries=$((tries + 1)); done; }
 jq(){ python3 -c "import json,sys; data=json.load(open(sys.argv[1])); $2" "$1"; }   # file, python that reads data
 
+# Replay just the storage scenarios with MACUP_BIN=/path/to/macup tests/run.sh storage.
+storage_cases(){
+  fakes "$work/storage-bin" df && answering "$work/storage-bin" curl softwareupdate brew mas &&
+    python3 -I tests/cases/storage.py "$work" && pass "storage CLI" || fail "storage CLI"
+}
+
+if [ "${1:-}" = storage ]; then
+  storage_cases
+  exit "$failed"
+fi
+
 if [ "${1:-}" = events ]; then
   # shellcheck source=tests/cases/events.sh
   . tests/cases/events.sh || exit 1
@@ -42,6 +53,8 @@ for case_file in basics pick_simulators commands_uninstall runs_dev_containers s
   # shellcheck source=/dev/null
   if [ -f "tests/cases/$case_file.sh" ]; then . "tests/cases/$case_file.sh"; else fail "tests/cases/$case_file.sh is missing"; fi
 done
+
+storage_cases
 
 # --- leftovers of deleted apps
 tests/leftovers.sh || failed=1

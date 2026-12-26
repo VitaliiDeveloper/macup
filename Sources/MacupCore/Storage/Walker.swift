@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import UniformTypeIdentifiers
 
 struct StorageWalker {
     enum Status {
@@ -36,6 +37,14 @@ struct StorageWalker {
             return true
         }
 
+        func bound(_ descriptor: Int32, to path: String) -> Bool {
+            guard Self.matches(descriptor, path) else {
+                status = .incomplete
+                return false
+            }
+            return true
+        }
+
         let components = scope.utf8.split(separator: UInt8(ascii: "/"))
         guard scope.utf8.first == UInt8(ascii: "/"), !scope.utf8.contains(0), !stopped(),
               !components.contains(where: { $0.elementsEqual("..".utf8) || $0.elementsEqual(".".utf8) }) else { return .incomplete }
@@ -48,17 +57,35 @@ struct StorageWalker {
         var path = "/"
         for component in components {
             let name = String(decoding: component, as: UTF8.self)
-            guard !stopped(), fstatat(root, name, &rootInfo, AT_SYMLINK_NOFOLLOW) == 0,
+            guard !stopped(), bound(root, to: path) else { return .incomplete }
+            if exclusions.excludes(name, in: rootInfo) { return .excluded }
+            guard fstatat(root, name, &rootInfo, AT_SYMLINK_NOFOLLOW) == 0,
                   rootInfo.st_mode & S_IFMT == S_IFDIR else { return .incomplete }
             if exclusions.excludes(rootInfo) { return .excluded }
             path = path == "/" ? path + name : path + "/" + name
-            guard Self.available(name, rootInfo), Self.package(path) == false,
+            guard Self.available(name, rootInfo),
                   let child = opened(root, name, path, rootInfo, O_SEARCH) else { return .incomplete }
             close(root)
             root = child
+            guard Self.package(name, root) == false else { return .incomplete }
         }
         var volume = statfs()
         guard fstatfs(root, &volume) == 0, volume.f_flags & UInt32(MNT_LOCAL) != 0 else { return .incomplete }
+
+        func decision(_ parent: Int32, _ name: String, _ path: String, _ info: stat, _ depth: Int, _ report: Bool) -> Descent {
+            guard let child = opened(parent, name, path, info, O_SEARCH) else {
+                status = .incomplete
+                return .skip
+            }
+            defer { close(child) }
+            guard let package = Self.package(name, child) else {
+                status = .incomplete
+                return .skip
+            }
+            guard !package, bound(child, to: path) else { return .skip }
+            let action = report ? directory(path, depth) : .measure
+            return bound(child, to: path) ? action : .skip
+        }
 
         func measure(_ parent: Int32, _ name: String, _ path: String, _ expected: stat, _ depth: Int, _ report: Bool) -> StorageItem? {
             guard !stopped(), expected.st_blocks >= 0, expected.st_blocks <= Int64.max / 512,
@@ -75,7 +102,7 @@ struct StorageWalker {
             var logical: Int64 = 0, allocated = expected.st_blocks * 512
             let prefix = path == "/" ? path : path + "/"
             while true {
-                if stopped() { return nil }
+                guard !stopped(), bound(descriptor, to: path) else { return nil }
                 errno = 0
                 guard let entry = readdir(stream) else {
                     if errno != 0 { status = .incomplete }
@@ -86,7 +113,7 @@ struct StorageWalker {
                     status = .incomplete
                     continue
                 }
-                if name == "." || name == ".." { continue }
+                if name == "." || name == ".." || exclusions.excludes(name, in: expected) { continue }
                 var info = stat()
                 guard fstatat(descriptor, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else {
                     status = .incomplete
@@ -110,16 +137,13 @@ struct StorageWalker {
                                        modified: Int64(info.st_mtimespec.tv_sec))
                 case S_IFDIR:
                     if exclusions.excludes(info) { continue }
-                    guard let package = Self.package(child) else {
-                        status = .incomplete
-                        continue
-                    }
-                    if package { continue }
-                    let action = report ? directory(child, depth + 1) : .measure
+                    let action = decision(descriptor, name, child, info, depth + 1, report)
+                    guard bound(descriptor, to: path) else { return nil }
                     guard action != .skip, let result = measure(descriptor, name, child, info, depth + 1, action == .descend) else { continue }
                     item = result
                 default: continue
                 }
+                guard bound(descriptor, to: path) else { return nil }
                 if report { visit(item, info, depth + 1) }
                 guard logical <= Int64.max - item.logicalBytes, allocated <= Int64.max - item.allocatedBytes else {
                     status = .incomplete
@@ -128,6 +152,12 @@ struct StorageWalker {
                 logical += item.logicalBytes
                 allocated += item.allocatedBytes
             }
+            // An unlinked descriptor can still return its old path from F_GETPATH.
+            guard let current = opened(AT_FDCWD, path, path, expected, O_SEARCH) else {
+                status = .incomplete
+                return nil
+            }
+            close(current)
             var after = stat()
             if fstat(descriptor, &after) != 0 || after.st_mtimespec.tv_sec != expected.st_mtimespec.tv_sec
                 || after.st_mtimespec.tv_nsec != expected.st_mtimespec.tv_nsec {
@@ -142,15 +172,19 @@ struct StorageWalker {
 
     private static let flags = O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC
 
+    private static func matches(_ descriptor: Int32, _ path: String) -> Bool {
+        withUnsafeTemporaryAllocation(of: CChar.self, capacity: Int(MAXPATHLEN)) { buffer in
+            fcntl(descriptor, F_GETPATH, buffer.baseAddress!) == 0 && strcmp(buffer.baseAddress!, path) == 0
+        }
+    }
+
     private func opened(_ parent: Int32, _ name: String, _ path: String, _ expected: stat, _ mode: Int32) -> Int32? {
         let descriptor = openat(parent, name, Self.flags | mode)
         guard descriptor >= 0 else { return nil }
         var info = stat()
-        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
         guard fstat(descriptor, &info) == 0, info.st_ino == expected.st_ino,
               !exclusions.excludes(info), Self.available(name, info, on: expected.st_dev),
-              fcntl(descriptor, F_GETPATH, &buffer) == 0, let actual = String(validatingUTF8: buffer),
-              actual.utf8.elementsEqual(path.utf8) else {
+              Self.matches(descriptor, path) else {
             close(descriptor)
             return nil
         }
@@ -162,10 +196,14 @@ struct StorageWalker {
         return info.st_flags & UInt32(SF_DATALESS) == 0 && !name.hasSuffix(".icloud")
     }
 
-    private static func package(_ path: String) -> Bool? {
-        autoreleasepool {
-            try? URL(fileURLWithPath: path, isDirectory: true).resourceValues(forKeys: [.isPackageKey]).isPackage
-        }
+    private static func package(_ name: String, _ descriptor: Int32) -> Bool? {
+        let suffix = (name as NSString).pathExtension
+        if !suffix.isEmpty, UTType(filenameExtension: suffix, conformingTo: .directory)?.conforms(to: .package) == true { return true }
+        var finder = [UInt8](repeating: 0, count: 32)
+        let size = fgetxattr(descriptor, "com.apple.FinderInfo", &finder, finder.count, 0, 0)
+        if size < 0 { return errno == ENOATTR || errno == ENOTSUP ? false : nil }
+        // Finder's kHasBundle flag is bit 13 of the big-endian flags at offset 8.
+        return size == finder.count ? finder[8] & 0x20 != 0 : nil
     }
 }
 

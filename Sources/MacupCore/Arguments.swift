@@ -9,6 +9,8 @@ public struct Arguments: Equatable {
     public var doUpdate = true
     public var doClean = true
     public var deep = false
+    public internal(set) var excludedDirectories = [String]()
+    public internal(set) var storage: StorageCommand?
     /// check, all, update or clean.
     public var action: String?
     public var command: Command?
@@ -39,12 +41,24 @@ public struct Arguments: Equatable {
     public enum Failure: Error, Equatable {
         case badLevel
         case badLang
+        case badStorage(Lang?)
+        case badExclusion(Lang?)
         case unknownCommand(String, lang: Lang?)
     }
 
     public init() {}
 
     public static func parse(_ argv: [String]) throws -> Arguments {
+        // Legacy options can consume the next command as a value. Never let them hide a storage request.
+        if argv.contains("storage") { return try parseStorage(argv) }
+        let exclusions = argv.filter { $0 == "--exclude-dir" }.count
+        for word in argv where word.hasPrefix("--") {
+            switch word.prefix(while: { $0 != "=" }) {
+            case "--token", "--related", "--file", "--changes": throw Failure.badStorage(nil)
+            case "--exclude-dir" where word != "--exclude-dir": throw Failure.badExclusion(nil)
+            default: break
+            }
+        }
         var result = Arguments()
         var index = 0
         // $2: the next word, "" when there is none (bash then shifts past the end, which ends the loop)
@@ -64,6 +78,10 @@ public struct Arguments: Equatable {
             case "clean", "--no-update": result.doUpdate = false; result.action = "clean"
             case "apps": result.apps = true
             case "deep", "--deep": result.deep = true
+            case "--exclude-dir":
+                guard next().hasPrefix("/") else { throw Failure.badExclusion(result.lang) }
+                result.excludedDirectories.append(next())
+                index += 1
             case "--skip": result.cliSkip += "," + next(); index += 1
             case "--only": result.cliOnly += "," + next(); index += 1
             case "--enable": result.cliEnable += "," + next(); index += 1
@@ -105,6 +123,12 @@ public struct Arguments: Equatable {
                 } else { throw Failure.unknownCommand(word, lang: result.lang) }
             }
             index += 1
+        }
+        if exclusions > 0 {
+            guard result.excludedDirectories.count == exclusions, result.deep, !result.apps, result.command == nil,
+                  result.pick.isEmpty, !result.yes,
+                  !argv.contains(where: { ["clean", "all", "run", "update", "--no-clean", "--no-update"].contains($0) })
+            else { throw Failure.badExclusion(result.lang) }
         }
         result.applyPick()
         result.applyApps()

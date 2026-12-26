@@ -11,16 +11,18 @@ do {
     exit(1)
 }
 Names.setLocale(env)
-Schedule.repair(env, translations: Translations.json)
 
 /// The command line as 2.9's arguments.sh reads it; one it rejects ends macup with its message.
 func parsed(_ argv: [String]) -> Arguments {
     do { return try Arguments.parse(argv) } catch let failure as Arguments.Failure {
-        exit(OneOff.rejected(failure, env: env, translations: Translations.json, events: argv.contains("--events")))
+        let events = argv.contains("--events") && !argv.contains("storage")
+        exit(OneOff.rejected(failure, env: env, translations: Translations.json, events: events))
     } catch { preconditionFailure("Arguments.parse throws only Arguments.Failure") }
 }
 
 let arguments = parsed(argv)
+if let storage = arguments.storage { exit(storage.run(arguments, env: env, translations: Translations.json)) }
+if arguments.excludedDirectories.isEmpty { Schedule.repair(env, translations: Translations.json) }
 if let command = arguments.command { exit(OneOff.run(command, arguments, env: env, translations: Translations.json)) }
 // no command word and no run: the menu on a terminal, the help anywhere else
 if arguments.action == nil, !arguments.deep {

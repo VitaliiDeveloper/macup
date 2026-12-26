@@ -1,4 +1,4 @@
-/// `macup help` (2.9's help.sh). The texts are 2.9's, line for line; ArgumentsTests holds them as fixtures.
+/// `macup help`. ArgumentsTests holds the texts as fixtures.
 public enum Help {
     /// `usage`: the help in the run's language; `conf` is the config path as the user writes it (~/…).
     public static func text(lang: Lang, colors: Colors, conf: String) -> String {
@@ -116,10 +116,28 @@ public enum Help {
               macup uninstall    Remove macup and everything it made; --yes skips the question
               macup help         This help
 
+            Storage (use absolute paths without symbolic links)
+              macup storage scan FOLDER [--exclude-dir FOLDER]... [--changes]
+              macup storage duplicates FOLDER [--exclude-dir FOLDER]...
+              macup storage apps
+              macup storage review FOLDER --file FILE [--file FILE]... [--exclude-dir FOLDER]...
+              macup storage review-app APP [--related PATH]...
+              macup storage trash TOKEN [--token TOKEN]...
+
+              Scan lists immediate contents, large files, old Downloads, installers and archives.
+              With --changes, macup skips ~/Library/Application Support/macup and saves group totals there.
+              Duplicates and apps only report findings. Allocated bytes may include shared blocks.
+              Review creates a local key and private tokens. Review-app includes the app and only
+              the related paths you name. Check each path before passing its token to trash.
+              Trash moves reviewed items in order. A failure leaves earlier moves in place.
+              Storage commands accept --json, --lang and --no-color. They do not support --events.
+
             Options (combine with any run command)
               --level LEVEL      What clean/all may remove: safe (default), standard, aggressive
               --deep             Also scan the largest folders, Downloads and project build artifacts
                                  (macup --deep on its own is a deep check)
+              --exclude-dir DIR  Skip this folder in a deep check. Repeat for more folders.
+                                 Scan exclusions do not protect files from cleanup.
               --skip a,b         Skip task ids for this run, e.g. --skip update.brew,clean.*
               --only a,b         Run only these task ids, e.g. --only check.*
               --enable a,b       Turn on opt-in tasks for this run, e.g. --enable clean.trash
@@ -131,8 +149,8 @@ public enum Help {
               --pick KEY,…       Clean exactly these items of macup check --json (their key), without asking
               --events           With --json: one JSON object per line while a check or a clean runs
 
-            Exit status: 0 done · 3 an update or cleanup step failed · 2 bad arguments.
-            Nothing changes without a command (all, update, clean) or your pick after a check.
+            Exit status: 0 done · 2 bad arguments · 3 failed step or partial result · 130 interrupted.
+            A check cleans only what you choose. Storage review moves nothing.
             Levels: safe rebuilds itself · standard downloads again · aggressive may sign apps out.
             Reports: ~/Library/Logs/macup/
             Config: \(conf)

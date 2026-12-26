@@ -3,6 +3,16 @@ import Foundation
 
 public enum MainPass {
     public static func run(_ arguments: Arguments, env: Env, translations: String) -> Never {
+        let exclusions: ScanExclusions?
+        if arguments.excludedDirectories.isEmpty {
+            exclusions = nil
+        } else {
+            do { exclusions = try ScanExclusions(paths: arguments.excludedDirectories) }
+            catch {
+                exit(OneOff.rejected(.badExclusion(arguments.lang), env: env, translations: translations, events: arguments.events))
+            }
+            Schedule.repair(env, translations: translations)
+        }
         let started = Date()
         env.apply()
         let shell = Shell(env: env)
@@ -32,7 +42,14 @@ public enum MainPass {
         let fm = FileManager.default
         try? fm.createDirectory(atPath: env.logDir, withIntermediateDirectories: true)
         try? fm.createDirectory(atPath: env.stateDir, withIntermediateDirectories: true)
-        // one run at a time: two would update the same tools and delete the same folders
+        // A signal during lock acquisition or report setup must wait until the run can release the lock.
+        var active: Run?
+        Interrupt.install({
+            if let active { interrupted(active) }
+            exit(130)
+        }, pipeClosed: { active?.end(141); exit(141) }, shell: shell)
+        if arguments.dry { Interrupt.stopToolsOnSignal(true) }
+        Interrupt.hold()
         let lock: RunLock
         switch RunLock.acquire(stateDir: env.stateDir, about: RunLock.About(mode: Run.mode(arguments), by: env.by, started: Run.date("%Y-%m-%d %H:%M"))) {
         case .acquired(let held): lock = held
@@ -50,9 +67,7 @@ public enum MainPass {
         }
         let previous = Bash.regularFileContents(env.history).map { Bash.substitution(String(decoding: Tidy.lastLines($0, 1), as: UTF8.self)) } ?? ""
         let run = Run(env: env, arguments: arguments, settings: settings, shell: shell, out: out, report: report, lock: lock, started: started, previous: previous)
-        // a reader that went away ends the run as 2.9's EXIT trap did: no report, nothing of the run left behind, 141
-        Interrupt.install({ interrupted(run) }, pipeClosed: { run.end(141) }, shell: shell)
-        if arguments.dry { Interrupt.stopToolsOnSignal(true) }
+        active = run
         out.body = FileHandle(forWritingAtPath: report.body)
         if arguments.json { out.colors = .off; out.json = true }
         // --quiet: only the summary is printed (--json: only the JSON); everything is still in the report
@@ -63,6 +78,7 @@ public enum MainPass {
         }
         if arguments.events || arguments.apps { run.parts = run.plannedParts() }
         run.startEvent()
+        Interrupt.release()
 
         let colorsNow = out.colors
         let note = arguments.dry ? " · " + i18n.translate("review cleanup items before choosing") : ""
@@ -82,7 +98,7 @@ public enum MainPass {
             Cleanup.run(run)
             Checks.sizes(run)
             Leftovers.startup(run)
-            Checks.deep(run)
+            Checks.deep(run, exclusions: exclusions)
         }
         Pick.afterCheck(run)
         Summary.write(run)

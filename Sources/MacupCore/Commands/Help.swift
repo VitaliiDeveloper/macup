@@ -49,8 +49,8 @@ public enum Help {
                                  (macup --deep без команди — глибока перевірка)
               --exclude-dir ШЛЯХ Пропустити папку під час глибокої перевірки. Опцію можна повторювати.
                                  Винятки для перевірки не захищають файли від очищення.
-              --skip a,b         Пропустити задачі на цей запуск, напр. --skip update.brew,clean.*
-              --only a,b         Виконати лише ці задачі, напр. --only check.*
+              --skip a,b         Пропустити задачі на цей запуск, напр. --skip 'update.brew,clean.*'
+              --only a,b         Виконати лише ці задачі, напр. --only 'check.*'
               --enable a,b       Увімкнути вимкнені типово задачі на цей запуск, напр. --enable clean.trash
               --lang en|uk|ru    Мова для цього запуску
               --no-color         Без кольорів
@@ -113,8 +113,8 @@ public enum Help {
                                  (macup --deep без команды — глубокая проверка)
               --exclude-dir ПУТЬ Пропустить папку при глубокой проверке. Опцию можно повторять.
                                  Исключения для проверки не защищают файлы от очистки.
-              --skip a,b         Пропустить задачи в этом запуске, напр. --skip update.brew,clean.*
-              --only a,b         Выполнить только эти задачи, напр. --only check.*
+              --skip a,b         Пропустить задачи в этом запуске, напр. --skip 'update.brew,clean.*'
+              --only a,b         Выполнить только эти задачи, напр. --only 'check.*'
               --enable a,b       Включить выключенные по умолчанию задачи на этот запуск, напр. --enable clean.trash
               --lang en|uk|ru    Язык для этого запуска
               --no-color         Без цветов
@@ -177,8 +177,8 @@ public enum Help {
                                  (macup --deep on its own is a deep check)
               --exclude-dir DIR  Skip this folder in a deep check. Repeat for more folders.
                                  Scan exclusions do not protect files from cleanup.
-              --skip a,b         Skip task ids for this run, e.g. --skip update.brew,clean.*
-              --only a,b         Run only these task ids, e.g. --only check.*
+              --skip a,b         Skip task ids for this run, e.g. --skip 'update.brew,clean.*'
+              --only a,b         Run only these task ids, e.g. --only 'check.*'
               --enable a,b       Turn on opt-in tasks for this run, e.g. --enable clean.trash
               --lang en|uk|ru    Language for this run
               --no-color         Plain output

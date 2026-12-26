@@ -32,7 +32,9 @@ Example fields from the first and last lines of the deep run with a sample home 
 
 Read [`storage`](scripting.md#storage-results) only on `result`. No event type was added. The plain deep JSON result uses the same storage format. A partial scan increments `failed_steps` and returns 3. A bad exclusion can give `refused` with `bad_argument` and exit 2. Standalone `storage` commands do not stream.
 
-**A pick can delete files permanently.** Only after showing the action and getting approval, supply the nonempty key from `cleanable` as `key`. Keep the task filter. Check the terminal event, exit status, individual outcomes and history. A missing selection gives `gone` and exit 3. `freed_kb` excludes `trashed_kb`.
+**A pick can delete files permanently without another prompt.** Show the action and its scope before asking for approval. A cleanup key can cover a group or folder as it exists when cleanup runs. For example, `clean.trash` can permanently delete files added to Trash after the check with no change to the key. If the user approves only the files they saw, do not submit a group or folder key.
+
+After approval, set `key` to the nonempty key from `cleanable` and keep the same task filters. Check the terminal event, exit status, individual outcomes and history. An unmatched key gives `gone` and exit 3. `freed_kb` excludes `trashed_kb`.
 
 ```bash
 MACUP_BY=app macup clean --only clean.spm --pick "${key:?Select a key first}" --json --events </dev/null
@@ -77,7 +79,7 @@ SIGTERM requests cancellation. A running tool and its process group get SIGTERM,
 
 The ids of `health` and their values: `uptime` (`days`), `disk` (`free_kb`, `total_kb`), `disk_health` (`smart`), `memory` (`free_pct`), `battery` (`max_pct`, `cycles`), `crashes` (`names`), `filevault`, `firewall`, `sip`, `gatekeeper`, `auto_updates`, `time_machine` (`days`), `startup_orphans` (`names`).
 
-In a clean, `gone` means nothing had this key any more (it went after the check), with no size. `skipped` means it is still there.
+In a clean, `gone` means no current candidate matched that key. It has no size and does not prove that the files disappeared. `skipped` means the item was left in place.
 
 `text` and `message` are for people and can be localized. A program with words of its own keys them on `id`, `task` and `code`.
 
@@ -101,5 +103,7 @@ In a clean, `gone` means nothing had this key any more (it went after the check)
 - `disk` is `unknown` with no values when `df` gives no free or total size (`df` has no time limit).
 - `battery` is left out when `pmset -g batt` fails or shows no internal battery (a Mac without one). It is `unknown` with no values when `system_profiler` gets no answer within its time limit; when it answers without a cycle count or a maximum capacity, that value is left out.
 - `newer_macup` is empty when macup runs from inside an app bundle: that app updates it.
-- A key names the items shown: when what an item holds changes (another old version, a new stale build folder), its key changes, and the old key ends as `gone`. An unchanged item keeps its key. AI tool leftovers (`clean.ai_tools`) keep one key while their files come and go with age alone.
+- **Cleanup keys do not freeze file lists.** The SwiftPM cache (`clean.spm`) and Trash (`clean.trash`) use folder paths. New or replacement files in those folders can be deleted under the same key. AI tool leftovers (`clean.ai_tools`) also use group keys that can stay the same as files come and go.
+- Some keys include a list of paths. For example, a new stale build folder can change the `clean.stale_artifacts` key. A change inside an existing folder need not change its path or key.
+- [Storage review tokens](storage.md#move-only-what-you-reviewed) are separate from `--pick` keys. `macup storage trash` rechecks each reviewed item’s identity before moving it to Trash. Supplying the token authorizes the move without another prompt.
 - `result` keeps `log`, as plain `--json` does.

@@ -113,9 +113,21 @@ text(){ # message id
   uk:mas)     echo "Поставити mas, щоб оновлювати програми з App Store? [y/N]: " ;;
   ru:mas)     echo "Установить mas, чтобы обновлять приложения из App Store? [y/N]: " ;;
   *:mas)      echo "Install mas so App Store apps get updated too? [y/N]: " ;;
-  uk:run)     echo "Запустити першу перевірку зараз? Вона нічого не змінює, а наприкінці дасть вибрати, що почистити. [Y/n]: " ;;
-  ru:run)     echo "Запустить первую проверку сейчас? Она ничего не меняет, а в конце даст выбрать, что почистить. [Y/n]: " ;;
-  *:run)      echo "Run a first check now? It changes nothing, then lets you pick what to clean. [Y/n]: " ;;
+  uk:run)     echo "macup check може зберігати звіти й історію, видаляти старі звіти та записи
+історії, перевіряти оновлення й запускати налаштовані MCP-сервери Claude.
+Щоб пропустити перевірку, введи n і натисни Return.
+Якщо просто натиснути Return або ввести no, перевірка почнеться.
+Запустити першу перевірку зараз? [Y/n]: " ;;
+  ru:run)     echo "macup check может сохранять отчёты и историю, удалять старые отчёты и записи
+истории, проверять обновления и запускать настроенные MCP-серверы Claude.
+Чтобы пропустить проверку, введите n и нажмите Return.
+Если просто нажать Return или ввести no, проверка начнётся.
+Запустить первую проверку сейчас? [Y/n]: " ;;
+  *:run)      echo "macup check can save reports and history, remove old reports and history
+entries, check for updates and start configured Claude MCP servers.
+Type n and press Return to skip.
+Pressing Return alone or typing no starts the check.
+Run a first check now? [Y/n]: " ;;
   uk:finish)  echo "Готово. Далі:" ;;
   ru:finish)  echo "Готово. Дальше:" ;;
   *:finish)   echo "Done. Next:" ;;
@@ -264,7 +276,7 @@ echo
 say "$(text finish)"
 [ -n "$NEED_RELOAD" ] && echo "    $(text reload)"
 printf '    %-14s %s# %s%s\n' "macup" "$dim" "$(text menu)" "$reset"
-printf '    %-14s %s# %s%s\n' "macup check" "$dim" "$(text check)" "$reset"
+printf '    %-14s %s# %s%s\n' "macup check --skip check.mcp" "$dim" "$(text check)" "$reset"
 printf '    %-14s %s# %s%s\n' "macup help" "$dim" "$(text help)" "$reset"
 
 if [ "$INTERACTIVE" = 1 ]; then

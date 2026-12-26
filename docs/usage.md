@@ -2,19 +2,22 @@
 
 [← README](../README.md) · [What it cleans](what-it-cleans.md) · [Configuration](configuration.md) · [Scripting](scripting.md)
 
-Start with `macup check`. It lists what can be cleaned: caches by level, `safe` first, then `standard` and `aggressive`, then caches cleaned only when you pick them (the Trash, simulator runtimes, …), then leftovers of deleted apps, containers, worktrees, AI chats, editor workspace data and programs left running. Then it lets you pick: numbers (`1,3` or `2-5`), a level (`standard` takes what `macup clean --level standard` would), or Enter for nothing. Leftovers, containers, worktrees, AI chats, editor workspace data and programs left running are taken only by their own number ([details](what-it-cleans.md#only-after-macup-check-never-with-enable)).
+## Your first check
 
-`check`, `apps`, `update`, `clean` and `all` normally save a summary and [report](#reports-and-history) in `~/Library/Logs/macup/`. This example shows a cleanup.
+Start with `macup check --skip check.mcp` in Terminal as yourself. This skips testing Claude’s configured MCP servers for this run. **The check can still contact update services, save reports and history, delete old reports and trim history.** It does not install updates. A plain `macup check` can also start those servers.
 
-![macup clean: what each cleaner freed, then the summary with freed space and free disk space](images/summary.svg)
+If the [installer](install.md#installer-recommended) offers a first check, **type `n` and press Return** to skip it. Pressing Return alone or typing `no` starts the plain check.
 
-Plain `macup` opens a menu:
+**At `Clean now?`, leave the line empty and press Return to finish without cleanup.** If there’s no prompt, read the summary. “Could free” is an estimate. The suggested `macup all` starts a new run without your command-line filters, installs updates and can permanently delete files.
 
-![The macup menu: check, update and clean, deep check, history, reports, settings, language](images/menu.svg)
+See the [illustrated walkthrough](../README.md#read-your-first-check) before choosing. **Some choices take effect immediately.** If you select an aggressive item or one marked “only if you pick it”, macup asks for confirmation. Press Return at that prompt to cancel the whole selection.
+
+- Enter individual numbers (`1,3`) or a range (`2-5`). Use [individual numbers](what-it-cleans.md#only-after-macup-check-never-with-enable) for leftovers, containers, worktrees, AI chats, editor workspace data and programs left running.
+- A level (`safe`, `standard` or `aggressive`) selects all enabled automatic tasks up to that level. **Emptying Trash can permanently delete files added since the check.**
 
 ## Commands
 
-Run as yourself. **A check can query update services and start configured Claude MCP servers.** Use `macup check --skip check.mcp` to skip those server probes. This still checks for updates. Other run commands also perform checks unless filtered. See [network access and local writes](safety.md) and [what each cleanup task removes](what-it-cleans.md).
+`check`, `apps`, `update`, `clean` and `all` normally save a [report](#reports-and-history) in `~/Library/Logs/macup/`. Add `--skip check.mcp` each time you run `check`, `update`, `clean` or `all` to skip server probes. See [network access and local writes](safety.md) and [what each cleanup task removes](what-it-cleans.md).
 
 | Command | What it does |
 |---|---|
@@ -56,9 +59,9 @@ These are run options. [Standalone storage commands](storage.md) take a smaller 
 | `--no-color` | Plain output |
 | `--quiet` | Print only the summary; the rest is in the report |
 | `--json` | Print the whole result as one JSON object ([Scripting](scripting.md)) |
-| `--pick key,…` | Clean exactly these items of `macup check --json`, without asking |
+| `--pick key,…` | **Acts without asking.** [Cleanup keys](events.md#details) from `macup check --json` can cover a whole group or folder, including new files. `clean.trash` can permanently delete them. Use [storage tokens](storage.md#move-only-what-you-reviewed) for reviewed moves to Trash |
 | `--events` | With `--json`: one JSON object per line while the run goes ([events.md](events.md)) |
-| `--notify` | Show a macOS notification when something needs attention (the schedule uses it) |
+| `--notify` | Request a macOS notification for warnings or a “Could free” estimate of at least 1 GiB (1,048,576 KiB) |
 | `--yes` | Skip confirmation for `uninstall` or `reports clean` |
 
 Quote task groups in zsh: `--skip 'clean.*'`.
@@ -96,7 +99,7 @@ Warnings from the health checks do not change it; read them from `--json` (`need
 
 There is no schedule by default. `macup schedule` shows its state. `macup schedule weekly` (or `daily`) adds a LaunchAgent that runs `macup check --quiet --notify` at 10:00, on Mondays or every day. Scheduled checks [contact update services and test MCP servers](safety.md).
 
-You get a notification only when something needs attention or more than 1 GB can be freed; `macup last` shows the report. `macup schedule off` removes it, and so does `macup uninstall`.
+Scheduled checks request a notification only for warnings or a “Could free” estimate of at least 1 GiB (1,048,576 KiB). Read the report with `macup last`. Both `macup schedule off` and `macup uninstall` remove the schedule.
 
 ## Reports and history
 

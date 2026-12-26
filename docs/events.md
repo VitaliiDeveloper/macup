@@ -58,7 +58,7 @@ If macup handles SIGTERM during startup, for example while waiting for the run l
 
 No last line at all means macup broke off (it was killed or crashed): what the lines said until then is all there is, and a new check tells the rest. Exit status 141 means the output lost its reader: there is no report and no `stopped` line.
 
-SIGTERM requests cancellation. A running tool and its process group get SIGTERM, then SIGKILL after 5 seconds if needed. A pending file operation can delay the response. A clean first finishes its current item. Continue draining the stream through the terminal event. Earlier actions can remain in effect.
+SIGTERM requests cancellation. During a check, an interruptible tool and its process group get SIGTERM, then SIGKILL after 5 seconds if needed. If macup is reloading a repaired schedule, it waits for the reload attempts and reports any failure before stopping. A slow or stalled `launchctl` can delay that step indefinitely. A pending file operation can delay the response. A clean first finishes its current item. Continue draining the stream through the terminal event. Earlier actions can remain in effect.
 
 ## New fields of the result
 

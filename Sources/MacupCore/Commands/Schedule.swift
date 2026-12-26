@@ -153,10 +153,11 @@ public enum Schedule {
         Interrupt.hold()
         let wasStoppingTools = Interrupt.stopToolsOnSignal(false)
         launchctl.unload()
-        let loaded = launchctl.load(retry: true)
+        if !launchctl.load(retry: true) {
+            say("launchd did not take the updated schedule; it applies after the next login.")
+        }
         Interrupt.stopToolsOnSignal(wasStoppingTools)
         Interrupt.release()
-        if !loaded { say("launchd did not take the updated schedule; it applies after the next login.") }
     }
 
     /// By rename from a file of its own, so two first runs at once never leave a half-written plist.

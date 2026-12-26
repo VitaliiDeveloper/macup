@@ -158,6 +158,24 @@ extension EventsTests {
         XCTAssertEqual(try String(contentsOf: plist, encoding: .utf8), current)
     }
 
+    func testInterruptedRepairWarnsWhenEveryReloadFails() throws {
+        let plist = URL(fileURLWithPath: try Env(["HOME": home]).schedPlist)
+        try FileManager.default.createDirectory(at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let legacy = Schedule.bashArray + "<string>\(Schedule.escaped(binary.path))</string></array>"
+        try legacy.write(to: plist, atomically: true, encoding: .utf8)
+        try stub("defaults", "exit 1")
+        try stub("launchctl", """
+            echo "$1" >> "$HOME/calls"
+            [ "$1" = bootout ] || exit 1
+            kill -TERM "$PPID"
+            /bin/sleep 0.2
+            """)
+        let result = try cli(diskCheck + ["--lang", "en"], status: 130)
+        try assertStopped(result.output)
+        XCTAssertTrue(result.error.contains("launchd did not take the updated schedule"))
+        XCTAssertEqual(try String(contentsOfFile: home + "/calls", encoding: .utf8), "bootout\nbootstrap\nbootstrap\nload\n")
+    }
+
     func testInterruptDuringMissingScheduleWarning() throws {
         let plist = URL(fileURLWithPath: try Env(["HOME": home]).schedPlist)
         try FileManager.default.createDirectory(at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)

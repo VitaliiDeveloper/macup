@@ -43,7 +43,7 @@ MACUP_BY=app macup history --json </dev/null
 
 | `event` | When | Fields |
 |---|---|---|
-| `start` | first line | `version`, `mode`, `date`, `parts`: the parts of this run in order, out of `mac`, `protection`, `updates`, `cleanup` |
+| `start` | first line when work begins | `version`, `mode`, `date`, `parts`: the parts of this run in order, out of `mac`, `protection`, `updates`, `cleanup` |
 | `part` | a part begins or ends | `part`, `state`: `started` or `done`. With `done`, what that part could not see: `sources` and `not_compared` for `updates`, `unseen` for `protection` and `cleanup`, as in the result |
 | `health` | one thing was looked at | the same object as in `health` of the result |
 | `update` | one update was found | the same object as in `updates.items` of the result |
@@ -52,7 +52,9 @@ MACUP_BY=app macup history --json </dev/null
 | `item` | a clean takes an item | `key`, `state`: `started`, or `done` with the fields of `outcomes` |
 | `result` | last line of a run that ended | everything `--json` prints and the fields below |
 | `stopped` | last line after SIGTERM | `free_kb`, `outcomes` so far; exit status 130 |
-| `refused` | only line of a run that never began | `code`: `busy`, `sudo`, `unknown_task`, `no_temp` or `bad_argument` (a command line macup rejects); `message`; `run` with `busy` (`pid` is 0 when the holder has not written its pid yet; `mode`, `by` and `started` are empty when it wrote no `run` file); exit status 1 or 2 |
+| `refused` | only line when macup declines a request | `code`: `busy`, `sudo`, `unknown_task`, `no_temp` or `bad_argument` (a command line macup rejects); `message`; `run` with `busy` (`pid` is 0 when the holder has not written its pid yet; `mode`, `by` and `started` are empty when it wrote no `run` file); exit status 1 or 2 |
+
+If macup handles SIGTERM during startup, for example while waiting for the run lock, `stopped` can be the only line. Its `free_kb` is 0 and `outcomes` is empty. Allow a terminal event without a preceding `start`.
 
 No last line at all means macup broke off (it was killed or crashed): what the lines said until then is all there is, and a new check tells the rest. Exit status 141 means the output lost its reader: there is no report and no `stopped` line.
 

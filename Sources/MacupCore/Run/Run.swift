@@ -32,6 +32,7 @@ public final class Run {
     public var outcomes: [Cleanup.ItemOutcome] = []
     /// --events: the lines another program reads while the run goes; nil without it.
     public var events: Events?
+    var storage: StorageReport?
     public var parts: [String] = []
     public var health: [Health] = []
     public var updateItems: [UpdateItem] = []

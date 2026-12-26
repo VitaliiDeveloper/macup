@@ -97,7 +97,7 @@ extension FailClosedTests {
         exec /usr/bin/find "$@"
         """#)
         tool("rm", #"""
-        [[ . -ef "$HOME/.Trash" && "$1" == -rfv && "$2" == ./nest ]] || exit 1
+        [[ . -ef "$HOME/.Trash" && "$1" == -rv && "$2" == ./nest ]] || exit 1
         /bin/mv ./nest/moved "$HOME/removed" && echo ./nest/moved
         echo 'Permission denied' >&2
         exit 1
@@ -187,6 +187,33 @@ extension FailClosedTests {
         XCTAssertTrue(exists(home + "/.Trash/abc123/previous"))
         XCTAssertTrue(exists(home + "/.Trash/abc123 2/workspace.json"))
         XCTAssertFalse(exists(workspace))
+    }
+
+    func testTrashContentsGoneAfterRegistrationAreNotACleanup() throws {
+        write(".Trash/file", String(repeating: "x", count: 16384))
+        folder("tmp")
+        tool("du", #"""
+        /usr/bin/du "$@" || exit 1
+        if [[ "$2" == "$HOME/.Trash" && -e "$2/file" ]]; then /bin/mv "$2/file" "$HOME/rescued"; fi
+        """#)
+        tool("rm", #": > "$HOME/attempted"; exit 1"#)
+        try checkPick("clean.trash", source: "empty|" + home + "/.Trash", action: "delete", reason: .failed)
+        XCTAssertTrue(exists(home + "/rescued"))
+        XCTAssertTrue(Leftovers.isEmptyFolder(home + "/.Trash"))
+        XCTAssertFalse(exists(home + "/attempted"))
+    }
+
+    func testTrashFileGoneWhenRemovalStartsEarnsNoCredit() throws {
+        write(".Trash/single", String(repeating: "x", count: 16384))
+        folder("tmp")
+        tool("du", #"exec /usr/bin/du "$@""#)
+        tool("rm", #"""
+        [[ . -ef "$HOME/.Trash" && "$2" == ./single ]] || exit 1
+        /bin/mv ./single "$HOME/rescued" || exit 1
+        exec /bin/rm "$@"
+        """#)
+        try checkPick("clean.trash", source: "empty|" + home + "/.Trash", action: "delete", reason: .failed)
+        XCTAssertTrue(exists(home + "/rescued"))
     }
 
     func testTrashEmptiedByAnotherProcessBeforeListingIsNotACleanup() throws {

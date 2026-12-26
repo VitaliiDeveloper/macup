@@ -176,8 +176,8 @@ extension Cleanup {
                     freed = Size.addingKB(freed, recovered) ?? freed
                 }
             }
-            if !removed, !listed, !refused, !stayed, let missing = paths.first(where: { !$0.isEmpty }) {
-                run.log.append("\(missing): \(String(cString: strerror(ENOENT)))\n")
+            if !removed, !refused, !stayed, !listed || (candidate.kb ?? 0) > 0 {
+                run.log.append("macup found nothing to remove: \(candidate.label)\n")
                 stayed = true
             }
             if stayed && (candidate.kind != .empty || !removed) {

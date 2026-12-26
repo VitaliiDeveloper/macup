@@ -174,7 +174,7 @@ final class StorageAppsTests: AIChatsTestCase {
         for link in [root + "/Other", host + "/Contents/Library/LoginItems", host + "/Contents/Resources/Other"] {
             let selection = try XCTUnwrap(apps.review(app: app, related: [cache]).first)
             XCTAssertEqual(symlink(outside, link), 0)
-            write("processes", link + "/Helper.app/Contents/MacOS/Helper\n")
+            write("processes", Measure.parent(link) + "//./" + Leftovers.basename(link) + "/Helper.app/Contents/MacOS/Helper\n")
             XCTAssertTrue(apps.inventory().incomplete)
             XCTAssertThrowsError(try apps.review(app: app, related: [cache]))
             XCTAssertEqual(consume(selection).reason, "app_refused")

@@ -42,7 +42,7 @@ struct StorageApps {
         for line in Bash.lines(answer.output.lowercased()) where !line.isEmpty {
             let command = line.trimmingCharacters(in: .whitespaces)
             names.insert(Leftovers.basename(command))
-            var ancestor = command
+            var ancestor = PythonPath.normpath(command)
             while ancestor.hasPrefix("/"), ancestor != "/" {
                 ancestor = Measure.parent(ancestor)
                 names.insert(ancestor)

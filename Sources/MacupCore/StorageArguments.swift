@@ -8,15 +8,18 @@ public enum StorageCommand: Equatable {
 }
 
 extension Arguments {
-    // Only an unambiguous check may consume "storage" as an option value. A pick can turn even a check into a clean.
+    // Only a legacy run can consume "storage" as an invalid filter or setting. Never accept it as a pick.
     public static func isStorageRequest(_ argv: [String]) -> Bool {
         guard argv.contains("storage") else { return false }
         var words = argv[...]
-        var check = false
+        var legacyRun = false
         while let word = words.popFirst() {
             switch word {
-            case "check", "-n", "--dry-run", "deep", "--deep": check = true
-            case "--json", "--events", "-q", "--quiet", "--no-color", "--notify": break
+            case "check", "-n", "--dry-run", "deep", "--deep", "clean", "--no-update", "update", "--no-clean", "all", "run": legacyRun = true
+            case "--pick":
+                guard let key = words.popFirst(), key != "storage" else { return true }
+            case _ where word.hasPrefix("--pick="): break
+            case "--yes", "-y", "--json", "--events", "-q", "--quiet", "--no-color", "--notify": break
             case "--exclude-dir": _ = words.popFirst()
             default:
                 let option = word.prefix { $0 != "=" }
@@ -24,7 +27,7 @@ extension Arguments {
                 if option == word { _ = words.popFirst() }
             }
         }
-        return !check
+        return !legacyRun
     }
 
     static func parseStorage(_ argv: [String]) throws -> Arguments {

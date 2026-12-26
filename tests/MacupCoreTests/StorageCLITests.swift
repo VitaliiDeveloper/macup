@@ -55,6 +55,14 @@ extension EventsTests {
             XCTAssertEqual(line["event"] as? String, "refused")
             XCTAssertEqual(line["code"] as? String, ["--level", "--lang"].contains(option) ? "bad_argument" : "unknown_task")
         }
+        for prefix in [["check", "--yes"], ["clean", "--pick", "missing"]] {
+            for option in ["--only", "--level"] {
+                let separate = try cli(prefix + [option, "storage", "--json", "--events"], status: 2)
+                let joined = try cli(prefix + [option + "=storage", "--json", "--events"], status: 2)
+                XCTAssertEqual(separate.output, joined.output)
+                XCTAssertEqual(try object(joined.output)["event"] as? String, "refused")
+            }
+        }
         for words in [["storage", "trash", "private-token"], ["check", "--only", "storage", "trash", "private-token"]] {
             let result = try cli(words + ["--events"], status: 2)
             XCTAssertTrue(result.output.isEmpty)
@@ -121,6 +129,14 @@ extension EventsTests {
         let refused = try cli(diskCheck, status: 1)
         XCTAssertEqual(try object(refused.output)["code"] as? String, "busy")
         XCTAssertEqual(try String(contentsOfFile: pid, encoding: .utf8), "999999\n")
+    }
+
+    func testInterruptDuringMissingScheduleWarning() throws {
+        let plist = URL(fileURLWithPath: try Env(["HOME": home]).schedPlist)
+        try FileManager.default.createDirectory(at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "<array><string>\(home)/gone</string></array>".write(to: plist, atomically: true, encoding: .utf8)
+        try stub("defaults", "kill -TERM \"$PPID\"\nexec /bin/sleep 0.2")
+        try assertStopped(cli(diskCheck, status: 130).output)
     }
 
     func testInterruptBeforeLanguageOrReportSetupWinsOverRefusal() throws {

@@ -20,8 +20,8 @@ public enum MainPass {
                 Interrupt.check()
                 exit(OneOff.rejected(.badExclusion(arguments.lang), env: env, translations: translations, events: arguments.events))
             }
-            Schedule.repair(env, translations: translations)
         }
+        Schedule.repair(env, translations: translations)
         let started = Date()
         env.apply()
         let config = Config(env: env)

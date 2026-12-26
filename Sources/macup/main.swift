@@ -36,12 +36,16 @@ func parsed(_ argv: [String]) -> Arguments {
 
 let arguments = parsed(argv)
 if let storage = arguments.storage { exit(storage.run(arguments, env: env, translations: Translations.json)) }
-if arguments.excludedDirectories.isEmpty { Schedule.repair(env, translations: Translations.json) }
-if let command = arguments.command { exit(OneOff.run(command, arguments, env: env, translations: Translations.json)) }
+if let command = arguments.command {
+    Schedule.repair(env, translations: Translations.json)
+    exit(OneOff.run(command, arguments, env: env, translations: Translations.json))
+}
 // no command word and no run: the menu on a terminal, the help anywhere else
 if arguments.action == nil, !arguments.deep {
     switch Menu.run(arguments, env: env, translations: Translations.json) {
-    case .done(let status): exit(status)
+    case .done(let status):
+        Schedule.repair(env, translations: Translations.json)
+        exit(status)
     // first, not last: a trailing --only with no value would take it
     case .run(let word): MainPass.run(parsed([word] + argv), env: env, translations: Translations.json)
     }

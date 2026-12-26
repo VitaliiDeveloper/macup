@@ -34,8 +34,8 @@ extension Arguments {
             case "--config": return true
             default:
                 if commandWords.contains(word) || word.hasPrefix("/") { return true }
-                // Both names can be option values, but a stray operand could be a private Trash token.
-                if hasTrash && !word.hasPrefix("-") { return true }
+                // Empty operands and UTF-8 replacement characters alone carry no private token data.
+                if hasTrash, !word.hasPrefix("-"), word.unicodeScalars.contains(where: { $0 != "\u{FFFD}" }) { return true }
             }
         }
         return false

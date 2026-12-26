@@ -12,6 +12,8 @@ A program that shows macup's results its own way (a menu bar app, a GUI) needs n
 
 **If nobody selected anything, skip the command.** Omitting `--pick` entirely can run ordinary cleanup. An empty value selects nothing. A trailing `--pick` also selects nothing on its own. If another option follows `--pick` directly, macup takes that option as a key.
 
+Both commands can [delete old reports and trim logs](configuration.md#automatic-report-cleanup) even with `--only`. Pass `--skip clean.reports` to both to keep previous entries. Each completed run still writes a report and appends to history.
+
 Add `--events` to either command to get the run as it goes, one JSON object per line: [events.md](events.md).
 
 ## Invoking a bundled executable

@@ -63,7 +63,7 @@ What is cleaned is deleted, unless its row says the Trash. A cache folder under 
 
 | Task | What goes | Why it can go | What stays |
 |---|---|---|---|
-| `clean.reports` | macup's reports older than `keep_reports_days` (30), and the oldest when there are more than `keep_reports` (20) runs; its history and leftover temp files are trimmed | They are macup's own files | reports of the last 30 days, at most 20 runs. This runs with `macup check` too; `skip = clean.reports` stops it |
+| `clean.reports` | Old reports, legacy logs and stale temp files. Trims history and `schedule.log` | [Automatic cleanup](configuration.md#automatic-report-cleanup) runs even with `check`, `apps` and `--only` | Up to `keep_reports` (20) reports within `keep_reports_days` (30). `--skip clean.reports` keeps older files too. New reports and history entries still accumulate |
 
 ## Only when you pick them
 

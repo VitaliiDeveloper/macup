@@ -62,7 +62,10 @@ public enum Help {
               --events           З --json: по JSON-об'єкту на рядок, поки йде перевірка чи чистка
 
             Код виходу: 0 — готово · 2 — хибні аргументи · 3 — помилка або неповний результат · 130 — перервано.
-            Після перевірки очищається лише вибране. Команди review і review-app нічого не переміщують.
+            Після перевірки вибери, що очистити. Команди review і review-app нічого не переміщують.
+            Типово check, apps, update, clean і all видаляють старі звіти й скорочують історію та schedule.log
+            навіть з --only. Щоб їх зберегти, додай --skip clean.reports або --skip 'clean.*'.
+            macup усе одно створить новий звіт і додасть запис до історії.
             Рівні: safe — відновиться само · standard — перекачається · aggressive — програми можуть вийти з акаунта.
             Звіти: ~/Library/Logs/macup/
             Налаштування: \(conf)
@@ -127,7 +130,10 @@ public enum Help {
               --events           С --json: по JSON-объекту на строку, пока идёт проверка или очистка
 
             Код выхода: 0 — готово · 2 — неверные аргументы · 3 — ошибка или неполный результат · 130 — прервано.
-            После проверки очищается только выбранное. Команды review и review-app ничего не перемещают.
+            После проверки выберите, что очистить. Команды review и review-app ничего не перемещают.
+            По умолчанию check, apps, update, clean и all удаляют старые отчёты и сокращают историю и schedule.log
+            даже с --only. Чтобы их сохранить, добавьте --skip clean.reports или --skip 'clean.*'.
+            macup всё равно создаст новый отчёт и добавит запись в историю.
             Уровни: safe — восстановится само · standard — скачается заново · aggressive — приложения могут выйти из аккаунта.
             Отчёты: ~/Library/Logs/macup/
             Настройки: \(conf)
@@ -192,7 +198,10 @@ public enum Help {
               --events           With --json: one JSON object per line while a check or a clean runs
 
             Exit status: 0 done · 2 bad arguments · 3 failed step or partial result · 130 interrupted.
-            A check cleans only what you choose. Storage review moves nothing.
+            After a check, choose what to clean. Storage review moves nothing.
+            By default, check, apps, update, clean and all delete old reports and trim history and schedule.log,
+            even with --only. Use --skip clean.reports or --skip 'clean.*' to keep them.
+            macup still writes a new report and adds a history entry.
             Levels: safe rebuilds itself · standard downloads again · aggressive may sign apps out.
             Reports: ~/Library/Logs/macup/
             Config: \(conf)

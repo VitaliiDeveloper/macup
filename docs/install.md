@@ -18,7 +18,9 @@
 curl -fsSL https://raw.githubusercontent.com/VitaliiDeveloper/macup/main/install.sh | bash
 ```
 
-It asks for a language and your project folders, offers to install `mas`, then offers a first check. What it changes:
+In Terminal, the installer can ask for your language and project folders. It offers to install `mas` for App Store updates only if Homebrew is available and `mas` is missing. It then offers a first check.
+
+The installer makes these changes.
 
 - installs `~/.local/bin/macup`: the binary of the latest release (`macup-<version>-macos-universal.tar.gz` on the GitHub release), checked against its published SHA-256 and run once before it replaces anything, so a copy you already have keeps working if the download fails;
 - removes older copies from `/usr/local/bin`, `/opt/homebrew/bin` and `~/.npm-global/bin`;

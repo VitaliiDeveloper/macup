@@ -57,7 +57,8 @@ public enum Help {
               --quiet            Лише підсумок (усе інше — у звіті)
               --json             Увесь результат одним JSON-об'єктом, для скриптів та інших програм
                                  (також: macup tasks --json, macup history --json, macup reports --json)
-              --pick КЛЮЧ,…      Почистити саме ці пункти з macup check --json (поле key), без питань
+              --pick КЛЮЧ,…      Очистити за ключем із macup check --json без запиту.
+                                 Ключі папок і груп можуть назавжди видалити й нові файли.
               --events           З --json: по JSON-об'єкту на рядок, поки йде перевірка чи чистка
 
             Код виходу: 0 — готово · 2 — хибні аргументи · 3 — помилка або неповний результат · 130 — перервано.
@@ -121,7 +122,8 @@ public enum Help {
               --quiet            Только итог (всё остальное — в отчёте)
               --json             Весь результат одним JSON-объектом, для скриптов и других программ
                                  (также: macup tasks --json, macup history --json, macup reports --json)
-              --pick КЛЮЧ,…      Почистить именно эти пункты из macup check --json (поле key), без вопросов
+              --pick КЛЮЧ,…      Очистить по ключу из macup check --json без запроса.
+                                 Ключи папок и групп могут навсегда удалить и новые файлы.
               --events           С --json: по JSON-объекту на строку, пока идёт проверка или очистка
 
             Код выхода: 0 — готово · 2 — неверные аргументы · 3 — ошибка или неполный результат · 130 — прервано.
@@ -185,7 +187,8 @@ public enum Help {
               --quiet            Only the summary (the rest is in the report)
               --json             The whole result as one JSON object, for scripts and other programs
                                  (also: macup tasks --json, macup history --json, macup reports --json)
-              --pick KEY,…       Clean exactly these items of macup check --json (their key), without asking
+              --pick KEY,…       Clean by key from macup check --json without asking.
+                                 Folder and group keys can permanently delete new files too.
               --events           With --json: one JSON object per line while a check or a clean runs
 
             Exit status: 0 done · 2 bad arguments · 3 failed step or partial result · 130 interrupted.

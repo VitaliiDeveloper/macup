@@ -79,7 +79,7 @@ SIGTERM requests cancellation. A running tool and its process group get SIGTERM,
 
 The ids of `health` and their values: `uptime` (`days`), `disk` (`free_kb`, `total_kb`), `disk_health` (`smart`), `memory` (`free_pct`), `battery` (`max_pct`, `cycles`), `crashes` (`names`), `filevault`, `firewall`, `sip`, `gatekeeper`, `auto_updates`, `time_machine` (`days`), `startup_orphans` (`names`).
 
-In a clean, `gone` means no current candidate matched that key. It has no size and does not prove that the files disappeared. `skipped` means the item was left in place.
+In a clean, `gone` means no current candidate matched that key. The completed `item` event and the final outcome show `kb: 0` and omit `action`. This does not prove that the files disappeared. `skipped` means the item was left in place.
 
 `text` and `message` are for people and can be localized. A program with words of its own keys them on `id`, `task` and `code`.
 

@@ -84,7 +84,7 @@ During comparison macup asks macOS to avoid downloading cloud-only content. Only
 
 ## Add a scan to a check
 
-**An ordinary deep check can permanently delete old reports and stale temporary files and trim `history.csv` and `schedule.log` before any prompt.** The command below skips MCP server probes and automatic report cleanup for this run.
+**An ordinary deep check can permanently delete old reports and stale temporary files and trim `history.csv` and `schedule.log` before any prompt.** Copy the whole command, including `clean.reports` at the end. It skips MCP server probes and automatic report cleanup for this run.
 
 ```bash
 macup check --deep --skip check.mcp,clean.reports

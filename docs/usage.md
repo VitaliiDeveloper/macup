@@ -78,16 +78,33 @@ Quote task groups in zsh: `--skip 'clean.*'`.
 
 ## Examples
 
+Find task names.
+
 ```bash
-macup tasks                                                  # find task names
-macup check --only clean.spm --skip check.mcp,clean.reports   # preview the SwiftPM cache
-macup check --skip check.mcp,clean.reports --json             # inspect without a cleanup prompt
-macup last                                                   # read the most recent report
+macup tasks
 ```
 
-Both previews skip MCP server probes and automatic report cleanup. Each still writes a new report and appends a history entry.
+**Copy each preview in full, including `clean.reports`.** Both skip MCP server probes and automatic report cleanup. Each can still write a new report and append a history entry.
 
-**Back up first.** In the SwiftPM preview, press Return on an empty choice to skip the listed items. If the cache is small or missing, you may see no entry.
+Preview the SwiftPM cache. If the cache is small or missing, you may see no entry. At the prompt, press Return on an empty line to skip the listed items.
+
+```bash
+macup check --only clean.spm --skip check.mcp,clean.reports
+```
+
+Read the check as JSON without a cleanup prompt.
+
+```bash
+macup check --skip check.mcp,clean.reports --json
+```
+
+Read the most recent report.
+
+```bash
+macup last
+```
+
+**Back up your files before cleaning.**
 
 - `macup clean --only clean.spm` clears an eligible SwiftPM cache **without a selection prompt**. The next build may need to download packages.
 - `macup update --skip update.mas` **installs updates** except the App Store task. `macup all` also runs cleanup.

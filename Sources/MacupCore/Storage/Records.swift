@@ -35,12 +35,14 @@ struct StorageReport {
     var groups: [StorageGroup] = []
     var matchedLogicalBytes: Int64?
     var matchedAllocatedBytes: Int64?
+    var privateStateExcluded = false
 
     var json: String {
         var result = "{\"scope\":\"\(JSON.text(scope))\",\"incomplete\":\(incomplete || groups.contains(where: \.incomplete)),"
             + "\"groups\":[\(groups.map(\.json).joined(separator: ","))]"
         if let matchedLogicalBytes { result += ",\"matched_logical_bytes\":\(matchedLogicalBytes)" }
         if let matchedAllocatedBytes { result += ",\"matched_allocated_bytes\":\(matchedAllocatedBytes)" }
+        if privateStateExcluded { result += ",\"private_state_excluded\":true" }
         return result + "}"
     }
 }

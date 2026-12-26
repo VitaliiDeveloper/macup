@@ -19,12 +19,145 @@ final class StorageChangesTests: XCTestCase {
     }
 
     private func record(_ report: StorageReport, excluding paths: [String] = []) throws -> StorageReport {
-        try StorageChanges(env: env).record(report, exclusions: ScanExclusions(paths: paths))
+        try StorageChanges(env: env).scan(scope: report.scope, exclusions: ScanExclusions(paths: paths)) { _ in report }
     }
 
     private func sample(_ bytes: Int64, group: String = "children", in root: String? = nil) -> StorageReport {
         let path = root ?? scope
         return StorageReport(scope: path, groups: [StorageGroup(group: group, scope: path, allocatedBytes: bytes)])
+    }
+
+    private func scan(_ root: String, excluding paths: [String] = []) throws -> StorageReport {
+        try StorageChanges(env: env).scan(scope: root, exclusions: ScanExclusions(paths: paths)) {
+            $0.scan(scope: root)
+        }
+    }
+
+    func testEmptyHomeDoesNotCountTheBaselineOnRepeatScans() throws {
+        try files.removeItem(atPath: scope)
+        let first = try scan(home)
+        XCTAssertTrue(first.groups[0].baselineMissing)
+        XCTAssertTrue(first.json.contains("\"private_state_excluded\":true"))
+        XCTAssertTrue(files.fileExists(atPath: try store))
+        let second = try scan(home)
+        XCTAssertEqual(second.groups[0].allocatedBytes, first.groups[0].allocatedBytes)
+        XCTAssertEqual(second.groups[0].deltaBytes, 0)
+    }
+
+    func testReplacedRootDoesNotInheritTheOriginalAllocation() throws {
+        try Data(repeating: 42, count: 1_048_576).write(to: URL(fileURLWithPath: scope + "/file"))
+        let original = try scan(scope)
+        XCTAssertGreaterThan(original.groups[0].allocatedBytes, 0)
+        try files.moveItem(atPath: scope, toPath: scope + "-original")
+        try files.createDirectory(atPath: scope, withIntermediateDirectories: false)
+        let replaced = try scan(scope)
+        XCTAssertTrue(replaced.groups[0].baselineMissing)
+        XCTAssertNil(replaced.groups[0].deltaBytes)
+        XCTAssertEqual(try scan(scope).groups[0].deltaBytes, 0)
+    }
+
+    func testRootReplacedOnlyForTheWalkCannotAdvanceTheBaseline() throws {
+        try Data([1]).write(to: URL(fileURLWithPath: scope + "/file"))
+        let saved = scope + "-original"
+        let changes = try StorageChanges(env: env)
+        for root in [scope, home] {
+            _ = try scan(root)
+            let result = try changes.scan(scope: root, exclusions: ScanExclusions(paths: [])) { walker in
+                XCTAssertEqual(rename(scope, saved), 0)
+                XCTAssertEqual(mkdir(scope, 0o700), 0)
+                let report = walker.scan(scope: root)
+                XCTAssertEqual(rmdir(scope), 0)
+                XCTAssertEqual(rename(saved, scope), 0)
+                return report
+            }
+            XCTAssertTrue(result.incomplete)
+            XCTAssertNil(result.groups[0].deltaBytes)
+            XCTAssertEqual(try scan(root).groups[0].deltaBytes, 0)
+        }
+    }
+
+    func testReplacementAfterMeasurementLeavesTheLastSampleIntact() throws {
+        _ = try scan(scope)
+        let saved = scope + "-original"
+        let changes = try StorageChanges(env: env)
+        let original = try Data(contentsOf: URL(fileURLWithPath: store))
+        try Data([1]).write(to: URL(fileURLWithPath: scope + "/file"))
+        XCTAssertThrowsError(try changes.scan(scope: scope, exclusions: ScanExclusions(paths: [])) { walker in
+            let report = walker.scan(scope: scope)
+            XCTAssertEqual(rename(scope, saved), 0)
+            XCTAssertEqual(mkdir(scope, 0o700), 0)
+            return report
+        })
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: store)), original)
+    }
+
+    func testReplacedDownloadsDoesNotInheritItsGroupBaselineUnderHome() throws {
+        let report = StorageReport(scope: home, groups: [
+            StorageGroup(group: "children", scope: home),
+            StorageGroup(group: "old_downloads", scope: scope, allocatedBytes: 512)
+        ])
+        _ = try record(report)
+        try files.moveItem(atPath: scope, toPath: scope + "-original")
+        try files.createDirectory(atPath: scope, withIntermediateDirectories: false)
+        let replaced = try record(report)
+        XCTAssertEqual(replaced.groups[0].deltaBytes, 0)
+        XCTAssertTrue(replaced.groups[1].baselineMissing)
+        XCTAssertNil(replaced.groups[1].deltaBytes)
+    }
+
+    func testAddingStateKeepsExcludedIdentitiesNamesAndSiblings() throws {
+        let state = try env.stateDir
+        let parent = Measure.parent(state)
+        let excluded = parent + "/secret"
+        try files.createDirectory(atPath: excluded, withIntermediateDirectories: true)
+        let exclusions = try ScanExclusions(paths: [excluded])
+        try files.moveItem(atPath: excluded, toPath: excluded + "-original")
+        for folder in [state, state + "2", excluded] {
+            try files.createDirectory(atPath: folder, withIntermediateDirectories: false)
+            try Data([1]).write(to: URL(fileURLWithPath: folder + "/file"))
+        }
+        let result = try StorageChanges(env: env).scan(scope: parent, exclusions: exclusions) { walker in
+            walker.scan(scope: parent)
+        }
+        XCTAssertFalse(result.incomplete)
+        XCTAssertEqual(result.groups[0].items.map(\.path), [state + "2"])
+        let plain = StorageWalker(exclusions: exclusions).scan(scope: parent)
+        XCTAssertFalse(plain.json.contains("private_state_excluded"))
+        XCTAssertEqual(Set(plain.groups[0].items.map(\.path)), [state, state + "2"])
+    }
+
+    func testPrivateStateAndItsDescendantsAreExcludedRoots() throws {
+        let state = try env.stateDir
+        XCTAssertTrue(try scan(state).incomplete)
+        XCTAssertFalse(files.fileExists(atPath: state))
+        _ = try scan(scope)
+        let child = state + "/child"
+        try files.createDirectory(atPath: child, withIntermediateDirectories: false)
+        try Data([1]).write(to: URL(fileURLWithPath: child + "/private"))
+        let original = try Data(contentsOf: URL(fileURLWithPath: store))
+        for root in [state, child] {
+            let result = try scan(root)
+            XCTAssertTrue(result.privateStateExcluded)
+            XCTAssertFalse(result.incomplete)
+            XCTAssertTrue(result.groups[0].items.isEmpty)
+            XCTAssertFalse(result.groups[0].baselineMissing)
+            XCTAssertNil(result.groups[0].deltaBytes)
+            XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: store)), original)
+        }
+    }
+
+    func testUnsafeStateAfterTheWalkCannotReceiveAnUpdate() throws {
+        _ = try scan(scope)
+        let state = try env.stateDir
+        let original = try Data(contentsOf: URL(fileURLWithPath: store))
+        try Data([1]).write(to: URL(fileURLWithPath: scope + "/file"))
+        defer { chmod(state, 0o700) }
+        XCTAssertThrowsError(try StorageChanges(env: env).scan(scope: scope, exclusions: ScanExclusions(paths: [])) { walker in
+            let report = walker.scan(scope: scope)
+            XCTAssertEqual(chmod(state, 0o777), 0)
+            return report
+        })
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: store)), original)
     }
 
     func testScanIsReadOnlyUntilRequestedAndChangesUseUncappedAllocation() throws {
@@ -36,7 +169,7 @@ final class StorageChangesTests: XCTestCase {
         XCTAssertTrue(initial.groups[0].truncated)
         XCTAssertFalse(initial.json.contains("baseline_missing"))
         XCTAssertFalse(files.fileExists(atPath: try env.stateDir))
-        let first = try record(initial)
+        let first = try scan(scope)
         XCTAssertTrue(first.json.contains("\"baseline_missing\":true"))
         XCTAssertNil(first.groups[0].deltaBytes)
         let path = scope + "/personal\t雪\n"
@@ -45,12 +178,12 @@ final class StorageChangesTests: XCTestCase {
         XCTAssertEqual(lstat(path, &info), 0)
         let bytes = info.st_blocks * 512
         XCTAssertGreaterThan(bytes, 7)
-        let growth = try record(walker.scan(scope: scope))
+        let growth = try scan(scope)
         XCTAssertEqual(growth.groups[0].deltaBytes, bytes)
         XCTAssertFalse(growth.groups[0].baselineMissing)
-        XCTAssertEqual(try record(walker.scan(scope: scope)).groups[0].deltaBytes, 0)
+        XCTAssertEqual(try scan(scope).groups[0].deltaBytes, 0)
         try files.removeItem(atPath: path)
-        XCTAssertTrue(try record(walker.scan(scope: scope)).json.contains("\"delta_bytes\":-\(bytes)"))
+        XCTAssertTrue(try scan(scope).json.contains("\"delta_bytes\":-\(bytes)"))
         XCTAssertFalse(files.fileExists(atPath: try env.history))
         XCTAssertFalse(try String(contentsOfFile: store, encoding: .utf8).contains("personal"))
     }
@@ -61,8 +194,7 @@ final class StorageChangesTests: XCTestCase {
         let report = sample(10, group: "old_downloads")
         XCTAssertTrue(try record(report, excluding: [first, second]).groups[0].baselineMissing)
         XCTAssertTrue(try record(report, excluding: [first]).groups[0].baselineMissing)
-        var different = report
-        different.groups[0] = StorageGroup(group: "old_downloads", scope: home)
+        let different = sample(10, group: "old_downloads", in: home)
         XCTAssertTrue(try record(different, excluding: [first, second]).groups[0].baselineMissing)
         let other = StorageReport(scope: home, groups: report.groups)
         XCTAssertTrue(try record(other, excluding: [first, second]).groups[0].baselineMissing)
@@ -82,7 +214,7 @@ final class StorageChangesTests: XCTestCase {
         let exclusions = try ScanExclusions(paths: [home])
         let excluded = StorageWalker(exclusions: exclusions).scan(scope: scope)
         XCTAssertFalse(excluded.incomplete)
-        XCTAssertEqual(try StorageChanges(env: env).record(excluded, exclusions: exclusions).json, excluded.json)
+        XCTAssertEqual(try scan(scope, excluding: [home]).json, excluded.json)
         let failed = try StorageWalker(exclusions: ScanExclusions(paths: [])).scan(scope: scope + "/missing")
         XCTAssertTrue(failed.incomplete)
         XCTAssertEqual(try record(failed).json, failed.json)
@@ -90,10 +222,10 @@ final class StorageChangesTests: XCTestCase {
         _ = try record(sample(50))
         var partial = sample(0)
         partial.groups.append(StorageGroup(group: "archives", scope: scope, incomplete: true))
-        XCTAssertEqual(try record(partial).json, partial.json)
+        XCTAssertEqual(try record(partial).groups.map(\.json), partial.groups.map(\.json))
         partial.groups.removeLast()
         partial.incomplete = true
-        XCTAssertEqual(try record(partial).json, partial.json)
+        XCTAssertEqual(try record(partial).groups.map(\.json), partial.groups.map(\.json))
         XCTAssertEqual(try record(sample(55)).groups[0].deltaBytes, 5)
     }
 
@@ -103,7 +235,7 @@ final class StorageChangesTests: XCTestCase {
         let history = try URL(fileURLWithPath: env.history)
         try old.write(to: history)
         let unknown = sample(200, group: "renamed/" + scope)
-        XCTAssertEqual(try record(unknown).json, unknown.json)
+        XCTAssertEqual(try record(unknown).groups[0].json, unknown.groups[0].json)
         XCTAssertFalse(files.fileExists(atPath: try store))
         let labels = ["children", "large_files", "old_downloads", "installers", "archives"]
         let groups = labels.enumerated().map { StorageGroup(group: $0.element, scope: scope, allocatedBytes: Int64($0.offset)) }
@@ -130,17 +262,13 @@ final class StorageChangesTests: XCTestCase {
     }
 
     func testOtherMeasurementMethodHasNoBaseline() throws {
-        _ = try record(sample(500))
+        try files.createDirectory(atPath: env.stateDir, withIntermediateDirectories: true)
         let url = try URL(fileURLWithPath: store)
-        let current = try Data(contentsOf: url)
-        func key(_ method: String) -> String {
-            let input = Data("\(method)\0\(scope)\0children\(scope)\0".utf8)
-            return Data(SHA256.hash(data: input)).base64EncodedString()
-        }
-        let old = String(decoding: current, as: UTF8.self)
-            .replacingOccurrences(of: key("scan-st_blocks-512-v1"), with: key("scan-logical-v1"))
-        XCTAssertNotEqual(current, Data(old.utf8))
+        let input = Data("scan-st_blocks-512-v1\0\(scope)\0children\(scope)\0".utf8)
+        let key = Data(SHA256.hash(data: input)).base64EncodedString()
+        let old = #"[{"bytes":500,"key":"\#(key)"}]"#
         try Data(old.utf8).write(to: url)
+        XCTAssertEqual(chmod(try store, 0o600), 0)
         let result = try record(sample(1))
         XCTAssertTrue(result.groups[0].baselineMissing)
         XCTAssertNil(result.groups[0].deltaBytes)

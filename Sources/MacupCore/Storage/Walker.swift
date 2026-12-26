@@ -12,6 +12,7 @@ struct StorageWalker {
     enum Descent { case descend, skip, measure }
 
     let exclusions: ScanExclusions
+    var expectedRoot: ReviewedTrash.Stamp?
     var seconds: Int = 0
 
     func scan(scope: String, visit: (StorageItem, stat, Int) -> Void = { _, _, _ in }) -> StorageReport {
@@ -85,6 +86,7 @@ struct StorageWalker {
             root = child
             guard Self.package(name, root) == false else { return .incomplete }
         }
+        if let expectedRoot, ReviewedTrash.Stamp(rootInfo) != expectedRoot { return .incomplete }
         var volume = statfs()
         guard fstatfs(root, &volume) == 0, volume.f_flags & UInt32(MNT_LOCAL) != 0 else { return .incomplete }
         var rootAction = Descent.descend

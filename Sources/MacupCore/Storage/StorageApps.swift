@@ -42,6 +42,11 @@ struct StorageApps {
         for line in Bash.lines(answer.output.lowercased()) where !line.isEmpty {
             let command = line.trimmingCharacters(in: .whitespaces)
             names.insert(Leftovers.basename(command))
+            var ancestor = command
+            while ancestor.hasPrefix("/"), ancestor != "/" {
+                ancestor = Measure.parent(ancestor)
+                names.insert(ancestor)
+            }
             for name in command.split(separator: "/") where name.hasSuffix(".app") { names.insert(String(name)) }
         }
         return names
@@ -103,7 +108,7 @@ struct StorageApps {
             var otherIDs = Set<String>()
             let bundleOnly = item.map { Leftovers.same($0.app, $0.originalPath) } ?? false
             if !report.incomplete && !bundleOnly && report.apps.contains(where: \.reviewable) {
-                do { otherIDs = try files.otherClientIDs(in: scannedRoots, listed: paths) }
+                do { otherIDs = try files.otherClientIDs(in: scannedRoots, listed: paths, processes: commands ?? []) }
                 catch { report.incomplete = true }
             }
             try data(&report, files: files, moved: moved, owner: item?.app, otherIDs: otherIDs)

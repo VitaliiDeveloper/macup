@@ -164,6 +164,26 @@ final class StorageAppsTests: AIChatsTestCase {
         XCTAssertEqual(try apps.review(app: app).map(\.path), [app])
     }
 
+    func testLinkedClientDirectoriesBlockRelatedMovesWithoutFollowingLinks() throws {
+        let host = root + "/Host.app"
+        try install(host, id: "org.test.host", program: "Host")
+        try FileManager.default.createDirectory(atPath: host + "/Contents/Library", withIntermediateDirectories: true)
+        let outside = home + "/Outside"
+        try install(outside + "/Helper.app", id: "com.example.one", program: "Helper")
+        try FileManager.default.createDirectory(atPath: host + "/Contents/Resources", withIntermediateDirectories: true)
+        for link in [root + "/Other", host + "/Contents/Library/LoginItems", host + "/Contents/Resources/Other"] {
+            let selection = try XCTUnwrap(apps.review(app: app, related: [cache]).first)
+            XCTAssertEqual(symlink(outside, link), 0)
+            write("processes", link + "/Helper.app/Contents/MacOS/Helper\n")
+            XCTAssertTrue(apps.inventory().incomplete)
+            XCTAssertThrowsError(try apps.review(app: app, related: [cache]))
+            XCTAssertEqual(consume(selection).reason, "app_refused")
+            XCTAssertTrue(exists(cache))
+            XCTAssertEqual(try apps.review(app: app).map(\.path), [app])
+            XCTAssertEqual(unlink(link), 0)
+        }
+    }
+
     func testLinkedNestedClientCannotEstablishOwnership() throws {
         let host = root + "/Host.app"
         let helper = host + "/Contents/Helper.app"

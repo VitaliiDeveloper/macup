@@ -89,7 +89,7 @@ extension Cleanup {
             kept = paths.count < all
         }
         out.step("%s", candidate.label)
-        var before: Int64 = 0, after: Int64 = 0
+        var freed: Int64 = 0
         // what safe_path refused stays, and the item is partial: the Trash's Backups or a database in a cache folder is normal
         var refused = false, stayed = false
         switch candidate.kind {
@@ -110,10 +110,16 @@ extension Cleanup {
                 }
                 return true
             }
-            // a session candidate can hold thousands of paths: one du each would take minutes
-            func size() -> Int64 { candidate.perPathBusy ? Size.kbMany(paths) : run.kbl(candidate.paths) }
-            before = size()
-            for path in paths where !path.isEmpty && canRemove(path) {
+            for path in paths where !path.isEmpty {
+                let before: Int64?
+                if candidate.perPathBusy {
+                    // A session candidate can hold thousands of paths. One du each would take minutes.
+                    let measured = Size.walk(path)
+                    before = measured.newest == Int.max ? nil : measured.kb
+                } else {
+                    before = run.cleanupKB(path)
+                }
+                guard canRemove(path) else { continue }
                 let targets: [String]
                 if candidate.kind == .empty {
                     guard Run.isDirectory(path),
@@ -128,27 +134,30 @@ extension Cleanup {
                 } else {
                     targets = [path]
                 }
+                var removedHere = false
                 for target in targets {
                     if candidate.kind == .empty && !canRemove(target) { continue }
                     let done = candidate.kind == .trash ? moveToTrash(run, target)
                         : run.safePaths.remove(target, shell: run.shell, stderr: .file(run.log.raw))
-                    if done && run.safePaths.pathStatus(target) == ENOENT { removed = true } else { stayed = true }
+                    if done && run.safePaths.pathStatus(target) == ENOENT { removedHere = true } else { stayed = true }
+                }
+                if removedHere {
+                    removed = true
+                    freed += candidate.kind == .empty ? run.recoveredKB(path, since: before) : before ?? 0
                 }
             }
-            after = size()
-            if stayed && (candidate.kind != .empty || (!removed && after >= before)) {
-                let recovered = max(0, before - after)
-                if candidate.movesToTrash { run.trashed += recovered } else { run.freed += recovered }
-                if recovered > 0 { run.didClean = true }
+            if stayed && (candidate.kind != .empty || !removed) {
+                if candidate.movesToTrash { run.trashed += freed } else { run.freed += freed }
+                if removed { run.didClean = true }
                 out.err("%s: could not remove all of it (see the report)", candidate.label)
                 return (.failed, 0, nil)
             }
-            if !removed, after >= before, refused, !listed {
+            if !removed, refused, !listed {
                 out.err("%s: nothing removed, the path is outside what macup may delete (see the report)", candidate.label)
                 return (.failed, 0, .outside)
             }
         case .cmd:
-            if !candidate.measureDir.isEmpty { before = run.kbl(candidate.measureDir) }
+            let before = run.cleanupKB(candidate.measureDir)
             let stray = candidate.task == Strays.task
             let result = stray ? Strays.stop(run, candidate.paths, label: candidate.label) : runKey(run, candidate.paths)
             if result.status == 2 { return (.skipped, 0, .open) }   // in use or still needed; runKey said why
@@ -162,12 +171,10 @@ extension Cleanup {
                 out.ok("%s: stopped", candidate.label)
                 return (.cleaned, 0, nil)
             }
-            if !candidate.measureDir.isEmpty { after = run.kbl(candidate.measureDir) }
-            if let freed = result.freed { before = freed; after = 0 }
+            freed = max(0, result.freed ?? run.recoveredKB(candidate.measureDir, since: before))
         }
         // the report after a --pick must not count chats that just went
         if candidate.perPathBusy { run.aiChats = nil }
-        let freed = max(0, before - after)
         run.didClean = true
         let outcome: Outcome = kept || refused || stayed ? .partial : .cleaned, reason: Reason? = stayed ? .notAllowed : refused ? .outside : nil
         // the Trash still holds it: nothing is freed until it is emptied

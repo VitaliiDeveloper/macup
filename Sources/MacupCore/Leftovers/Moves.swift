@@ -105,7 +105,7 @@ extension Leftovers {
             _ = run.shell.tl(0, (orphan.system ? ["sudo"] : []) + ["launchctl", "bootout", target], stderr: .file(run.log.raw))
         }
         let folder = orphan.folder
-        let size = folder.isEmpty ? 0 : run.kb(folder)
+        let size = run.cleanupKB(folder) ?? 0
         guard toTrash(run, orphan.plist, sudo: orphan.system) else { return (1, nil) }
         let helperPath = helper(run, orphan)
         for path in [helperPath, folder] where !path.isEmpty {
@@ -130,12 +130,13 @@ extension Leftovers {
             run.out.info("%s: still in use, skipped", label)
             return (2, nil)
         }
-        let before = run.kbl(outer(data.paths))
+        var freed: Int64 = 0
         var moved = true
         for path in Bash.lines(data.paths) where !path.isEmpty {
-            if !toTrash(run, path) { moved = false }
+            let before = run.cleanupKB(path)
+            guard toTrash(run, path) else { moved = false; continue }
+            freed += run.recoveredKB(path, since: before)
         }
-        let freed = before - run.kbl(outer(data.paths))
         guard !moved else { return (0, freed) }
         guard freed > 0 else { return (1, nil) }
         run.out.warn("%s: some files could not be moved (see the report)", label)
@@ -159,13 +160,13 @@ extension Leftovers {
             run.out.info("%s: still in use, skipped", name)
             return (2, nil)
         }
-        let size = run.kb(container), target = Cleanup.freeTrashName(run, name)
+        let size = run.cleanupKB(container), target = Cleanup.freeTrashName(run, name)
         guard (mkdir(run.env.home + "/.Trash", 0o700) == 0 || errno == EEXIST), mkdir(target, 0o700) == 0 else { return (1, nil) }
         var status: Int32 = 0
         for entry in ["*", ".[!.]*", "..?*"].flatMap({ Names.glob(container, $0) }) where basename(entry) != containerMarker {
             if !Cleanup.move(run, entry, to: target + "/" + basename(entry)) { status = 1 }
         }
-        return (status, size - run.kb(container))
+        return (status, run.recoveredKB(container, since: size))
     }
 
     /// What macOS keeps in a container it made; an emptied container still has it.

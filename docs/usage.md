@@ -4,7 +4,9 @@
 
 ## Your first check
 
-Start with `macup check --skip check.mcp` in Terminal as yourself. This skips testing Claude’s configured MCP servers for this run. **The check can still contact update services, save reports and history, delete old reports and trim history.** It does not install updates. A plain `macup check` can also start those servers.
+Start with `macup check --skip check.mcp` in Terminal as yourself. This skips testing Claude’s configured MCP servers for this run. The check can contact update services but installs nothing. A plain `macup check` can also start those servers.
+
+**Before you choose anything, macup can permanently delete old reports and trim history and `schedule.log`.** To keep them, run `macup check --skip check.mcp,clean.reports`. macup still writes a new report and appends a history entry.
 
 If the [installer](install.md#installer-recommended) offers a first check, **type `n` and press Return** to skip it. Pressing Return alone or typing `no` starts the plain check.
 
@@ -28,7 +30,7 @@ See the [illustrated walkthrough](../README.md#read-your-first-check) before cho
 | `macup storage duplicates "$HOME/Downloads"` | Compare matching files. No copy is chosen for you |
 | `macup storage apps` | List installed apps and related data locally |
 | `macup storage review`, `review-app`, `trash` | [Review a file](storage.md#review-a-file) or [an installed app](storage.md#inspect-installed-apps). Review can write a key. **[Trash moves reviewed items without asking](storage.md#move-only-what-you-reviewed)** |
-| `macup apps` | Check app update feeds and catalogs for apps outside Homebrew and the App Store. Installs nothing |
+| `macup apps` | Check feeds and catalogs for apps outside Homebrew and the App Store, even if `update.apps` is skipped. Installs nothing |
 | `macup all` | **Installs updates and can permanently delete files** up to your configured level |
 | `macup update` | **Installs updates** via [supported tools](updates.md). Some installers need a password |
 | `macup clean` | **Can permanently delete files without asking.** Default level is `safe` unless configured otherwise |
@@ -53,7 +55,7 @@ These are run options. [Standalone storage commands](storage.md) take a smaller 
 | `--level safe\|standard\|aggressive` | What `clean` and `all` may remove (default: `safe`) |
 | `--deep` | Also list the largest folders, old and big files in Downloads, project build artifacts (`node_modules`, `Pods`, `.build`, Rust and Maven `target`, Gradle `build`, `.next`, `.venv`). On its own (`macup --deep`) it is a deep check |
 | `--skip id,…` | Skip tasks for this run. Groups work: `'clean.*'` |
-| `--only id,…` | Run only these tasks |
+| `--only id,…` | Run only these tasks. [Automatic report cleanup](#reports-and-history) still runs |
 | `--enable id,…` | Turn on named opt-in tasks for this run. **Enabling Trash cleanup at the aggressive level can permanently empty it** |
 | `--lang en\|uk\|ru` | Language for this run |
 | `--no-color` | Plain output |
@@ -103,9 +105,13 @@ Scheduled checks request a notification only for warnings or a “Could free” 
 
 ## Reports and history
 
-Reports can contain file names and tool output. By default macup keeps them for `keep_reports_days` (30) and never more than `keep_reports` (20) runs, and removes its leftover temp files. `macup history` shows free space, swap and battery across runs.
+Reports can contain file names and tool output. By default, `check`, `apps`, `update`, `clean` and `all` permanently delete old reports before any cleanup prompt. The defaults are 30 days and at most 20 reports. macup also removes stale temporary files and [trims history and `schedule.log`](configuration.md#automatic-report-cleanup). `macup history` shows free space, swap and battery across runs.
 
-`macup reports clean` counts each regular `macup_*.md` report and old `macup_*.log` file, including empty files. It skips symbolic links. If the folder is missing or has no matching files, macup prints `Nothing to remove.` and exits with code `0`.
+**`--only` does not stop this cleanup.** Use `--skip clean.reports` to keep previous files and log entries, or `--skip 'clean.*'` to skip all cleanup tasks. A completed run still writes a new report and adds a history entry. Scheduled output can still be appended to `schedule.log`.
+
+`macup reports` counts matching `.md` names, including symbolic links. `macup last` can display the target of such a link. The deletion count can differ from the list.
+
+**`macup reports clean` works even when automatic cleanup is disabled.** It counts each regular `macup_*.md` report and old `macup_*.log` file, including empty files. It skips symbolic links. If the folder is missing or has no matching files, macup prints `Nothing to remove.` and exits with code `0`.
 
 If macup cannot read the folder or verify every file’s size with `du`, it deletes nothing and exits with code `3`. This can happen when two names refer to the same file and `du` only lists it once.
 

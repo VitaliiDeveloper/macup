@@ -108,7 +108,7 @@ macup storage review "$HOME/Downloads" --file "$HOME/Downloads/Example.dmg"
 
 Review moves nothing. Repeat `--file` for distinct files inside that folder. Repeat any `--exclude-dir` options too. A scan is optional. Review can accept a file outside the displayed results. **Check every path yourself.** In text output, double quotes mark the ends of each path. A space before the closing quote belongs to the name. If one review fails, the request returns no usable batch.
 
-Only local regular files you own with a single link qualify. Personal review refuses directories, package contents, links, dataless items, `.icloud` components in any case, and aliases of the stored path. Use the exact path without a trailing slash. You need an existing writable `~/.Trash` owned by you on the same volume. Never use `sudo`.
+Only local regular files you own with a single link qualify. Personal review refuses directories, package contents, links, dataless items, `.icloud` components in any case, and aliases of the stored path. Use the exact path without a trailing slash. Your `~/.Trash` folder must already exist on the same volume. You must own it and have permission to reach items by name and move files into it. If the group or other users have write permission, review reports `trash_unavailable` on stderr. Check the folder permissions without using `sudo`.
 
 Both review commands can create a [private key](configuration.md#files-macup-makes), even if a later item fails. Each token authorizes one specific selection and has **no time limit**. Keep the key and tokens private. Do not paste tokens into logs, tickets or shell history. Discard unwanted tokens. No selection list is saved by macup.
 

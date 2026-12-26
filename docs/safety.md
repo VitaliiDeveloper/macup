@@ -6,7 +6,9 @@
 
 A check waits for your selection before running cleanup tasks on your projects or apps.
 
-Checks maintain local reports, history and caches, query update services including app feeds, and can briefly start configured Claude MCP servers. This also applies to scheduled checks. Set `skip = check.mcp` to exclude server checks. On startup, commands outside `storage` can migrate a legacy LaunchAgent.
+**Before any prompt, even `check` and `apps` can permanently delete old reports and trim history and `schedule.log`.** Use `--skip clean.reports` to preserve them. `--only` alone still allows [automatic cleanup](configuration.md#automatic-report-cleanup). New reports and history entries are still written.
+
+Checks can update local caches, query update services including app feeds, and briefly start configured Claude MCP servers. This also applies to scheduled checks. Set `skip = check.mcp` to exclude server checks. On startup, commands outside `storage` can migrate a legacy LaunchAgent.
 
 **`clean` and `all` can permanently delete files without asking.** Both default to `safe` unless you change `--level` or `clean_level`. A single interactive choice can take effect as soon as you press Return. **`clean --pick` skips confirmation** even for aggressive and opt-in items. Check each action first. The summary counts direct deletions as freed. Shared blocks can make the actual gain smaller. Trashing leaves data on disk until the Trash is emptied. Stopping a program can lose unsaved work.
 

@@ -55,7 +55,10 @@ Options (combine with any run command)
   --events           With --json: one JSON object per line while a check or a clean runs
 
 Exit status: 0 done · 2 bad arguments · 3 failed step or partial result · 130 interrupted.
-A check cleans only what you choose. Storage review moves nothing.
+After a check, choose what to clean. Storage review moves nothing.
+By default, check, apps, update, clean and all delete old reports and trim history and schedule.log,
+even with --only. Use --skip clean.reports or --skip 'clean.*' to keep them.
+macup still writes a new report and adds a history entry.
 Levels: safe rebuilds itself · standard downloads again · aggressive may sign apps out.
 Reports: ~/Library/Logs/macup/
 Config: ~/.config/macup/config

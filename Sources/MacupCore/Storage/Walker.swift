@@ -186,7 +186,7 @@ struct StorageWalker {
 
     private static let flags = O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC
 
-    private static func matches(_ descriptor: Int32, _ path: String) -> Bool {
+    static func matches(_ descriptor: Int32, _ path: String) -> Bool {
         withUnsafeTemporaryAllocation(of: CChar.self, capacity: Int(MAXPATHLEN)) { buffer in
             fcntl(descriptor, F_GETPATH, buffer.baseAddress!) == 0 && strcmp(buffer.baseAddress!, path) == 0
         }
@@ -210,7 +210,7 @@ struct StorageWalker {
         return info.st_flags & UInt32(SF_DATALESS) == 0 && !name.hasSuffix(".icloud")
     }
 
-    private static func package(_ name: String, _ descriptor: Int32) -> Bool? {
+    static func package(_ name: String, _ descriptor: Int32) -> Bool? {
         let suffix = (name as NSString).pathExtension
         if !suffix.isEmpty, UTType(filenameExtension: suffix, conformingTo: .directory)?.conforms(to: .package) == true { return true }
         var finder = [UInt8](repeating: 0, count: 32)

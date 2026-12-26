@@ -185,6 +185,54 @@ final class StorageFilterTests: XCTestCase {
 }
 
 extension StorageFilterTests {
+    func testPersonalReviewRefusesPackagesAndPlaceholdersEvenAboveScope() throws {
+        let service = ReviewedTrash(env: try Env(["HOME": home]))
+        try files.createDirectory(atPath: home + "/.Trash", withIntermediateDirectories: false)
+        let exclusions = try ScanExclusions(paths: [])
+        for relative in ["Example.app/Contents/MacOS/Example", ".file.icloud/child", "remote.icloud", "other.ICLOUD"] {
+            let path = try file(downloads + "/" + relative)
+            XCTAssertThrowsError(try service.reviewFiles(scope: downloads, paths: [path], exclusions: exclusions), relative)
+            XCTAssertThrowsError(try service.review(scope: Measure.parent(path), path: path), relative)
+        }
+    }
+
+    func testPersonalReviewRequiresTheStoredSpellingOfEveryAncestor() throws {
+        let service = ReviewedTrash(env: try Env(["HOME": home]))
+        try files.createDirectory(atPath: home + "/.Trash", withIntermediateDirectories: false)
+        let exclusions = try ScanExclusions(paths: [])
+        let path = try file(downloads + "/some.zip")
+        let alias = home + "/downloads/some.zip"
+        try file(downloads + "/.file.icloud/child")
+        XCTAssertEqual(mkdir(downloads + "/café", 0o700), 0)
+        let exact = try file(downloads + "/café/nested/child")
+        for paths in [[path, alias], [alias], [downloads + "/.file.ICLOUD/child"], [downloads + "/cafe\u{301}/nested/child"]] {
+            XCTAssertThrowsError(try service.reviewFiles(scope: home, paths: paths, exclusions: exclusions), paths.description)
+        }
+        let selections = try service.reviewFiles(scope: home, paths: [path, exact], exclusions: exclusions)
+        XCTAssertEqual(selections.map(\.path), [path, exact])
+        let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(selections[0]))
+        XCTAssertEqual(encoded as? [String: String], ["path": path, "token": selections[0].token])
+        XCTAssertEqual(rename(downloads, home + "/downloads"), 0)
+        XCTAssertEqual(service.consume(selections[0].token).result, "refused")
+        XCTAssertEqual(try String(contentsOfFile: alias, encoding: .utf8), "example")
+        XCTAssertEqual(try files.contentsOfDirectory(atPath: home + "/.Trash"), [])
+    }
+
+    func testFinderPackageFlagIsRecheckedBeforeConsumingPersonalFiles() throws {
+        let service = ReviewedTrash(env: try Env(["HOME": home]))
+        try files.createDirectory(atPath: home + "/.Trash", withIntermediateDirectories: false)
+        let path = try file(downloads + "/folder/file")
+        let exclusions = try ScanExclusions(paths: [])
+        let selection = try service.reviewFiles(scope: downloads, paths: [path], exclusions: exclusions)[0]
+        var finder = [UInt8](repeating: 0, count: 32)
+        finder[8] = 0x20
+        XCTAssertEqual(setxattr(downloads, "com.apple.FinderInfo", finder, finder.count, 0, 0), 0)
+        XCTAssertThrowsError(try service.review(scope: Measure.parent(path), path: path))
+        XCTAssertEqual(service.consume(selection.token).result, "refused")
+        XCTAssertEqual(try String(contentsOfFile: path, encoding: .utf8), "example")
+        XCTAssertEqual(try files.contentsOfDirectory(atPath: home + "/.Trash"), [])
+    }
+
     func testReviewRequiresExplicitUniqueFilesInsideScopeBeforeIssuingTokens() throws {
         let path = try file(downloads + "/plain")
         let privateFile = try file(downloads + "/private/secret")

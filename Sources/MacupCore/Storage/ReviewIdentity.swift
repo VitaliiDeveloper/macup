@@ -1,7 +1,7 @@
 import Darwin
 
 extension ReviewedTrash {
-    struct Identity: Codable, Equatable {
+    struct Identity: Codable, Hashable {
         let device: dev_t
         let inode: ino_t
         let birth: Int
@@ -63,7 +63,7 @@ extension ReviewedTrash {
             }
         }
 
-        init(_ path: String, creatingBelow home: String? = nil) throws {
+        init(_ path: String, creatingBelow home: String? = nil, personal: Bool = false) throws {
             guard Self.valid(path) else { throw Failure.invalidPath }
             var current = open("/", Self.flags)
             guard current >= 0 else { throw Failure.unavailable }
@@ -83,6 +83,11 @@ extension ReviewedTrash {
                     close(current)
                     current = next
                     guard fstat(current, &info) == 0, info.st_flags & UInt32(SF_DATALESS) == 0 else { throw Failure.unavailable }
+                    if personal {
+                        let prefix = String(decoding: path.utf8[..<part.endIndex], as: UTF8.self)
+                        guard StorageWalker.matches(current, prefix) else { throw Failure.changed }
+                        guard StorageWalker.package(name, current) == false else { throw Failure.unsupported }
+                    }
                     chain.append(Identity(info))
                 }
             } catch {

@@ -106,12 +106,14 @@ extension ReviewedTrash {
             guard Directory.valid(path), seen.insert(Data(path.utf8)).inserted else { throw Failure.invalidPath }
             guard path != "/", Bash.starts(path, prefix) else { throw Failure.outsideScope }
             guard !exclusions.excludes(path) else { throw Failure.excluded }
-            if Bash.ends(path, ".icloud") || Bash.holds(path, ".icloud/") { throw Failure.unsupported }
         }
         let excluded = exclusions.paths.map(directorySpelling)
+        var identities = Set<Identity>()
         return try paths.map { path in
             Interrupt.check()
-            return try review(scope: scope, path: path, exclusions: excluded)
+            let selection = try review(scope: scope, path: path, exclusions: excluded)
+            guard identities.insert(selection.identity).inserted else { throw Failure.invalidPath }
+            return selection
         }
     }
 }

@@ -90,7 +90,9 @@ An unmatched key gives `gone` and exit 3. Changes inside a folder can go undetec
 | `failed` | The action failed. Check the report before retrying |
 | `gone` | No item has this key any more |
 
-`trashed_kb` went to the Trash and is not in `freed_kb`.
+`freed_kb` excludes `trashed_kb`. For a Trash move, macup counts at most the smaller of the source and destination sizes. An incomplete measurement can leave a successful move with zero credit.
+
+If a folder loses all its entries before macup can list them, emptying that folder alone returns `failed`. If a listed entry disappears without a confirmed removal, macup leaves that folder's decrease out of `freed_kb`.
 
 ## Storage results
 

@@ -121,6 +121,27 @@ final class WorktreesTests: AIChatsTestCase {
         XCTAssertEqual(git(["status"], in: folder), 0)
     }
 
+    func testPickCountsOnlyWhatReachedTheWorktreeTrashDestination() throws {
+        let folder = worktree()
+        write(repo + "/.git/info/exclude", "extra\n")
+        write(folder + "/extra", String(repeating: "x", count: 65536))
+        let run = try makeRun(["clean"])
+        Cleaners.aiWorktrees(run)
+        let index = try XCTUnwrap(run.candidates.list.firstIndex { $0.paths == "wt:" + folder })
+        write("bin/du", #"""
+        #!/bin/bash
+        /usr/bin/du "$@" || exit 1
+        if [[ "$2" == "$HOME/Projects/App/.claude/worktrees/w" ]]; then /bin/mv "$2/extra" "$HOME/rescued"; fi
+        """#)
+        XCTAssertEqual(chmod(home + "/bin/du", 0o755), 0)
+        Cleanup.execute(run, index)
+        XCTAssertTrue(exists(home + "/rescued"))
+        XCTAssertTrue(exists(home + "/.Trash/w/README"))
+        XCTAssertEqual(run.outcomes.first?.outcome, .cleaned)
+        XCTAssertEqual(run.trashed, Size.walk(home + "/.Trash/w").kb)
+        XCTAssertEqual(run.freed, 0)
+    }
+
     func testRangesAndLevelsNeverTakeAWorktree() throws {
         worktree()
         let run = try makeRun()

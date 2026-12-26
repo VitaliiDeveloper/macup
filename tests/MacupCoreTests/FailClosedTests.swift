@@ -256,7 +256,7 @@ final class FailClosedTests: AIChatsTestCase {
             XCTAssertTrue(exists(home + "/Documents/cache/keep"))
         }
         Leftovers.state(run).allow = cache + "\n"
-        XCTAssertFalse(Leftovers.toTrash(run, cache))
+        XCTAssertNil(Leftovers.toTrash(run, cache))
         XCTAssertTrue(exists(home + "/Documents/cache/keep"))
     }
 
@@ -332,7 +332,7 @@ final class FailClosedTests: AIChatsTestCase {
         let source = "/dev/fd/\(channel.fileHandleForReading.fileDescriptor)"
         Leftovers.state(run).allow = source + "\n"
         withExtendedLifetime(channel) {
-            XCTAssertFalse(Leftovers.toTrash(run, source, sudo: true))
+            XCTAssertNil(Leftovers.toTrash(run, source, sudo: true))
         }
         XCTAssertFalse(exists(home + "/sudo.log"))
         let log = try String(contentsOfFile: run.log.raw, encoding: .utf8)

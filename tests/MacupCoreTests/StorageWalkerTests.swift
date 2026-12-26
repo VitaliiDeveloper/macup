@@ -107,6 +107,42 @@ final class StorageWalkerTests: XCTestCase {
         XCTAssertFalse(StorageWalker.available("remote", metadata, on: 17))
     }
 
+    func testExcludedNameAndRenamedDirectoryBothStayPruned() throws {
+        try directory("private")
+        try file("private/original")
+        let excluded = root + "/private"
+        let alias = files.fileExists(atPath: root + "/PRIVATE") ? root + "/PRIVATE" : excluded
+        let scan = try walker(excluding: [alias + "/./"])
+        XCTAssertEqual(rename(excluded, root + "/renamed"), 0)
+        try directory("private/nested")
+        try file("private/nested/secret")
+        try file("private2")
+        var seen = [String]()
+        let report = scan.scan(scope: root) { item, _, _ in seen.append(item.path) }
+        XCTAssertFalse(report.incomplete)
+        XCTAssertEqual(seen, [root + "/private2"])
+        XCTAssertEqual(report.groups.first?.logicalBytes, 7)
+        for scope in [excluded, excluded + "/nested", root + "/renamed"] {
+            XCTAssertEqual(scan.walk(scope: scope) { _, _, _ in XCTFail() }, .excluded)
+        }
+    }
+
+    func testFinderPackageWithoutExtensionIsPruned() throws {
+        try directory("package")
+        try file("package/secret")
+        var finderInfo = [UInt8](repeating: 0, count: 32)
+        finderInfo[8] = 0x20
+        let package = root + "/package"
+        XCTAssertEqual(setxattr(package, "com.apple.FinderInfo", finderInfo, finderInfo.count, 0, 0), 0)
+        let scan = try walker()
+        let status = scan.walk(scope: root, directory: { _, _ in
+            XCTFail("Package reached the directory callback")
+            return .descend
+        }) { _, _, _ in XCTFail("Package contents escaped") }
+        XCTAssertEqual(status, .complete)
+        XCTAssertTrue(scan.scan(scope: package).incomplete)
+    }
+
     func testInvalidAndUnreadableRootsWithActiveExclusions() throws {
         try directory("excluded")
         try directory("physical/inside")
@@ -205,6 +241,87 @@ final class StorageWalkerTests: XCTestCase {
             XCTAssertEqual(status, .incomplete)
             for path in try files.contentsOfDirectory(atPath: root) { try files.removeItem(atPath: root + "/" + path) }
         }
+    }
+
+    func testMoveIntoExclusionStopsBufferedEntriesAndNewFiles() throws {
+        try directory("exclude")
+        let excluded = root + "/exclude"
+        for count in [2, 2000] {
+            let folder = "scan-\(count)"
+            let scope = root + "/" + folder
+            let moved = excluded + "/" + folder
+            try directory(folder)
+            for index in 0..<count { try file(folder + "/regular-\(index)") }
+            var seen = [String]()
+            let report = try walker(excluding: [excluded]).scan(scope: scope) { item, _, _ in
+                seen.append(item.path)
+                guard seen.count == 1 else { return }
+                XCTAssertEqual(rename(scope, moved), 0)
+                if count == 2 {
+                    let other = item.path.hasSuffix("-0") ? "regular-1" : "regular-0"
+                    XCTAssertEqual(truncate(moved + "/" + other, 65_536), 0)
+                    XCTAssertEqual(symlink(moved, scope), 0)
+                } else {
+                    do { try file("exclude/" + folder + "/secret-zzz", size: 65_536) }
+                    catch { XCTFail("Could not create fixture: \(error)") }
+                }
+            }
+            XCTAssertTrue(report.incomplete)
+            XCTAssertTrue(try XCTUnwrap(report.groups.first).incomplete)
+            XCTAssertEqual(seen.count, 1)
+            XCTAssertFalse(seen.contains(scope + "/secret-zzz"))
+            XCTAssertEqual(report.groups.first?.logicalBytes, 7)
+        }
+    }
+
+    func testMoveDuringDirectoryDecisionStopsDescent() throws {
+        try directory("exclude")
+        try directory("scan/child")
+        try file("scan/child/secret")
+        let scope = root + "/scan", excluded = root + "/exclude"
+        let scan = try walker(excluding: [excluded])
+        for action in [StorageWalker.Descent.skip, .descend, .measure] {
+            let status = scan.walk(scope: scope, directory: { path, _ in
+                XCTAssertEqual(path, scope + "/child")
+                XCTAssertEqual(rename(scope, excluded + "/moved"), 0)
+                return action
+            }) { _, _, _ in XCTFail("Visited a moved subtree") }
+            XCTAssertEqual(status, .incomplete)
+            XCTAssertEqual(rename(excluded + "/moved", scope), 0)
+        }
+    }
+
+    func testMoveDuringRecursionSuppressesStaleDirectoryTotals() throws {
+        try directory("exclude")
+        try directory("scan/child/nested")
+        try file("scan/child/nested/first")
+        let scope = root + "/scan", excluded = root + "/exclude"
+        var seen = [String]()
+        let report = try walker(excluding: [excluded]).scan(scope: scope) { item, _, _ in
+            seen.append(item.path)
+            if seen.count == 1 { XCTAssertEqual(rename(scope, excluded + "/moved"), 0) }
+        }
+        XCTAssertTrue(report.incomplete)
+        XCTAssertEqual(seen, [scope + "/child/nested/first"])
+        XCTAssertEqual(report.groups.first?.items.count, 0)
+        XCTAssertEqual(report.groups.first?.logicalBytes, 0)
+    }
+
+    func testUnlinkedDirectoryCannotPublishTotalsForItsReplacement() throws {
+        try directory("child")
+        try file("child/first")
+        let child = root + "/child"
+        var seen = [String]()
+        let report = try walker().scan(scope: root) { item, _, _ in
+            seen.append(item.path)
+            guard seen.count == 1 else { return }
+            XCTAssertEqual(unlink(item.path), 0)
+            XCTAssertEqual(rmdir(child), 0)
+            XCTAssertEqual(mkdir(child, 0o700), 0)
+        }
+        XCTAssertTrue(report.incomplete)
+        XCTAssertEqual(seen, [child + "/first"])
+        XCTAssertEqual(report.groups.first?.items.count, 0)
     }
 
     func testTimeoutStopsBetweenEntries() throws {

@@ -49,11 +49,13 @@ What is inside goes. macOS keeps the empty folder and its `.com.apple.containerm
 |---|---|
 | `~/.local/bin/macup` | The binary |
 | `~/.config/macup/config` | Settings |
-| `~/Library/Logs/macup/` | One report per run (`.md`, with what the commands printed at the end), kept for `keep_reports_days` and at most `keep_reports` runs; `macup reports clean` removes them. `schedule.log`: the scheduled check's output, its last 200 lines |
-| `~/Library/Application Support/macup/history.csv` | Run history for `macup history`, its last 500 runs |
+| `~/Library/Logs/macup/` | One report per maintenance run (`.md`, including command output). `keep_reports_days` and `keep_reports` control automatic removal. **`macup reports clean` permanently deletes reports and old report logs.** Check the folder for private files left behind. The separate `schedule.log` holds scheduled output |
+| `~/Library/Application Support/macup/history.csv` | Run history for `macup history` |
 | `~/Library/Application Support/macup/storage-changes-v1.json` | [Change comparisons](storage.md#compare-two-scans) only. Up to 500 hashed identifiers and allocated byte counts |
 | `~/Library/Application Support/macup/review-v1.key` | Private key created by [review](storage.md#review-a-file). Keep it secret. Removing it invalidates existing tokens |
 | `~/Library/Caches/macup/` | The Homebrew cask catalog and the apps' update feeds, for the apps check |
 | `~/Library/LaunchAgents/com.vitaliideveloper.macup.plist` | The schedule, only after `macup schedule weekly` or `daily` |
+
+Unless you skip `clean.reports`, maintenance runs trim `schedule.log` to its last 200 lines when it exceeds 400 lines. They trim history to its last 500 lines when it exceeds 1,000, before adding the current run.
 
 **Uninstalling macup removes its settings and local state**, including comparisons and the review key. It cannot undo changes or restore files from the Trash. See [removal](install.md).

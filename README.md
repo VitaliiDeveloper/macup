@@ -37,10 +37,12 @@ These excerpts use sample files and simulated sizes. The test run was limited to
 ![Four cleanup choices. Xcode build files and the SwiftPM cache are marked safe. Emptying Trash and moving Sample Labs data require an explicit choice. The prompt offers Enter to skip.](docs/images/guide-inspect.svg)
 
 - **1 and 2** are files that Xcode can rebuild or SwiftPM, the Swift package manager, can download again. A cache is a local copy that saves time. Removing it can slow the next build.
-- **3 would empty the Trash.** Leave it alone if you might need anything in it.
+- **3 would permanently empty the Trash**, including files added since the check. Leave it alone if you might need anything in it.
 - **4** is data from a deleted app. It can include settings, history and saved passwords. Keep it if you’re unsure.
 
 Pressing Return on the empty line gives **Could free: ~17.1 GB** in this example. That’s an estimate for the two caches at the default `safe` level. Nothing was cleaned.
+
+**You can stop here.** If the summary suggests `macup all`, that starts a new run. It can install updates and permanently delete files without a selection prompt. It uses your configured cleanup level and does not carry over options such as `--skip check.mcp`.
 
 ## Choose what to clean
 

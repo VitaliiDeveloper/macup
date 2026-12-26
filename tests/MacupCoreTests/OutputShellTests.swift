@@ -297,6 +297,71 @@ final class OutputShellTests: XCTestCase {
         lock.release()
     }
 
+    func testTidyLeavesReportsAndLongLogsBehindLinkedDirectories() throws {
+        let files = FileManager.default
+        let contents = String(repeating: "line\n", count: 1001)
+        for component in ["Library", "Library/Logs", "Library/Logs/macup", "Library/Application Support", "Library/Application Support/macup"] {
+            let environment = try env(["HOME": dir + "/" + UUID().uuidString])
+            let link = environment.home + "/" + component
+            let target = environment.home + "/independent"
+            try files.createDirectory(atPath: Measure.parent(link), withIntermediateDirectories: true)
+            try files.createDirectory(atPath: target, withIntermediateDirectories: true)
+            try files.createSymbolicLink(atPath: link, withDestinationPath: target)
+            let logs = environment.logDir
+            for folder in [logs, environment.stateDir] where !files.fileExists(atPath: folder) {
+                try files.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            }
+            let reports = ["macup_old.md", "macup_old.log", "macup_new.md", "macup_new.log"].map { logs + "/" + $0 }
+            let schedule = logs + "/schedule.log"
+            for path in reports + [schedule, environment.history] {
+                try contents.write(toFile: path, atomically: false, encoding: .utf8)
+                if path.contains("macup_old") { try files.setAttributes([.modificationDate: Date(timeIntervalSince1970: 0)], ofItemAtPath: path) }
+            }
+            var settings = Settings(config: Config(env: environment), env: environment, cliSkip: "", cliOnly: "", cliEnable: "", cliLevel: nil)
+            settings.keepReports = 1
+            Tidy.run(env: environment, settings: settings, shell: Shell(env: environment))
+            for path in reports { XCTAssertEqual(files.fileExists(atPath: path), path.hasPrefix(link + "/"), component) }
+            for (path, keep) in [(schedule, 200), (environment.history, 500)] {
+                let expected = path.hasPrefix(link + "/") ? 1001 : keep
+                XCTAssertEqual(try String(contentsOfFile: path, encoding: .utf8).split(separator: "\n").count, expected, component)
+            }
+            XCTAssertEqual(try files.destinationOfSymbolicLink(atPath: link), target)
+        }
+    }
+
+    func testTidyCountsOnlyRegularReportsAndPreservesUnrelatedFiles() throws {
+        let files = FileManager.default
+        try files.createDirectory(atPath: dir + "/physical", withIntermediateDirectories: false)
+        try files.createSymbolicLink(atPath: dir + "/alias", withDestinationPath: dir + "/physical")
+        let environment = try env(["HOME": dir + "/alias/home"])
+        let log = environment.logDir
+        try files.createDirectory(atPath: log + "/macup_z.md", withIntermediateDirectories: true)
+        try files.createDirectory(atPath: environment.stateDir, withIntermediateDirectories: true)
+        let control = log + "/notes.md"
+        let kept = ["macup_z.log", "macup_y.log", "macup_x.log", "macup_c.md", "macup_c.log", "macup_recent.log", "schedule.log.tmp"]
+        let removed = ["macup_a.md", "macup_b.md", "macup_b.log", "macup_old.md", "macup_orphan.log"]
+        for name in kept + removed + ["notes.md"] {
+            let path = log + "/" + name
+            try "fixture".write(toFile: path, atomically: false, encoding: .utf8)
+            if ["macup_old.md", "macup_orphan.log", "notes.md"].contains(name) {
+                try files.setAttributes([.modificationDate: Date().addingTimeInterval(-31.5 * 86400)], ofItemAtPath: path)
+            }
+        }
+        try files.setAttributes([.modificationDate: Date().addingTimeInterval(-30.5 * 86400)], ofItemAtPath: log + "/macup_recent.log")
+        try files.createSymbolicLink(atPath: log + "/macup_y.md", withDestinationPath: control)
+        try files.createSymbolicLink(atPath: log + "/macup_a.log", withDestinationPath: control)
+        XCTAssertEqual(mkfifo(log + "/macup_x.md", 0o600), 0)
+        try files.linkItem(atPath: control, toPath: log + "/macup_w.md")
+        try files.createSymbolicLink(atPath: environment.history + ".tmp", withDestinationPath: control)
+        var settings = Settings(config: Config(env: environment), env: environment, cliSkip: "", cliOnly: "check.disk", cliEnable: "", cliLevel: nil)
+        settings.keepReports = 2
+        Tidy.run(env: environment, settings: settings, shell: Shell(env: environment))
+        let remaining = try files.contentsOfDirectory(atPath: log).sorted()
+        XCTAssertEqual(remaining, (kept + ["macup_z.md", "macup_y.md", "macup_x.md", "macup_w.md", "macup_a.log", "notes.md"]).sorted())
+        XCTAssertEqual(try files.destinationOfSymbolicLink(atPath: environment.history + ".tmp"), control)
+        XCTAssertEqual(try String(contentsOfFile: control, encoding: .utf8), "fixture")
+    }
+
     func testReportNamesAndTidy() throws {
         let environment = try env()
         let log = environment.logDir

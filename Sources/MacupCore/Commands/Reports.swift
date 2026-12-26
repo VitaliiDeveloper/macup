@@ -59,17 +59,8 @@ enum Reports {
     private static func clean(_ context: OneOff.Context) throws -> Int32 {
         let env = context.env, i18n = context.i18n, out = context.out
         let dir = env.logDir
-        // HOME may start with /var or /tmp. Never resolve a link below it.
-        func directory() throws -> ReviewedTrash.Directory {
-            guard let home = realpath(env.home, nil) else { throw ReviewedTrash.Failure.unavailable }
-            defer { free(home) }
-            guard let physical = String(validatingUTF8: home), physical != "/" else { throw ReviewedTrash.Failure.invalidPath }
-            errno = 0
-            return try ReviewedTrash.Directory(physical + dir.dropFirst(env.home.count))
-        }
-
         let folder: ReviewedTrash.Directory
-        do { folder = try directory() }
+        do { folder = try Report.directory(dir, env: env) }
         catch ReviewedTrash.Failure.unavailable where errno == ENOENT {
             out.write(i18n.translate("Nothing to remove.") + "\n")
             return 0
@@ -77,7 +68,7 @@ enum Reports {
         let names = try AppFiles(device: folder.info.st_dev).names(folder)
         var files: [(name: String, stamp: ReviewedTrash.Stamp)] = []
         var expected = Data(), kb: Int64 = 0
-        for name in names where Bash.starts(name, "macup_") && (Bash.ends(name, ".md") || Bash.ends(name, ".log")) {
+        for name in names where Report.isReport(name) {
             var info = stat()
             guard fstatat(folder.descriptor, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { throw ReviewedTrash.Failure.unavailable }
             guard info.st_mode & S_IFMT == S_IFREG else { continue }
@@ -89,11 +80,11 @@ enum Reports {
             // Match complete records, including tabs and newlines in the file name.
             expected.append(contentsOf: "\(size)\t\(dir)/\(name)\n".utf8)
         }
-        guard try directory().chain == folder.chain else { throw ReviewedTrash.Failure.unavailable }
+        guard try Report.directory(dir, env: env).chain == folder.chain else { throw ReviewedTrash.Failure.unavailable }
         guard !files.isEmpty else { out.write(i18n.translate("Nothing to remove.") + "\n"); return 0 }
         let paths = files.map { dir + "/" + $0.name }
         let result = context.shell.timedCapture(context.shell.probeSeconds, ["du", "-k"] + paths, stdin: .null)
-        guard result.status == 0, result.data == expected, try directory().chain == folder.chain,
+        guard result.status == 0, result.data == expected, try Report.directory(dir, env: env).chain == folder.chain,
               files.allSatisfy({ folder.stamp($0.name) == $0.stamp }) else { throw ReviewedTrash.Failure.unavailable }
 
         out.write(i18n.format("Reports to remove: %s (%s) in %s", files.count, Size.hum(kb), env.paths.tildify(dir)) + "\n")
@@ -103,8 +94,7 @@ enum Reports {
         }
         var failed = false
         for (name, stamp) in files {
-            if (try? directory().chain) == folder.chain, folder.stamp(name) == stamp,
-               unlinkat(folder.descriptor, name, 0) == 0 { continue }
+            if Report.remove(name, matching: stamp, in: folder, env: env) { continue }
             failed = true
             out.write(i18n.format("Could not remove report file: %s", JSON.quoted(name)) + "\n")
         }

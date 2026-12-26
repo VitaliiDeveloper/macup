@@ -90,14 +90,20 @@ extension Cleanup {
         }
         out.step("%s", candidate.label)
         var freed: Int64 = 0
+        func recordRecovery() {
+            let total = candidate.movesToTrash ? run.trashed : run.freed
+            guard let sum = Size.addingKB(total, freed) else { freed = 0; return }
+            if candidate.movesToTrash { run.trashed = sum } else { run.freed = sum }
+        }
         // what safe_path refused stays, and the item is partial: the Trash's Backups or a database in a cache folder is normal
         var refused = false, stayed = false
         switch candidate.kind {
         case .empty, .rm, .trash:
             var removed = false, listed = false
+            var movedPaths: [String] = []
             func canRemove(_ path: String) -> Bool {
                 let status = run.safePaths.pathStatus(path)
-                if status == ENOENT { return false }
+                if status == ENOENT, candidate.kind != .trash || movedPaths.contains(where: { Bash.starts(path + "/", $0 + "/") }) { return false }
                 if status == ELOOP || status == EINVAL || !run.safePaths.allowsLocation(path) {
                     run.log.append("macup refused to remove: \(path)\n")
                     refused = true
@@ -134,20 +140,25 @@ extension Cleanup {
                 } else {
                     targets = [path]
                 }
-                var removedHere = false
+                var removedHere = false, removedBelow = false
                 for target in targets {
                     if candidate.kind == .empty && !canRemove(target) { continue }
+                    let observe = candidate.kind == .empty && !removedHere && !removedBelow && (before ?? 0) > 0 && Run.isDirectory(target)
                     let done = candidate.kind == .trash ? moveToTrash(run, target)
-                        : run.safePaths.remove(target, shell: run.shell, stderr: .file(run.log.raw))
+                        : run.safePaths.remove(target, shell: run.shell, stderr: .file(run.log.raw),
+                                               onPartial: observe ? { removedBelow = true } : nil)
                     if done && run.safePaths.pathStatus(target) == ENOENT { removedHere = true } else { stayed = true }
                 }
-                if removedHere {
+                if removedHere || removedBelow {
+                    let recovered = candidate.kind == .empty ? run.recoveredKB(path, since: before, missingIsZero: false) : before ?? 0
+                    guard removedHere || recovered > 0 else { continue }
                     removed = true
-                    freed += candidate.kind == .empty ? run.recoveredKB(path, since: before) : before ?? 0
+                    if candidate.kind == .trash { movedPaths.append(path) }
+                    freed = Size.addingKB(freed, recovered) ?? freed
                 }
             }
             if stayed && (candidate.kind != .empty || !removed) {
-                if candidate.movesToTrash { run.trashed += freed } else { run.freed += freed }
+                recordRecovery()
                 if removed { run.didClean = true }
                 out.err("%s: could not remove all of it (see the report)", candidate.label)
                 return (.failed, 0, nil)
@@ -178,11 +189,10 @@ extension Cleanup {
         run.didClean = true
         let outcome: Outcome = kept || refused || stayed ? .partial : .cleaned, reason: Reason? = stayed ? .notAllowed : refused ? .outside : nil
         // the Trash still holds it: nothing is freed until it is emptied
+        recordRecovery()
         if candidate.movesToTrash {
-            run.trashed += freed
             out.ok("%s: moved %s to the Trash", candidate.label, Size.hum(freed))
         } else {
-            run.freed += freed
             if freed >= 1024 { out.ok("%s: freed %s", candidate.label, Size.hum(freed)) } else if !stayed && !refused { out.ok("%s: cleaned", candidate.label) }
         }
         if stayed { out.info("%s: some of it stays, macOS did not let macup remove it (see the report)", candidate.label) }

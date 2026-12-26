@@ -4,24 +4,26 @@ import Foundation
 extension Checks {
     static func deep(_ run: Run, exclusions: ScanExclusions? = nil) {
         guard run.arguments.deep else { return }
-        let out = run.out, home = deepPath(run.env.home)
+        let out = run.out, home = deepPath(run.env.home) ?? run.env.home
         let paths = Paths(home: home)
         out.beginSection("Deep scan")
         out.step("Measuring your home folder (can take a few minutes)")
         let exclusions = exclusions ?? (try! ScanExclusions(paths: []))
         let walker = StorageWalker(exclusions: exclusions, seconds: run.log.stepSeconds)
-        let roots = run.safePaths.projectRoots().map(deepPath).filter { root in
-            !Env.namesRoot(root) && !Bash.starts(home + "/", root + "/") && !exclusions.excludes(root)
+        let roots = run.safePaths.configuredProjectRoots().compactMap(deepPath).filter { root in
+            !Env.namesRoot(root) && !Bash.starts(home + "/", root + "/")
         }
+        let supportPath = home + "/Library/Application Support", downloadsPath = home + "/Downloads"
         var largest = StorageGroup(group: "home", scope: home)
-        var support = StorageGroup(group: "application_support", scope: home + "/Library/Application Support")
-        var old = StorageGroup(group: "old_downloads", scope: home + "/Downloads")
+        var support = StorageGroup(group: "application_support", scope: deepPath(supportPath) ?? supportPath)
+        var old = StorageGroup(group: "old_downloads", scope: deepPath(downloadsPath) ?? downloadsPath)
         var large = StorageGroup(group: "large_files", scope: old.scope)
         var artifacts = StorageGroup(group: "project_artifacts", scope: home)
-        let cutoff = Int64(time(nil)) - 90 * 86400
+        let cutoff = StorageItem.oldDownloadsCutoff(now: Int64(time(nil)))
         let downloadsPrefix = old.scope + "/"
         let supportPrefix = support.scope + "/"
 
+        var counted = [String: [dev_t: Set<ino_t>]]()
         var scopes = [home]
         for root in roots.sorted(by: { $0.utf8.count < $1.utf8.count }) {
             if !scopes.contains(where: { root == $0 || Bash.starts(root, $0 + "/") }) { scopes.append(root) }
@@ -29,30 +31,50 @@ extension Checks {
         for scope in scopes {
             let scanningHome = scope == home
             var artifactDepth: Int?
-            let status = walker.walk(scope: scope, directory: { path, depth in
+            let status = walker.walk(scope: scope, grouped: true, directory: { path, depth in
+                if scanningHome && depth == 0 { return .descend }
                 if let artifactDepth, depth > artifactDepth { return .descend }
                 artifactDepth = nil
                 guard deepArtifact(path, roots: roots) else { return .descend }
                 artifactDepth = depth
                 // Large files inside a Downloads project still count, even below an artifact.
                 return Bash.starts(path, downloadsPrefix) ? .descend : .measure
-            }) { item, info, depth in
+            }) { item, info, depth, links in
                 let path = item.path
-                if info.st_mode & S_IFMT == S_IFDIR, depth == artifactDepth {
-                    artifacts.include(item, limit: 8)
+                let directory = info.st_mode & S_IFMT == S_IFDIR
+                func measured(_ group: inout StorageGroup) -> StorageItem? {
+                    guard !links.isEmpty else { return item }
+                    var logical = directory ? item.logicalBytes : 0
+                    var allocated = directory ? item.allocatedBytes : 0
+                    for link in links {
+                        guard counted[group.group, default: [:]][link.device, default: []].insert(link.inode).inserted else {
+                            if !directory { return nil }
+                            continue
+                        }
+                        guard logical <= Int64.max - link.logicalBytes, allocated <= Int64.max - link.allocatedBytes else {
+                            group.incomplete = true
+                            return nil
+                        }
+                        logical += link.logicalBytes
+                        allocated += link.allocatedBytes
+                    }
+                    return StorageItem(path: path, logicalBytes: logical, allocatedBytes: allocated, modified: item.modified)
+                }
+                if directory, depth == artifactDepth {
+                    if let entry = measured(&artifacts) { artifacts.include(entry, limit: 8) }
                     artifactDepth = nil
                 }
                 guard scanningHome else { return }
-                if depth == 1, !SafePaths.lastName(path).hasPrefix("..") { largest.include(item, limit: 12) }
-                if depth == 3, Bash.starts(path, supportPrefix), !SafePaths.lastName(path).hasPrefix(".") {
-                    support.include(item, limit: 10)
+                if depth == 1, !SafePaths.lastName(path).hasPrefix(".."), let entry = measured(&largest) { largest.include(entry, limit: 12) }
+                if depth == 3, Bash.starts(path, supportPrefix), !SafePaths.lastName(path).hasPrefix("."), let entry = measured(&support) {
+                    support.include(entry, limit: 10)
                 }
                 guard Bash.starts(path, downloadsPrefix) else { return }
-                if depth == 2, item.modified < cutoff {
-                    old.appendMatch(item)
+                if depth == 2, item.modified <= cutoff, let entry = measured(&old) {
+                    old.appendMatch(entry)
                 }
-                if info.st_mode & S_IFMT == S_IFREG, item.logicalBytes > 1_073_741_824 {
-                    large.appendMatch(item, limit: 10)
+                if !directory, item.logicalBytes > 1_073_741_824, let entry = measured(&large) {
+                    large.appendMatch(entry, limit: 10)
                 }
             }
             if status.incomplete {
@@ -98,19 +120,21 @@ extension Checks {
                          String(run.settings.staleProjectDays))
             }
         } else if !artifacts.incomplete {
-            if roots.isEmpty { out.info("No project folders found. Set project_dirs in %s", run.env.paths.tildify(run.env.conf)) }
-            else { out.info("No build artifacts in: %s", roots.map(paths.tildify).joined(separator: ", ")) }
+            let visible = roots.filter { !exclusions.excludes($0) }
+            if visible.isEmpty { out.info("No project folders found. Set project_dirs in %s", run.env.paths.tildify(run.env.conf)) }
+            else { out.info("No build artifacts in: %s", visible.map(paths.tildify).joined(separator: ", ")) }
         }
         if incomplete { out.err("Deep scan is incomplete. Some locations could not be measured.") }
     }
 
     // macOS supplies temporary homes under these two aliases. Never resolve a link below them.
-    private static func deepPath(_ path: String) -> String {
+    private static func deepPath(_ path: String) -> String? {
         let physical = path.hasPrefix("/var/") || path.hasPrefix("/tmp/") ? "/private" + path : path
         guard physical.hasPrefix("/"), !physical.utf8.contains(0),
               !physical.utf8.split(separator: UInt8(ascii: "/")).contains(where: { $0.elementsEqual("..".utf8) }) else { return physical }
         let directory = open(physical, O_SEARCH | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
-        guard directory >= 0 else { return physical }
+        // Missing defaults are normal. Let the walker distinguish access failures from exclusions.
+        guard directory >= 0 else { return errno == ENOENT || errno == ENOTDIR ? nil : physical }
         defer { close(directory) }
         // The default ~/work can name ~/Work on a case-insensitive volume.
         var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
@@ -150,6 +174,11 @@ extension Checks {
         close(ends[0])
         return records(sorted)
     }
+}
+
+extension StorageItem {
+    // BSD find -mtime +90 counts complete days.
+    static func oldDownloadsCutoff(now: Int64) -> Int64 { now - 91 * 86400 }
 }
 
 private extension StorageGroup {

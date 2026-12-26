@@ -15,6 +15,11 @@ extension EventsTests {
         }
     }
 
+    private func projectDirectories(_ folders: String) throws {
+        try deepFolder(".config/macup")
+        try "project_dirs = \(folders)\n".write(toFile: home + "/.config/macup/config", atomically: true, encoding: .utf8)
+    }
+
     func testDeepLegacySummaryAndProjectMarkers() throws {
         for folder in ["Library/Application Support/Editor", "Downloads/sub", "Code/rust/target/debug", "Code/plain/target",
                        "Code/java/target", "Code/android/build", "Code/plain/build", "Code/nested/project/node_modules/.build"] {
@@ -133,9 +138,7 @@ extension EventsTests {
         let external = home + "-external"
         try FileManager.default.createDirectory(atPath: external + "/app/.dart_tool", withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(atPath: external) }
-        try deepFolder(".config/macup")
-        try "project_dirs = ~/Code, ~/Code, ~/Code/sub, ~/Downloads, \(external), \(external)/app\n"
-            .write(toFile: home + "/.config/macup/config", atomically: true, encoding: .utf8)
+        try projectDirectories("~/Code, ~/Code, ~/Code/sub, ~/Downloads, \(external), \(external)/app")
         try deepFolder("Code/sub/one/two/three/four/five/.venv")
         try deepFolder("Code/sub/one/two/three/four/five/six/.next")
         try deepFolder("Downloads/app/node_modules/Pods")
@@ -157,9 +160,13 @@ extension EventsTests {
         try deepFile("Code/manifest", days: 100)
         try FileManager.default.createSymbolicLink(atPath: home + "/Code/plain/Cargo.toml", withDestinationPath: "../manifest")
         try FileManager.default.createSymbolicLink(atPath: home + "/Downloads", withDestinationPath: "Code")
+        try deepFolder("Library")
+        try FileManager.default.createSymbolicLink(atPath: home + "/Library/Application Support", withDestinationPath: "../Code")
         let run = try makeRun(["--deep"])
         Checks.deep(run)
         let report = try XCTUnwrap(run.storage)
+        XCTAssertFalse(report.incomplete)
+        XCTAssertTrue(report.groups[1].items.isEmpty)
         XCTAssertTrue(report.groups[2].items.isEmpty)
         XCTAssertTrue(report.groups[4].items.isEmpty)
     }
@@ -171,6 +178,141 @@ extension EventsTests {
         Checks.deep(run)
         let report = try XCTUnwrap(run.storage)
         XCTAssertEqual(report.groups[4].items.map(\.path), [home + "/Work/app/.build"])
+    }
+
+    func testDeepDeniedExternalAncestorOnlyFailsProjectsUnlessExcluded() throws {
+        try XCTSkipIf(geteuid() == 0, "root can search the denied directory")
+        let external = home + "-external"
+        try FileManager.default.createDirectory(atPath: external + "/app/Pods", withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: external) }
+        try projectDirectories(external + "/app")
+        let excluded = try ScanExclusions(paths: [external])
+        XCTAssertEqual(chmod(external, 0), 0)
+        defer { XCTAssertEqual(chmod(external, 0o700), 0) }
+        for paths in [[], [home + "/bin"]] {
+            let run = try makeRun(["check", "--deep", "--json"])
+            run.out.json = true
+            XCTAssertTrue(run.safePaths.projectRoots().isEmpty)
+            Checks.deep(run, exclusions: try ScanExclusions(paths: paths))
+            let report = try XCTUnwrap(run.storage)
+            XCTAssertTrue(report.incomplete)
+            XCTAssertEqual(report.groups.filter(\.incomplete).map(\.group), ["project_artifacts"])
+            XCTAssertEqual(run.out.errors, 1)
+            XCTAssertFalse(run.out.items.contains { $0.text.hasPrefix("No project folders") })
+        }
+        let run = try makeRun(["--deep"])
+        Checks.deep(run, exclusions: excluded)
+        XCTAssertFalse(try XCTUnwrap(run.storage).incomplete)
+    }
+
+    func testDeepUsesPhysicalDownloadsAndApplicationSupportNames() throws {
+        try deepFolder("downloads")
+        try deepFolder("Library/application support")
+        try XCTSkipUnless(Run.isDirectory(home + "/Downloads"), "case-sensitive volume")
+        try deepFile("downloads/Archive", bytes: 1_073_741_825, days: 95)
+        try deepFile("Library/application support/Editor")
+        let run = try makeRun(["--deep"])
+        Checks.deep(run)
+        let groups = try XCTUnwrap(run.storage?.groups)
+        XCTAssertEqual(groups[1].scope, home + "/Library/application support")
+        XCTAssertEqual(groups[1].items.map(\.path), [home + "/Library/application support/Editor"])
+        for group in [groups[2], groups[3]] {
+            XCTAssertEqual(group.scope, home + "/downloads")
+            XCTAssertEqual(group.items.map(\.path), [home + "/downloads/Archive"])
+        }
+    }
+
+    func testDeepIncludesAnExternalArtifactRootOnce() throws {
+        let external = home + "-external", pods = external + "/Pods"
+        try FileManager.default.createDirectory(atPath: pods + "/.build", withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: external) }
+        try Data("fixture".utf8).write(to: URL(fileURLWithPath: pods + "/.build/body"))
+        XCTAssertEqual(link(pods + "/.build/body", pods + "/copy"), 0)
+        try projectDirectories("\(pods), \(pods)/.build, \(pods)")
+        let run = try makeRun(["--deep"])
+        Checks.deep(run)
+        let artifacts = try XCTUnwrap(run.storage?.groups.last)
+        XCTAssertFalse(artifacts.incomplete)
+        XCTAssertEqual(artifacts.items.map(\.path), [pods])
+        XCTAssertEqual(artifacts.logicalBytes, 7)
+    }
+
+    func testDeepCountsLinkedArtifactsOnceAcrossScopes() throws {
+        let external = home + "-external"
+        try FileManager.default.createDirectory(atPath: external + "/repo/Pods", withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: external) }
+        try projectDirectories("~/ZZZ, \(external)")
+        try deepFolder("ZZZ/repo/Pods")
+        try deepFile("ZZZ/repo/Pods/body")
+        XCTAssertEqual(link(home + "/ZZZ/repo/Pods/body", external + "/repo/Pods/body"), 0)
+        let run = try makeRun(["--deep"])
+        Checks.deep(run)
+        let artifacts = try XCTUnwrap(run.storage?.groups.last)
+        XCTAssertEqual(artifacts.items.count, 2)
+        XCTAssertEqual(artifacts.logicalBytes, 7)
+        XCTAssertEqual(artifacts.items.map(\.logicalBytes).sorted(), [0, 7])
+        var allocated: Int64 = 0
+        for path in [home + "/ZZZ/repo/Pods", external + "/repo/Pods", external + "/repo/Pods/body"] {
+            var info = stat()
+            XCTAssertEqual(lstat(path, &info), 0)
+            allocated += info.st_blocks * 512
+        }
+        XCTAssertEqual(artifacts.allocatedBytes, allocated)
+    }
+
+    func testDeepHardLinksCountAtFirstMatchInEachGroup() throws {
+        let size: Int64 = 1_073_741_825
+        try deepFile("AAA", bytes: size, days: 95)
+        for folder in ["Downloads", "Library/Application Support/Editor", "Code/repo/Pods"] {
+            try deepFolder(folder)
+            for name in ["Archive", "copy"] {
+                XCTAssertEqual(link(home + "/AAA", home + "/" + folder + "/" + name), 0)
+            }
+        }
+        let run = try makeRun(["--deep"])
+        Checks.deep(run)
+        let groups = try XCTUnwrap(run.storage?.groups)
+        XCTAssertEqual(groups.map(\.logicalBytes), Array(repeating: size, count: 5))
+        for group in groups.dropFirst() {
+            XCTAssertEqual(group.items.count, 1, group.group)
+            XCTAssertEqual(group.items.first?.logicalBytes, size, group.group)
+        }
+        XCTAssertTrue(groups[2].items.first?.path.hasPrefix(home + "/Downloads/") == true)
+        XCTAssertEqual(groups[2].items.first?.path, groups[3].items.first?.path)
+    }
+
+    func testDeepOldDirectoryIncludesLinkedContentsOnce() throws {
+        try deepFolder("Downloads/first/inside")
+        try deepFolder("Downloads/second")
+        try deepFile("Downloads/second/file")
+        for name in ["file", "copy"] {
+            XCTAssertEqual(link(home + "/Downloads/second/file", home + "/Downloads/first/inside/" + name), 0)
+        }
+        let folders = [home + "/Downloads/first", home + "/Downloads/second"]
+        for selected in folders {
+            for folder in folders {
+                let modified = folder == selected ? Date(timeIntervalSinceNow: -95 * 86400) : Date()
+                try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: folder)
+            }
+            let run = try makeRun(["--deep"])
+            Checks.deep(run)
+            let old = try XCTUnwrap(run.storage?.groups[2])
+            XCTAssertEqual(old.items.map(\.path), [selected])
+            XCTAssertEqual(old.logicalBytes, 7)
+        }
+    }
+
+    func testDeepOldDownloadsRequireNinetyOneWholeDays() throws {
+        try deepFolder("Downloads")
+        for age in [90.01, 90.5, 91.0] {
+            let name = "Downloads/\(age)"
+            try deepFile(name)
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -age * 86400)], ofItemAtPath: home + "/" + name)
+        }
+        let run = try makeRun(["--deep"])
+        Checks.deep(run)
+        let old = try XCTUnwrap(run.storage?.groups[2])
+        XCTAssertEqual(old.items.map(\.path), [home + "/Downloads/91.0"])
     }
 
     func testDeepEmptyAndDeniedAreDistinctAndOrdinaryChecksDoNoWork() throws {

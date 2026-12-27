@@ -37,8 +37,10 @@ Storage (use absolute paths without symbolic links)
   duplicates and apps only report findings. Files can share disk blocks.
   review and review-app can create a local key. Their private tokens have no time limit.
   review-app covers the app and only the data you name. Check each path before using its token.
+  You can move only items you own. Your ~/.Trash folder must already exist on the same volume.
   trash tries each move in order without asking. A failure leaves earlier moves in place.
   If a name is taken in Trash, macup tries numbered names. It never overwrites an item.
+  After Ctrl-C, macup waits for the current move. Check each outcome before retrying.
   Storage commands accept --json, --lang and --no-color. They do not support --events.
 
 Options (combine with any run command)

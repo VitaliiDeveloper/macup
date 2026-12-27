@@ -44,8 +44,10 @@ public enum Help {
               duplicates і apps лише звітують. Різні файли можуть займати ті самі блоки на диску.
               review і review-app можуть створити локальний ключ. Строк дії приватних токенів необмежений.
               review-app вибирає програму й лише вказані супутні дані. Перед введенням токена перевір шлях.
+              Можна переміщувати лише власні об’єкти. Папка ~/.Trash має існувати на тому самому томі.
               trash переміщує вибране в Кошик по черзі без запиту. Помилка не скасовує попередніх дій.
               Якщо ім’я в Кошику зайняте, macup пробує додати номер і нічого не перезаписує.
+              Після Ctrl-C macup дочекається завершення поточного переміщення. Перевір кожен результат.
               Команди storage підтримують --json, --lang і --no-color. Опція --events недоступна.
 
             Опції (до будь-якої команди запуску)
@@ -118,8 +120,10 @@ public enum Help {
               duplicates и apps только показывают результаты. Файлы могут занимать одни и те же блоки.
               review и review-app могут создать локальный ключ. Срок действия приватных токенов не ограничен.
               review-app выбирает приложение и только указанные данные. Перед вводом токена проверьте путь.
+              Можно перемещать только свои объекты с того же тома, на котором находится папка ~/.Trash.
               trash перемещает выбранное в Корзину по очереди без запроса. Ошибка не отменяет предыдущих действий.
               Если имя в Корзине занято, macup пробует добавить номер и ничего не перезаписывает.
+              После Ctrl-C macup дождётся завершения текущего перемещения. Проверьте каждый результат.
               Команды storage поддерживают --json, --lang и --no-color. Опция --events недоступна.
 
             Опции (к любой команде запуска)
@@ -192,8 +196,10 @@ public enum Help {
               duplicates and apps only report findings. Files can share disk blocks.
               review and review-app can create a local key. Their private tokens have no time limit.
               review-app covers the app and only the data you name. Check each path before using its token.
+              You can move only items you own. Your ~/.Trash folder must already exist on the same volume.
               trash tries each move in order without asking. A failure leaves earlier moves in place.
               If a name is taken in Trash, macup tries numbered names. It never overwrites an item.
+              After Ctrl-C, macup waits for the current move. Check each outcome before retrying.
               Storage commands accept --json, --lang and --no-color. They do not support --events.
 
             Options (combine with any run command)

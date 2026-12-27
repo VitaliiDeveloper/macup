@@ -173,19 +173,28 @@ final class StorageWalkerTests: XCTestCase {
         XCTAssertEqual(symlink(root + "/physical", root + "/alias"), 0)
         let scan = try walker(excluding: [root + "/excluded"])
         XCTAssertEqual(scan.walk(scope: root + "/physical/inside") { _, _, _ in XCTFail() }, .complete)
+        let english = I18n(lang: .en, translations: [:])
+        let unavailable = "Folder not found or not accessible."
         for path in ["", "relative", root + "/regular", root + "/missing/child", root + "/alias/inside",
                      root + "/excluded/../physical", root + "\0suffix", root + "/PHYSICAL/inside"] {
             let report = scan.scan(scope: path)
             XCTAssertTrue(report.incomplete, path)
             XCTAssertEqual(report.groups.first?.incomplete, true)
             XCTAssertEqual(report.groups.first?.items.count, 0)
+            XCTAssertTrue(report.text(english).contains(unavailable))
+            XCTAssertFalse(report.text(english).contains("Immediate contents"))
         }
         guard geteuid() != 0 else { throw XCTSkip("Permission tests require a non-root account") }
         let denied = root + "/physical"
         XCTAssertEqual(chmod(denied, 0), 0)
         defer { XCTAssertEqual(chmod(denied, 0o700), 0) }
-        XCTAssertTrue(scan.scan(scope: denied).incomplete)
-        XCTAssertTrue(scan.scan(scope: root).incomplete)
+        let deniedRoot = scan.scan(scope: denied)
+        XCTAssertTrue(deniedRoot.incomplete)
+        XCTAssertTrue(deniedRoot.text(english).contains(unavailable))
+        let partial = scan.scan(scope: root)
+        XCTAssertTrue(partial.incomplete)
+        XCTAssertFalse(partial.text(english).contains(unavailable))
+        XCTAssertTrue(partial.text(english).contains("regular"))
     }
 
     func testRankedCapDoesNotLimitVisitorsOrTotals() throws {
@@ -246,6 +255,19 @@ final class StorageWalkerTests: XCTestCase {
         }
         XCTAssertTrue(report.incomplete)
         XCTAssertTrue(try XCTUnwrap(report.groups.first).incomplete)
+        XCTAssertFalse(report.rootUnavailable)
+    }
+
+    func testReplacedRootDoesNotLookMissing() throws {
+        try directory("scope")
+        let scope = root + "/scope"
+        var scanner = try walker()
+        scanner.expectedRoot = try ReviewedTrash.Stamp(ReviewedTrash.Directory(scope).info)
+        try files.moveItem(atPath: scope, toPath: root + "/previous")
+        try directory("scope")
+        let report = scanner.scan(scope: scope)
+        XCTAssertTrue(report.incomplete)
+        XCTAssertFalse(report.rootUnavailable)
     }
 
     func testDisappearanceAndReplacementBeforeOpen() throws {
@@ -347,6 +369,35 @@ final class StorageWalkerTests: XCTestCase {
         XCTAssertEqual(report.groups.first?.items.count, 0)
     }
 
+    func testDeepWalkReportsTheChangedDirectoryAndTimesOutAtTheRoot() throws {
+        try directory("busy")
+        try file("busy/first")
+        let folder = root + "/busy"
+        try files.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_600_000_000)], ofItemAtPath: folder)
+        var failed = Set<String>()
+        let missing = root + "/missing"
+        let unavailable = try walker().walk(scope: missing, deep: true, skipped: { _ in }, failed: { failed.insert($0) },
+                                            directory: { _, _ in .descend }) { _, _, _, _ in XCTFail() }
+        XCTAssertEqual(unavailable, .incomplete)
+        XCTAssertEqual(failed, [missing])
+        failed.removeAll()
+        let changed = try walker().walk(scope: root, deep: true, skipped: { _ in }, failed: { failed.insert($0) },
+                                        directory: { _, _ in .descend }) { item, _, _, _ in
+            if item.path == folder + "/first" { XCTAssertEqual(unlink(item.path), 0) }
+        }
+        XCTAssertEqual(changed, .incomplete)
+        XCTAssertEqual(failed, [folder])
+
+        failed.removeAll()
+        let timedOut = try walker(seconds: 1).walk(scope: root, deep: true, skipped: { _ in }, failed: { failed.insert($0) },
+                                                   directory: { _, depth in
+            if depth == 1 { Thread.sleep(forTimeInterval: 1.05) }
+            return .descend
+        }) { _, _, _, _ in XCTFail("Published a timed-out directory") }
+        XCTAssertEqual(timedOut, .incomplete)
+        XCTAssertEqual(failed, [root])
+    }
+
     func testTimeoutStopsBetweenEntries() throws {
         try file("first")
         try file("second")
@@ -357,6 +408,7 @@ final class StorageWalkerTests: XCTestCase {
         }
         XCTAssertEqual(count, 1)
         XCTAssertTrue(report.incomplete)
+        XCTAssertFalse(report.rootUnavailable)
         XCTAssertEqual(report.groups.first?.incomplete, true)
     }
 }

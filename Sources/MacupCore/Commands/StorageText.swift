@@ -1,14 +1,27 @@
 extension StorageReport {
     func text(_ i18n: I18n) -> String {
+        let units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"]
+        func size(_ bytes: Int64) -> String {
+            var value = Double(bytes)
+            var unit = 0
+            while abs(value) >= 1024 {
+                value /= 1024
+                unit += 1
+            }
+            return Awk.format(unit == 0 ? "%.0f" : "%.1f", value) + " " + units[unit]
+        }
         func sizes(_ logical: Int64, _ allocated: Int64) -> String {
-            i18n.format("%s logical bytes, %s allocated bytes", logical, allocated)
+            i18n.format("%s logical, %s allocated", size(logical), size(allocated))
         }
         var lines = [i18n.format("Storage in %s", JSON.quoted(scope))]
-        if incomplete || groups.contains(where: \.incomplete) {
+        if rootUnavailable && skipped.isEmpty {
+            lines.append(i18n.translate("Folder not found or not accessible. Check the exact name and use a local folder without symbolic links."))
+        } else if incomplete || groups.contains(where: \.incomplete) {
             lines.append(i18n.translate("Storage scan is incomplete. Some items could not be measured."))
         }
         if privateStateExcluded { lines.append(i18n.translate("Skipped the private macup state folder.")) }
         for reason in Skip.allCases where skipped.contains(reason) { lines.append(i18n.translate(reason.rawValue)) }
+        if rootUnavailable { return lines.joined(separator: "\n") }
         if groups.isEmpty && !incomplete { lines.append(i18n.translate("No duplicate groups found.")) }
         for group in groups {
             let label: String
@@ -25,8 +38,8 @@ extension StorageReport {
             if group.scope != scope { lines.append("  \(JSON.quoted(group.scope))") }
             if group.baselineMissing { lines.append("  " + i18n.translate("No previous measurement.")) }
             if let delta = group.deltaBytes {
-                let change = delta > 0 ? "+\(delta)" : String(delta)
-                lines.append("  " + i18n.format("Change in allocated bytes: %s", change))
+                let change = (delta > 0 ? "+" : "") + size(delta)
+                lines.append("  " + i18n.format("Change in allocated space: %s", change))
             }
             if group.truncated { lines.append("  " + i18n.format("Showing the first %s items. Totals include all matches.", group.items.count)) }
             for item in group.items {

@@ -16,7 +16,9 @@ To get syntax errors in your language, put `--lang` before `storage`. For exampl
 
 ## Read the sizes
 
-**Logical bytes** measure file length. **Allocated bytes** count blocks reported by the file system, including folder allocation. A small file may occupy a whole block. A sparse file can have a large length with few blocks. APFS copies can share blocks. Neither number predicts how much space you could get back.
+**Logical size** measures file length. **Allocated space** counts blocks reported by the file system, including folder allocation. A small file may occupy a whole block. A sparse file can have a large length with few blocks. APFS copies can share blocks. Neither number predicts how much space you could get back.
+
+Standalone scans and duplicate searches show bytes (B) below 1,024 bytes. Larger sizes and changes use rounded binary units. For example, 1 KiB is 1,024 bytes and 1 MiB is 1,024 KiB. Use `--json` for exact byte counts.
 
 | Group in scan order | What counts |
 | --- | --- |
@@ -48,7 +50,9 @@ Finder shows some folders as a single item, such as an app. macup identifies the
 
 Text and [JSON](scripting.md#storage-results) flag skipped packages and cloud items without naming them. Skips inside the selected folder are normal. Requesting a package, a cloud placeholder or a folder inside either gives an incomplete scan (exit 3).
 
-**Check for partial results.** macOS may ask for folder access. Denied access, a changed tree or a timeout can leave some sizes unknown (exit 3). Check the path and permissions, close writers and retry if appropriate. An incomplete list cannot establish that a folder is empty. Press Control–C to interrupt (130). Ordinary storage scans have no overall time limit. A pending read can delay cancellation. There is no snapshot.
+**Folder not found or not accessible?** Check the exact spelling, capitalization and permissions. Use a local folder with no symbolic links in its path. If macup cannot open the folder, it exits with code 3 and omits totals in text.
+
+**Check for partial results.** macOS may ask for folder access. Denied access inside the folder, a changed tree or a timeout can leave some sizes unknown (exit 3). Measured entries can still appear. An incomplete list cannot establish that a folder is empty. Close writers and retry if appropriate. Press Control–C to interrupt (130). Ordinary storage scans have no overall time limit. A pending read can delay cancellation. There is no snapshot.
 
 ## Compare two scans
 
@@ -59,20 +63,22 @@ macup storage scan "$HOME/Downloads" --changes
 Repeat after a change with the same folder and exclusions. The first complete scan saves a starting point. Here are excerpts from two scans of a test folder before and after adding a second seven-byte file.
 
 ```text
-Immediate contents  7 logical bytes, 4096 allocated bytes
+Immediate contents  7 B logical, 4.0 KiB allocated
   No previous measurement.
 ```
 
 ```text
-Immediate contents  14 logical bytes, 8192 allocated bytes
-  Change in allocated bytes: +4096
+Immediate contents  14 B logical, 8.0 KiB allocated
+  Change in allocated space: +4.0 KiB
 ```
 
-Moving that copy out gave `-4096` on the next scan. That only means the folder shrank. The file may still occupy space elsewhere. A further scan gave `0`, meaning no net change in the group.
+Moving that copy out gave `-4.0 KiB` on the next scan. That only means the folder shrank. The file may still occupy space elsewhere. A further scan gave `0 B`, meaning no net change in the group.
 
 `--changes` saves [local totals](configuration.md#files-macup-makes) in `~/Library/Application Support/macup` and skips that entire folder, including history and review state, when scanning. An ordinary scan includes that folder when in scope. Each comparison uses uncapped allocated bytes, group name, measurement method, scan and group paths, directory identities and the set of exclusion paths. A replaced folder, changed scope or evicted sample can give a new starting point.
 
-Only complete measurements advance comparisons. Missing or excluded Downloads cannot supply its own baseline. A failed write or lock timeout can leave partial output, state folders or a temporary file. Check permissions before retrying. The private file stores hashes and counts, without a path list. Someone with access could test guesses. Concurrent updates follow lock order. The wait for the comparison lock is limited to two seconds.
+**A partial scan shows no change figures and keeps the last complete measurement.** Retry once the folder is readable and quiet. If your home folder keeps changing, scan a smaller folder such as Downloads or exclude the busy folder. Repeat with the same scope and exclusions to build a separate comparison.
+
+Missing or excluded Downloads cannot supply its own baseline. A failed write or lock timeout can leave partial output, state folders or a temporary file. Check permissions before retrying. The private file stores hashes and counts, without a path list. Someone with access could test guesses. Concurrent updates follow lock order. The wait for the comparison lock is limited to two seconds.
 
 ## Find exact duplicates
 
@@ -80,7 +86,9 @@ Only complete measurements advance comparisons. Missing or excluded Downloads ca
 macup storage duplicates "$HOME/Downloads"
 ```
 
-This reads local files of matching length and compares their bytes, including empty files. Larger sets use a hash first. Each group has at least two distinct files. Groups are uncapped, ordered by file length descending, then first path. Members sort by path bytes. Large collections take time and memory.
+macup skips files whose main contents are zero bytes long, even if they take up space on disk. They can still appear in `storage scan`. For local files of the same nonzero length, macup compares their bytes. Larger sets use a hash first.
+
+Each group has at least two distinct files. Groups are uncapped, ordered by file length descending, then first path. Members sort by path bytes. Large collections take time and memory.
 
 During comparison macup asks macOS to avoid downloading cloud-only content. Only the main file contents are compared. A resource fork is a second stream of data on a Mac. A candidate with a nonempty or unreadable fork is skipped and makes the result incomplete, even if both forks might match. Other metadata, tags and permissions can differ. Verified groups can still appear on exit 3.
 
@@ -110,7 +118,11 @@ The check still queries update services, can refresh local caches, writes a new 
 | `large_files` | First 10 matches over 1 GiB anywhere in Downloads, in traversal order. Larger files can appear later and be omitted |
 | `project_artifacts` | Largest 8 outer build folders under [project_dirs](configuration.md), including configured roots outside home |
 
-Rankings and displayed sizes use allocation. The deep text rounds up to whole KiB first and displays decimal KB, MB or GB. The “1 GB” heading uses the 1 GiB file length test. Totals precede display limits. Build folders include `node_modules`, `Pods`, `.build`, `.dart_tool`, `DerivedData`, `.next`, `.venv`, Rust or Maven `target` and Gradle `build`. macup checks the root itself and up to six levels below it. Nested artifacts contribute to their outer folder. Missing default project roots are normal. A partial home scan marks every group incomplete. An inaccessible separate project root can affect just the build group.
+Rankings and displayed sizes use allocation. The deep text rounds up to whole KiB first and displays decimal KB, MB or GB. The “1 GB” heading uses the 1 GiB file length test. Totals precede display limits. Build folders include `node_modules`, `Pods`, `.build`, `.dart_tool`, `DerivedData`, `.next`, `.venv`, Rust or Maven `target` and Gradle `build`. macup checks the root itself and up to six levels below it. Nested artifacts contribute to their outer folder. Missing default project roots are normal.
+
+A partial deep scan adds one failed step and exits 3. Check `incomplete` on the [JSON report and each group](scripting.md#storage-results). With the default project folders, a blocked folder under `~/Library/Caches` affects only `home`. A problem in Downloads also affects both Downloads groups. A separate project folder can affect just `project_artifacts`. A blocked parent or a timeout can leave several groups incomplete.
+
+macup checks the group folders again after scanning. If one appeared, disappeared or changed spelling, retry once the folder names are stable. Changes that reverse before the final check can go undetected.
 
 ## Review a file
 
@@ -150,6 +162,8 @@ Quit the app and back up your data first. Prefer the vendor's instructions if a 
 macup storage review-app "$HOME/Applications/Example.app"
 ```
 
+If review returns `app_refused`, read the reason beside it. For a running app, quit and try again. If the inventory is incomplete or macup cannot verify the app or related data, leave those items in place. A refusal returns no tokens.
+
 By default, the token covers the whole app bundle, including anything stored inside. External data stays put. **Adding preferences can cost you settings.** Only add paths explicitly shown as selectable for this app. For example, to include its cache in the review, use its exact bundle identifier.
 
 ```bash
@@ -183,7 +197,9 @@ macup storage review-app "$HOME/Applications/Example.app" \
 
 The separate zsh process starts with an empty value each time. Its line editor (`vared`) accepts long tokens that a plain `read` can cut off on macOS. Only the command goes into normal shell history. If macup runs, the block returns its exit status. If the paste looks incomplete, cancel and review again.
 
-Each move rechecks scope, exclusions, parent and item identities, file metadata and Trash. App moves also repeat app validation. A change or name collision can block a move. No permanent deletion fallback is used. Scripts can add `--token` followed by another approved token for each additional item. A repeated token or malformed option rejects the command before any move.
+Each move rechecks scope, exclusions, parent and item identities, file metadata and Trash. App moves also repeat app validation. No permanent deletion fallback is used. Scripts can add `--token` followed by another approved token for each additional item. A repeated token or malformed option rejects the command before any move.
+
+If a name is taken in Trash, even by a broken link, macup tries numbered names such as `Example 2.dmg` or `Studio 2.app`. It never replaces an existing item. The move can stop if the item changes, the name is too long, all names through 10,000 are taken or another process takes the chosen name.
 
 The command, all tokens and your shell environment share the system limit. If the shell reports “argument list too long”, run the command above once per token. Never split a token. Check each outcome before continuing and skip items already moved. Keep the app last.
 
@@ -193,5 +209,5 @@ The command, all tokens and your shell environment share the system limit. If th
 
 1. Keep the original paths and reported destinations. Leave the Trash intact. Files there still occupy space.
 2. Quit the app or other writers. Check the original folder and Trash in Finder. On `recovery_required` or an interrupted move, also check the reported destination and the `macup-recovery-<UUID>` folder beside the original location.
-3. Identify the correct copy. Drag it back only if the original name is vacant. If a replacement exists, preserve both under different names and compare them first.
+3. Match the copy to the reported destination. Drag it back only if both its current and original names are free in the original folder. Restore its original name if macup added a number. If a replacement exists, preserve both under different names and compare them first.
 4. Verify the contents before retrying. There is no batch undo. If the Trash has been emptied or content was lost, use a backup.

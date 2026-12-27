@@ -4,8 +4,9 @@ import Foundation
 
 struct ReviewedTrash {
     let env: Env
-    var rename: (Int32, String, Int32) -> Int32 = { source, name, target in
-        renameatx_np(source, name, target, name, UInt32(RENAME_EXCL | RENAME_NOFOLLOW_ANY))
+    var writeKey: (Int32, UnsafeRawPointer?, Int) -> Int = Darwin.write
+    var rename: (Int32, String, Int32, String) -> Int32 = { source, name, target, targetName in
+        renameatx_np(source, name, target, targetName, UInt32(RENAME_EXCL | RENAME_NOFOLLOW_ANY))
     }
 
     struct Selection: Encodable {
@@ -50,7 +51,8 @@ struct ReviewedTrash {
             guard let app else { return nil }
             guard Directory.valid(app), Bash.ends(app, ".app"), let validate else { throw Failure.appRefused }
             let item = AppItem(scope: scope, app: app, originalPath: path, currentPath: currentPath)
-            guard let evidence = try? validate(item), !evidence.isEmpty else { throw Failure.appRefused }
+            let evidence = try validate(item)
+            guard !evidence.isEmpty else { throw Failure.appRefused }
             return evidence
         }
     }
@@ -165,6 +167,26 @@ struct ReviewedTrash {
         }
     }
 
+    private func trashName(_ name: String, in trash: Directory, for ticket: Ticket) throws -> String {
+        let scalars = name.unicodeScalars
+        var split = scalars.endIndex
+        if let dot = scalars.lastIndex(of: "."),
+           ticket.request.app == ticket.request.path ||
+           (ticket.item.mode & S_IFMT == S_IFREG && dot != scalars.startIndex && scalars.index(after: dot) != scalars.endIndex) {
+            split = dot
+        }
+        let stem = String(scalars[..<split]), suffix = String(scalars[split...])
+        let prefixLength = (env.home + "/.Trash/").utf8.count
+        for number in 1...10_000 {
+            let candidate = number == 1 ? name : "\(stem) \(number)\(suffix)"
+            guard prefixLength + candidate.utf8.count < MAXPATHLEN else { throw Failure.trashUnavailable }
+            if trash.stamp(candidate) != nil { continue }
+            guard errno == ENOENT else { throw Failure.trashUnavailable }
+            return candidate
+        }
+        throw Failure.collision
+    }
+
     private func move(_ ticket: Ticket, in locations: Locations, watch: Watch, validateApp: AppValidator?) throws -> Outcome {
         let parent = locations.parent, trash = locations.trash
         let path = ticket.request.path, name = SafePaths.lastName(path)
@@ -174,17 +196,18 @@ struct ReviewedTrash {
         func recoveryRequired() -> Outcome {
             Outcome(path: path, result: "failed", destination: watch.path, reason: Failure.recoveryRequired.rawValue)
         }
-        func restore(_ directory: Directory, _ failure: Failure) throws -> Outcome {
-            guard directory.stamp(name)?.identity == ticket.item.identity,
-                  rename(directory.descriptor, name, parent.descriptor) == 0,
+        func restore(_ directory: Directory, _ currentName: String, _ failure: Failure) throws -> Outcome {
+            guard directory.stamp(currentName)?.identity == ticket.item.identity,
+                  rename(directory.descriptor, currentName, parent.descriptor, name) == 0,
                   parent.stamp(name)?.identity == ticket.item.identity else { return recoveryRequired() }
             throw failure
         }
 
         Interrupt.check()
+        let targetName = try trashName(name, in: trash, for: ticket)
         guard stillBound() else { throw Failure.changed }
-        guard trash.vacant(name) else { throw Failure.collision }
         let recovery = "macup-recovery-" + UUID().uuidString
+        guard path.utf8.count + 1 + recovery.utf8.count < MAXPATHLEN else { throw Failure.invalidPath }
         // A validator can run a tool that checks for signals while the item is in staging.
         Interrupt.hold()
         defer { Interrupt.release() }
@@ -194,46 +217,58 @@ struct ReviewedTrash {
                 _ = unlinkat(parent.descriptor, recovery, AT_REMOVEDIR)
             }
         }
-        func verify(_ directory: Directory) -> Failure? {
+        func verify(_ directory: Directory, _ currentName: String) -> Failure? {
             func captured() -> Bool {
                 stillBound() && parent.vacant(name) && parent.stamp(recovery)?.identity == stage.identity &&
-                    ticket.item.matchesMove(directory.stamp(name)) && watch.unchanged
+                    ticket.item.matchesMove(directory.stamp(currentName)) && watch.unchanged
             }
-            guard captured(), let current = watch.exactPath(name) else { return .changed }
+            guard captured(), let current = watch.exactPath(currentName) else { return .changed }
             if ticket.request.app != nil {
                 guard ticket.accepts(validateApp, at: current) else { return .appRefused }
-                guard captured(), watch.exactPath(name)?.utf8.elementsEqual(current.utf8) == true else { return .changed }
+                guard captured(), watch.exactPath(currentName)?.utf8.elementsEqual(current.utf8) == true else { return .changed }
             }
             return nil
         }
         guard parent.stamp(recovery)?.identity == stage.identity, parent.stamp(name) == ticket.item,
               watch.exactPath(name) != nil, watch.unchanged else { throw Failure.changed }
         // Darwin cannot condition a rename on an inode. Check the captured entry in private before it can enter Trash.
-        guard rename(parent.descriptor, name, stage.descriptor) == 0 else {
+        guard rename(parent.descriptor, name, stage.descriptor, name) == 0 else {
             guard parent.stamp(name)?.identity == ticket.item.identity else { return recoveryRequired() }
             throw Failure.moveFailed
         }
-        if let failure = verify(stage) { return try restore(stage, failure) }
-        guard rename(stage.descriptor, name, trash.descriptor) == 0 else {
-            return try restore(stage, errno == EEXIST ? .collision : .moveFailed)
+        if let failure = verify(stage, name) { return try restore(stage, name, failure) }
+        guard rename(stage.descriptor, name, trash.descriptor, targetName) == 0 else {
+            return try restore(stage, name, errno == EEXIST ? .collision : .moveFailed)
         }
-        if let failure = verify(trash) { return try restore(trash, failure) }
-        return Outcome(path: path, result: "trashed", destination: env.home + "/.Trash/" + name)
+        if let failure = verify(trash, targetName) { return try restore(trash, targetName, failure) }
+        return Outcome(path: path, result: "trashed", destination: env.home + "/.Trash/" + targetName)
     }
 
     private func key(_ state: Directory, create: Bool) throws -> SymmetricKey {
         guard state.info.st_uid == getuid(), state.info.st_mode & 0o022 == 0 else { throw Failure.keyUnavailable }
         let name = "review-v1.key"
         let flags = O_CLOEXEC | O_NOFOLLOW_ANY | O_NONBLOCK
-        if create {
-            let file = openat(state.descriptor, name, flags | O_WRONLY | O_CREAT | O_EXCL, 0o600)
-            if file >= 0 {
-                defer { close(file) }
-                let key = SymmetricKey(size: .bits256)
-                guard key.withUnsafeBytes({ write(file, $0.baseAddress, $0.count) }) == 32 else { throw Failure.keyUnavailable }
-                return key
+        if create && state.vacant(name) {
+            let temporary = name + "." + UUID().uuidString
+            let directory = state.descriptor
+            let file = openat(directory, temporary, flags | O_WRONLY | O_CREAT | O_EXCL, 0o600)
+            guard file >= 0 else { throw Failure.keyUnavailable }
+            let key = SymmetricKey(size: .bits256)
+            let written = key.withUnsafeBytes { writeKey(file, $0.baseAddress, $0.count) }
+            var info = stat()
+            let valid = fstat(file, &info) == 0 && info.st_uid == getuid() && info.st_mode == S_IFREG | 0o600
+                && info.st_nlink == 1 && written == 32 && info.st_size == 32 && fsync(file) == 0
+            let closed = close(file) == 0
+            var published = false
+            defer {
+                if !published, state.stamp(temporary)?.identity == Identity(info) { unlinkat(directory, temporary, 0) }
             }
-            guard errno == EEXIST else { throw Failure.keyUnavailable }
+            guard valid, closed, let current = try? Directory(env.stateDir), current.chain == state.chain,
+                  current.info.st_mode == state.info.st_mode, current.info.st_uid == state.info.st_uid,
+                  state.stamp(temporary) == Stamp(info) else { throw Failure.keyUnavailable }
+            published = renameatx_np(directory, temporary, directory, name, UInt32(RENAME_EXCL | RENAME_NOFOLLOW_ANY)) == 0
+            // Another first review may have published its key while ours was being written.
+            guard published || errno == EEXIST else { throw Failure.keyUnavailable }
         }
         let file = openat(state.descriptor, name, flags | O_RDONLY)
         guard file >= 0 else { throw Failure.keyUnavailable }

@@ -95,14 +95,21 @@ final class StorageCommandTests: XCTestCase {
                           privateStateExcluded: true).text(i18n)
         }
         let text = rendered()
-        for fragment in ["CONTENTS", "99 logical", "8192 allocated", "\"/one/a\\nb\\t \"", "modified 2023", "incomplete",
-                         "Totals include all matches", "No previous measurement", "private macup", "Unique filter matches"] {
+        for fragment in ["CONTENTS  99 B logical, 8.0 KiB allocated", "\"/one/a\\nb\\t \"  9 B logical, 4.0 KiB allocated",
+                         "modified 2023", "incomplete", "Totals include all matches", "No previous measurement", "private macup",
+                         "Unique filter matches: 9 B logical, 4.0 KiB allocated"] {
             XCTAssertTrue(text.contains(fragment), fragment)
         }
         group.baselineMissing = false
-        for (change, expected) in [(4096, "+4096"), (0, "0"), (-4096, "-4096")] {
-            group.deltaBytes = Int64(change)
-            XCTAssertTrue(rendered().contains("Change in allocated bytes: \(expected)"))
+        let changes: [(Int64, String)] = [
+            (0, "0 B"), (1, "+1 B"), (-1, "-1 B"), (1023, "+1023 B"), (-1024, "-1.0 KiB"),
+            (4096, "+4.0 KiB"), (-1_572_864, "-1.5 MiB"), (5 << 30, "+5.0 GiB"),
+            (.min, "-8.0 EiB"), (.max, "+8.0 EiB"),
+        ]
+        for (change, expected) in changes {
+            group.deltaBytes = change
+            XCTAssertTrue(rendered().contains("Change in allocated space: \(expected)"), expected)
+            XCTAssertTrue(group.json.contains("\"delta_bytes\":\(change)"))
         }
         let outcome = ReviewedTrash.Outcome(path: item.path, result: "failed", destination: "/saved", reason: "recovery_required")
         for fragment in ["Failed", "\"/one/a\\nb\\t \"", "\"/saved\"", "recovery_required", "macup-recovery"] {

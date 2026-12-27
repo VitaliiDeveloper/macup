@@ -35,7 +35,8 @@ final class DuplicatesTests: XCTestCase {
         let first = try file("a"), copy = try file("a copy"), other = try file("other", "another")
         let nested = try file("private2/\u{301}雪\t\n ", "another")
         let tiny = try file("1", "x"), twin = try file("2", "x")
-        let empty = try file("empty", ""), blank = try file("blank", "")
+        try file("empty", "")
+        try file("blank", "")
         for name in ["private/secret", "Example.app/member", ".remote.icloud"] { try file(name) }
         try file("unique", "examplE")
         XCTAssertEqual(symlink(first, root + "/link"), 0)
@@ -43,8 +44,8 @@ final class DuplicatesTests: XCTestCase {
         let scanner = try walker(excluding: [root + "/private"])
         let report = scanner.duplicates(scope: root)
         XCTAssertFalse(report.incomplete)
-        XCTAssertEqual(report.groups.map { $0.items.map(\.path) }, [[first, copy], [other, nested], [tiny, twin], [blank, empty]])
-        XCTAssertEqual(report.groups.map(\.logicalBytes), [14, 14, 2, 0])
+        XCTAssertEqual(report.groups.map { $0.items.map(\.path) }, [[first, copy], [other, nested], [tiny, twin]])
+        XCTAssertEqual(report.groups.map(\.logicalBytes), [14, 14, 2])
         for group in report.groups {
             XCTAssertEqual(group.group, "duplicates")
             XCTAssertEqual(group.scope, root)
@@ -65,9 +66,21 @@ final class DuplicatesTests: XCTestCase {
         XCTAssertTrue(scanner.duplicates(scope: root + "/missing").incomplete)
     }
 
-    func testResourceForksExcludePairsEvenWithEmptyDataForks() throws {
-        for (name, contents) in [("a", "hello"), ("b", "hello"), ("empty", ""), ("blank", "")] {
-            try file(name, contents)
+    func testZeroLengthFilesStayInScansButSkipDuplicateComparison() throws {
+        let paths = try ["blank", "empty", "forked"].map { try file($0, "") }
+        try file("forked/..namedfork/rsrc")
+        let scanner = try walker()
+        let report = scanner.duplicates(scope: root)
+        XCTAssertFalse(report.incomplete)
+        XCTAssertTrue(report.groups.isEmpty)
+        let children = try XCTUnwrap(scanner.scan(scope: root).groups.first)
+        XCTAssertEqual(children.items.map(\.path).sorted(), paths)
+        XCTAssertEqual(children.logicalBytes, 0)
+    }
+
+    func testResourceForksExcludePairs() throws {
+        for name in ["a", "b"] {
+            try file(name, "hello")
             try file(name + "/..namedfork/rsrc", "unique-" + name)
         }
         let report = try walker().duplicates(scope: root) { descriptor, buffer, count in

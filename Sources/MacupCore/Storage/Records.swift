@@ -42,6 +42,7 @@ struct StorageReport {
     var matchedAllocatedBytes: Int64?
     var privateStateExcluded = false
     var skipped = Set<Skip>()
+    var rootUnavailable = false
 
     var json: String {
         var result = "{\"scope\":\"\(JSON.text(scope))\",\"incomplete\":\(incomplete || groups.contains(where: \.incomplete)),"

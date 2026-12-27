@@ -83,7 +83,7 @@ Before retrying, inspect `macup history --json`, compare the mode and contents o
 | `updates.sources` | for each source `state`: `ok`, `offline`, `unavailable`, or `off` when the check was told to leave it out. Empty in a check without any updates |
 | `updates.not_compared` | names of apps whose newest version could not be found out: from the App Store, and those that update themselves |
 | `updates.apps` | every app in the apps folders: `name`, `path`, `id`, `version`, `origin` (`app_store`, `homebrew`, `apple`, `own`). Those of `own` also have `state` (`outdated`, `current`, `unknown`), with `to` and `via`, or the `reason` of an `unknown`, [below](#details). Empty when the run did not look at them |
-| `unseen` | what macOS hid for want of Full Disk Access: `trash`, `time_machine` |
+| `unseen` | macup could not list the Trash (`trash`), or `tmutil latestbackup` returned no recognizable date (`time_machine`). Missing Full Disk Access is one possible cause. |
 | `cleanable[].name` | the app it belongs to; empty for logs, thumbnails and the Trash |
 | `outcomes[].kb`, `.action` | what that item freed, or moved to the Trash |
 | `outcomes[].reason` | why it stayed: `open`, `not_allowed`, `outside` (macup never deletes there) or `failed`. A `partial` item can carry `outside` when only what macup never deletes stayed, or `not_allowed` when macOS would not let macup empty a folder (a root-owned file in the Trash); its `kb` is what went |

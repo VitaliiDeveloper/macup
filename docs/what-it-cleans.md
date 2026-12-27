@@ -80,7 +80,7 @@ These tasks are off by default. Pick them after `macup check`, or turn them on w
 | `clean.docker_images` | Docker images no container uses | standard | docker pulls or builds them again | images a container uses |
 | `clean.docker_containers` | Stopped Docker containers | aggressive | They are stopped; files saved inside them are lost | volumes |
 | `clean.brew_autoremove` | Homebrew packages installed only as dependencies that nothing needs any more (`brew autoremove`) | standard | Nothing installed uses them | packages you installed yourself |
-| `clean.trash` | **Permanently deletes everything in the Trash**, including files added since the check | aggressive | Only if you have checked all of it and need nothing back | without Full Disk Access the Trash cannot be read, and macup says so |
+| `clean.trash` | **Can permanently delete items in the Trash**, including files added after the check | aggressive | Only if you have checked all of it and need nothing back | Protected or inaccessible items can remain. If macup cannot list the Trash, it skips this task |
 
 ## Only after `macup check`, never with `enable`
 

@@ -82,7 +82,9 @@ If the person approves only specific personal files, skip the group pick. [Stora
 
 ## What a pick returns
 
-An unmatched key gives `gone` and exit 3. Changes inside a folder can go undetected. Check the `key` and `result` of each entry in `outcomes`.
+An unmatched key gives `gone` and exit 3. Changes inside a folder can go undetected.
+
+Check the `key` and `result` of each entry in `outcomes` even on exit 0. For example, if macup removes a file but leaves a protected `Backups` folder in the Trash, it can report `partial` with `failed_steps` set to 0.
 
 | `result` | Meaning |
 |---|---|

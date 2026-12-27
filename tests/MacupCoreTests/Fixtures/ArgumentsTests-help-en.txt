@@ -64,7 +64,7 @@ Options (combine with any run command)
                      Folder and group keys can permanently delete new files too.
   --events           With --json: one JSON object per line while a check or a clean runs
 
-Exit status: 0 done · 2 bad arguments · 3 failed step or partial result · 130 interrupted.
+Exit status: 0 done · 2 bad arguments · 3 failed step or incomplete scan · 130 interrupted.
 After a check, choose what to clean. Storage review moves nothing.
 By default, check, apps, update, clean and all delete old reports and trim history and schedule.log,
 even with --only. Use --skip clean.reports or --skip 'clean.*' to keep them.

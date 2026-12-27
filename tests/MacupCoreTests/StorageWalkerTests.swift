@@ -101,14 +101,23 @@ final class StorageWalkerTests: XCTestCase {
         XCTAssertFalse(result.incomplete)
         XCTAssertEqual(seen, [root + "/folder/private2/visible", root + "/folder/private2", root + "/folder"])
         XCTAssertEqual(result.groups.first?.logicalBytes, 7)
+        let text = result.text(I18n(lang: .en, translations: [:]))
+        XCTAssertTrue(text.contains("Skipped packages"))
+        XCTAssertTrue(text.contains("Skipped cloud"))
+        XCTAssertFalse(text.contains("Example.app"))
+        XCTAssertFalse(text.contains(".document.icloud"))
         for scope in [excluded, excluded + "/child"] {
             XCTAssertEqual(scan.walk(scope: scope) { _, _, _ in XCTFail() }, .excluded)
             let report = scan.scan(scope: scope)
             XCTAssertFalse(report.incomplete)
             XCTAssertEqual(report.groups.first?.items.count, 0)
+            XCTAssertFalse(report.json.contains("skipped_"))
         }
-        for scope in [root + "/folder/Example.app/Contents", root + "/folder/.Folder.icloud"] {
-            XCTAssertTrue(scan.scan(scope: scope).incomplete)
+        for (relative, flag) in [("Example.app", "skipped_packages"), ("Example.app/Contents", "skipped_packages"),
+                                 (".Folder.icloud", "skipped_cloud_items")] {
+            let report = scan.scan(scope: root + "/folder/" + relative)
+            XCTAssertTrue(report.incomplete)
+            XCTAssertTrue(report.json.contains("\"\(flag)\":true"))
         }
     }
 

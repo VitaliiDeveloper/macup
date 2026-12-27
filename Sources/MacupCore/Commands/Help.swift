@@ -36,6 +36,7 @@ public enum Help {
               macup storage trash TOKEN [--token TOKEN]...
 
               scan показує вміст папки, великі файли, старі завантаження, інсталятори й архіви.
+              scan і duplicates пропускають пакети та хмарні файли без локальної копії.
               З --changes macup пропускає ~/Library/Application Support/macup і зберігає там підсумки груп.
               duplicates і apps лише звітують. Різні файли можуть займати ті самі блоки на диску.
               review створює локальний ключ і приватні токени без обмеження строку дії.
@@ -47,6 +48,7 @@ public enum Help {
               --level РІВЕНЬ     Що можуть видаляти clean/all: safe (типово), standard, aggressive
               --deep             Ще й найбільші папки, старі Downloads, артефакти збірки в проєктах
                                  (macup --deep без команди — глибока перевірка)
+                                 Враховує розмір локальних пакетів без переліку їхнього вмісту.
               --exclude-dir ШЛЯХ Пропустити папку під час глибокої перевірки. Опцію можна повторювати.
                                  Винятки для перевірки не захищають файли від очищення.
               --skip a,b         Пропустити задачі на цей запуск, напр. --skip 'update.brew,clean.*'
@@ -104,6 +106,7 @@ public enum Help {
               macup storage trash TOKEN [--token TOKEN]...
 
               scan показывает содержимое папки, большие файлы, старые загрузки, установщики и архивы.
+              scan и duplicates пропускают пакеты и облачные файлы без локальной копии.
               С --changes macup пропускает ~/Library/Application Support/macup и сохраняет там итоги групп.
               duplicates и apps только показывают результаты. Файлы могут занимать одни и те же блоки.
               review создаёт локальный ключ и приватные токены без ограничения срока действия.
@@ -115,6 +118,7 @@ public enum Help {
               --level УРОВЕНЬ    Что могут удалять clean/all: safe (по умолчанию), standard, aggressive
               --deep             Ещё и самые большие папки, старые Downloads, артефакты сборки в проектах
                                  (macup --deep без команды — глубокая проверка)
+                                 Учитывает размер локальных пакетов без вывода их содержимого.
               --exclude-dir ПУТЬ Пропустить папку при глубокой проверке. Опцию можно повторять.
                                  Исключения для проверки не защищают файлы от очистки.
               --skip a,b         Пропустить задачи в этом запуске, напр. --skip 'update.brew,clean.*'
@@ -172,6 +176,7 @@ public enum Help {
               macup storage trash TOKEN [--token TOKEN]...
 
               Scan lists immediate contents, large files, old Downloads, installers and archives.
+              Scan and duplicates skip packages and cloud placeholders.
               With --changes, macup skips ~/Library/Application Support/macup and saves group totals there.
               Duplicates and apps only report findings. Allocated bytes may include shared blocks.
               Review creates a local key and private tokens that never expire. Review-app includes only
@@ -183,6 +188,7 @@ public enum Help {
               --level LEVEL      What clean/all may remove: safe (default), standard, aggressive
               --deep             Also scan the largest folders, Downloads and project build artifacts
                                  (macup --deep on its own is a deep check)
+                                 Counts local packages without listing their contents.
               --exclude-dir DIR  Skip this folder in a deep check. Repeat for more folders.
                                  Scan exclusions do not protect files from cleanup.
               --skip a,b         Skip task ids for this run, e.g. --skip 'update.brew,clean.*'

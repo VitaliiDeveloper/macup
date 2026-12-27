@@ -18,18 +18,22 @@ struct StorageWalker {
     var beforeContents: ((StorageItem, stat, Int) -> Void)?
 
     func scan(scope: String, visit: (StorageItem, stat, Int) -> Void = { _, _, _ in }) -> StorageReport {
+        var report = StorageReport(scope: scope)
         var children = StorageGroup(group: "children", scope: scope)
-        let status = walk(scope: scope) { item, info, depth in
+        let status = walk(scope: scope, skipped: { report.skipped.insert($0) }) { item, info, depth in
             if depth == 1 { children.include(item, limit: 100) }
             visit(item, info, depth)
         }
         if status.incomplete { children.incomplete = true }
-        return StorageReport(scope: scope, incomplete: children.incomplete, groups: [children])
+        report.incomplete = children.incomplete
+        report.groups = [children]
+        return report
     }
 
-    func walk(scope: String, directory: (String, Int) -> Descent = { _, _ in .descend },
+    func walk(scope: String, skipped: (StorageReport.Skip) -> Void = { _ in },
+              directory: (String, Int) -> Descent = { _, _ in .descend },
               visit: (StorageItem, stat, Int) -> Void) -> Status {
-        walk(scope: scope, grouped: false, directory: directory) { item, info, depth, _ in
+        walk(scope: scope, deep: false, skipped: skipped, directory: directory) { item, info, depth, _ in
             visit(item, info, depth)
         }
     }
@@ -41,8 +45,8 @@ struct StorageWalker {
         let allocatedBytes: Int64
     }
 
-    // Grouped walks can measure the root at depth zero. Directory totals omit the links passed to visit.
-    func walk(scope: String, grouped: Bool, directory: (String, Int) -> Descent,
+    // Deep groups deduplicate the links passed to visit separately from directory totals.
+    func walk(scope: String, deep: Bool, skipped: (StorageReport.Skip) -> Void, directory: (String, Int) -> Descent,
               visit: (StorageItem, stat, Int, ArraySlice<LinkedFile>) -> Void) -> Status {
         let start = DispatchTime.now().uptimeNanoseconds
         var status = Status.complete
@@ -82,17 +86,24 @@ struct StorageWalker {
                   rootInfo.st_mode & S_IFMT == S_IFDIR else { return .incomplete }
             if exclusions.excludes(rootInfo) { return .excluded }
             path = path == "/" ? path + name : path + "/" + name
-            guard Self.available(name, rootInfo),
-                  let child = opened(root, name, path, rootInfo, O_SEARCH) else { return .incomplete }
+            guard Self.available(name, rootInfo) else {
+                skipped(.cloudItems)
+                return .incomplete
+            }
+            guard let child = opened(root, name, path, rootInfo, O_SEARCH) else { return .incomplete }
             close(root)
             root = child
-            guard Self.package(name, root) == false else { return .incomplete }
+            guard let package = Self.package(name, root) else { return .incomplete }
+            if package {
+                skipped(.packages)
+                return .incomplete
+            }
         }
         if let expectedRoot, ReviewedTrash.Stamp(rootInfo) != expectedRoot { return .incomplete }
         var volume = statfs()
         guard fstatfs(root, &volume) == 0, volume.f_flags & UInt32(MNT_LOCAL) != 0 else { return .incomplete }
         var rootAction = Descent.descend
-        if grouped {
+        if deep {
             guard bound(root, to: path) else { return .incomplete }
             rootAction = directory(path, 0)
             guard bound(root, to: path), rootAction != .skip else { return status }
@@ -108,7 +119,12 @@ struct StorageWalker {
                 status = .incomplete
                 return .skip
             }
-            guard !package, bound(child, to: path) else { return .skip }
+            guard bound(child, to: path) else { return .skip }
+            if package {
+                if deep { return .measure }
+                skipped(.packages)
+                return .skip
+            }
             let action = report ? directory(path, depth) : .measure
             return bound(child, to: path) ? action : .skip
         }
@@ -150,7 +166,11 @@ struct StorageWalker {
                     status = .incomplete
                     continue
                 }
-                guard Self.available(name, info, on: rootInfo.st_dev) else { continue }
+                guard info.st_dev == rootInfo.st_dev else { continue }
+                guard Self.available(name, info) else {
+                    skipped(.cloudItems)
+                    continue
+                }
                 guard info.st_ino == entry.pointee.d_ino else {
                     status = .incomplete
                     continue
@@ -172,7 +192,7 @@ struct StorageWalker {
                         continue
                     }
                     if info.st_nlink > 1 {
-                        if grouped {
+                        if deep {
                             links.append(LinkedFile(device: info.st_dev, inode: info.st_ino, logicalBytes: info.st_size, allocatedBytes: info.st_blocks * 512))
                         } else if !hardLinks.insert(info.st_ino).inserted { continue }
                     }
@@ -192,7 +212,7 @@ struct StorageWalker {
                 guard bound(descriptor, to: path) else { return nil }
                 if report { visit(item, info, depth + 1, links[firstLink...]) }
                 if depth == 0, report, !links.isEmpty { links.removeAll(keepingCapacity: true) }
-                if grouped, info.st_mode & S_IFMT == S_IFREG, info.st_nlink > 1 { continue }
+                if deep, info.st_mode & S_IFMT == S_IFREG, info.st_nlink > 1 { continue }
                 guard logical <= Int64.max - item.logicalBytes, allocated <= Int64.max - item.allocatedBytes else {
                     status = .incomplete
                     continue

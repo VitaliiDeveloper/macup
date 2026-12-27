@@ -25,11 +25,11 @@ MACUP_BY=app macup check --only clean.spm --json --events </dev/null
 MACUP_BY=app macup check --only clean.spm --deep --json --events </dev/null
 ```
 
-Example fields from the first and last lines of the deep run with a sample home of `/fixture`. These excerpts omit intermediate events, other groups and unrelated fields.
+Example fields from the first and last lines of a deep run that skipped a cloud placeholder in the sample home `/fixture`. These excerpts omit intermediate events, other groups and unrelated fields.
 
 ```jsonl
 {"event":"start","version":"3.8.0","mode":"check+deep","parts":["cleanup"]}
-{"event":"result","schema":1,"mode":"check+deep","storage":{"scope":"/fixture","incomplete":false,"groups":[{"group":"home","truncated":false}]}}
+{"event":"result","schema":1,"mode":"check+deep","storage":{"scope":"/fixture","incomplete":false,"groups":[{"group":"home","truncated":false}],"skipped_cloud_items":true}}
 ```
 
 Read [`storage`](scripting.md#storage-results) only on `result`. No event type was added. The plain deep JSON result uses the same storage format. A partial scan increments `failed_steps` and returns 3. A bad exclusion can give `refused` with `bad_argument` and exit 2. Standalone `storage` commands do not stream.

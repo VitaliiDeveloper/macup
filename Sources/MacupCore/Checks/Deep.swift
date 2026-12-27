@@ -24,6 +24,9 @@ extension Checks {
         let supportPrefix = support.scope + "/"
 
         var counted = [String: [dev_t: Set<ino_t>]]()
+        var report = StorageReport(scope: home)
+        // A configured project path can be inside a package and must stay out of the summary.
+        var unvisitedRoots = Set(roots)
         var scopes = [home]
         for root in roots.sorted(by: { $0.utf8.count < $1.utf8.count }) {
             if !scopes.contains(where: { root == $0 || Bash.starts(root, $0 + "/") }) { scopes.append(root) }
@@ -31,8 +34,9 @@ extension Checks {
         for scope in scopes {
             let scanningHome = scope == home
             var artifactDepth: Int?
-            let status = walker.walk(scope: scope, grouped: true, directory: { path, depth in
+            let status = walker.walk(scope: scope, deep: true, skipped: { report.skipped.insert($0) }, directory: { path, depth in
                 if scanningHome && depth == 0 { return .descend }
+                if !unvisitedRoots.isEmpty { unvisitedRoots.remove(path) }
                 if let artifactDepth, depth > artifactDepth { return .descend }
                 artifactDepth = nil
                 guard deepArtifact(path, roots: roots) else { return .descend }
@@ -87,9 +91,9 @@ extension Checks {
                 }
             }
         }
-        let groups = [largest, support, old, large, artifacts]
-        let incomplete = groups.contains(where: \.incomplete)
-        run.storage = StorageReport(scope: home, incomplete: incomplete, groups: groups)
+        report.groups = [largest, support, old, large, artifacts]
+        report.incomplete = report.groups.contains(where: \.incomplete)
+        run.storage = report
 
         func size(_ bytes: Int64) -> String { Size.hum(bytes / 1024 + (bytes % 1024 == 0 ? 0 : 1)) }
         func list(_ group: StorageGroup) {
@@ -120,11 +124,12 @@ extension Checks {
                          String(run.settings.staleProjectDays))
             }
         } else if !artifacts.incomplete {
-            let visible = roots.filter { !exclusions.excludes($0) }
+            let visible = roots.filter { !unvisitedRoots.contains($0) && !exclusions.excludes($0) }
             if visible.isEmpty { out.info("No project folders found. Set project_dirs in %s", run.env.paths.tildify(run.env.conf)) }
             else { out.info("No build artifacts in: %s", visible.map(paths.tildify).joined(separator: ", ")) }
         }
-        if incomplete { out.err("Deep scan is incomplete. Some locations could not be measured.") }
+        for reason in StorageReport.Skip.allCases where report.skipped.contains(reason) { out.info(reason.rawValue) }
+        if report.incomplete { out.err("Deep scan is incomplete. Some locations could not be measured.") }
     }
 
     // macOS supplies temporary homes under these two aliases. Never resolve a link below them.

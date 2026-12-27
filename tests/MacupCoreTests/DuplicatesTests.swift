@@ -52,7 +52,12 @@ final class DuplicatesTests: XCTestCase {
             XCTAssertEqual(group.allocatedBytes, group.items.reduce(0) { $0 + $1.allocatedBytes })
         }
         let object = try JSONSerialization.jsonObject(with: Data(report.json.utf8)) as? [String: Any]
-        XCTAssertEqual(try XCTUnwrap(object).count, 3)
+        XCTAssertEqual(object?["skipped_packages"] as? Bool, true)
+        XCTAssertEqual(object?["skipped_cloud_items"] as? Bool, true)
+        let package = scanner.duplicates(scope: root + "/Example.app")
+        XCTAssertTrue(package.incomplete)
+        XCTAssertTrue(package.groups.isEmpty)
+        XCTAssertTrue(package.json.contains("\"skipped_packages\":true"))
         for word in ["pick", "token", "keeper", "saving", "secret", "matched_"] { XCTAssertFalse(report.json.contains(word)) }
         let excluded = scanner.duplicates(scope: root + "/private")
         XCTAssertTrue(excluded.groups.isEmpty)

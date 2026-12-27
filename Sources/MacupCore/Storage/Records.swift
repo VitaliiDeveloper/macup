@@ -30,12 +30,18 @@ struct StorageGroup {
 }
 
 struct StorageReport {
+    enum Skip: String, CaseIterable {
+        case packages = "Skipped packages such as apps."
+        case cloudItems = "Skipped cloud placeholders or items ending in .icloud."
+    }
+
     let scope: String
     var incomplete = false
     var groups: [StorageGroup] = []
     var matchedLogicalBytes: Int64?
     var matchedAllocatedBytes: Int64?
     var privateStateExcluded = false
+    var skipped = Set<Skip>()
 
     var json: String {
         var result = "{\"scope\":\"\(JSON.text(scope))\",\"incomplete\":\(incomplete || groups.contains(where: \.incomplete)),"
@@ -43,6 +49,8 @@ struct StorageReport {
         if let matchedLogicalBytes { result += ",\"matched_logical_bytes\":\(matchedLogicalBytes)" }
         if let matchedAllocatedBytes { result += ",\"matched_allocated_bytes\":\(matchedAllocatedBytes)" }
         if privateStateExcluded { result += ",\"private_state_excluded\":true" }
+        if skipped.contains(.packages) { result += ",\"skipped_packages\":true" }
+        if skipped.contains(.cloudItems) { result += ",\"skipped_cloud_items\":true" }
         return result + "}"
     }
 }

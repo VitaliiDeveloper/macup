@@ -44,6 +44,20 @@ final class StorageChangesTests: XCTestCase {
         XCTAssertEqual(second.groups[0].deltaBytes, 0)
     }
 
+    func testPackageGrowthStaysOutOfComparisons() throws {
+        let package = scope + "/Editor.app"
+        try files.createDirectory(atPath: package, withIntermediateDirectories: false)
+        let first = try scan(scope)
+        XCTAssertTrue(first.groups[0].baselineMissing)
+        try Data(repeating: 42, count: 8192).write(to: URL(fileURLWithPath: package + "/payload"))
+        let second = try scan(scope)
+        XCTAssertTrue(second.json.contains("\"skipped_packages\":true"))
+        XCTAssertTrue(second.privateStateExcluded)
+        XCTAssertEqual(second.groups[0].deltaBytes, 0)
+        XCTAssertTrue(second.groups[0].items.isEmpty)
+        XCTAssertTrue(try scan(package).incomplete)
+    }
+
     func testReplacedRootDoesNotInheritTheOriginalAllocation() throws {
         try Data(repeating: 42, count: 1_048_576).write(to: URL(fileURLWithPath: scope + "/file"))
         let original = try scan(scope)

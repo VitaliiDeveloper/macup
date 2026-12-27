@@ -29,6 +29,7 @@ Storage (use absolute paths without symbolic links)
   macup storage trash TOKEN [--token TOKEN]...
 
   Scan lists immediate contents, large files, old Downloads, installers and archives.
+  Scan and duplicates skip packages and cloud placeholders.
   With --changes, macup skips ~/Library/Application Support/macup and saves group totals there.
   Duplicates and apps only report findings. Allocated bytes may include shared blocks.
   Review creates a local key and private tokens that never expire. Review-app includes only
@@ -40,6 +41,7 @@ Options (combine with any run command)
   --level LEVEL      What clean/all may remove: safe (default), standard, aggressive
   --deep             Also scan the largest folders, Downloads and project build artifacts
                      (macup --deep on its own is a deep check)
+                     Counts local packages without listing their contents.
   --exclude-dir DIR  Skip this folder in a deep check. Repeat for more folders.
                      Scan exclusions do not protect files from cleanup.
   --skip a,b         Skip task ids for this run, e.g. --skip 'update.brew,clean.*'

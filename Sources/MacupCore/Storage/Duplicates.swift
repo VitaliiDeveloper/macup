@@ -58,7 +58,7 @@ extension StorageWalker {
 
         var sizes = [Int64: [DuplicateFile]]()
         var folder = "", ancestors = [ReviewedTrash.Identity]()
-        let status = walk(scope: scope) { item, info, _ in
+        let status = walk(scope: scope, skipped: { report.skipped.insert($0) }) { item, info, _ in
             guard info.st_mode & S_IFMT == S_IFREG else { return }
             let parent = Measure.parent(item.path)
             if ancestors.isEmpty || !folder.utf8.elementsEqual(parent.utf8) {
@@ -166,7 +166,7 @@ extension StorageWalker {
         for members in matches {
             var group = StorageGroup(group: "duplicates", scope: scope)
             for file in members {
-                if stopped() { return StorageReport(scope: scope, incomplete: true) }
+                if stopped() { return StorageReport(scope: scope, incomplete: true, skipped: report.skipped) }
                 guard let descriptor = file.openFile() else {
                     report.incomplete = true
                     continue
@@ -190,7 +190,7 @@ extension StorageWalker {
             if first.logicalBytes != second.logicalBytes { return first.logicalBytes > second.logicalBytes }
             return first.path.utf8.lexicographicallyPrecedes(second.path.utf8)
         }
-        if stopped() { return StorageReport(scope: scope, incomplete: true) }
+        if stopped() { return StorageReport(scope: scope, incomplete: true, skipped: report.skipped) }
         return report
     }
 }

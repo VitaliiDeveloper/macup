@@ -15,6 +15,13 @@ enum SelfUpdate {
             say(i18n.translate("This macup is part of an app, and the app updates it."))
             return 0
         }
+        if !context.arguments.json {
+            let brand = context.shell.capture(["sysctl", "-n", "machdep.cpu.brand_string"])
+            if brand.status == 0, brand.output.hasPrefix("Intel(R) ") {
+                let warning = i18n.translate("Warning: macup 3.8 and later do not support Intel Macs.")
+                try? FileHandle.standardError.write(contentsOf: Data((warning + "\n").utf8))
+            }
+        }
         // Homebrew owns that file, and the next brew upgrade would put its own version back
         if SelfPath.isHomebrew() {
             say(i18n.translate("macup was installed with Homebrew. Update it with: brew upgrade macup"))

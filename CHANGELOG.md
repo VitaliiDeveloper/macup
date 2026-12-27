@@ -3,6 +3,7 @@
 ## 3.8.0 — Unreleased
 
 - macup now supports only Apple silicon Macs (M1 or newer). The minimum stays at macOS 13 Ventura. The release archive stays universal for existing installers and updaters.
+- The 3.8 installer and `macup self-update` warn when they detect an Intel Mac. Older updaters cannot show this warning before upgrading to 3.8.
 - `macup check --deep` counts local packages such as apps without listing their contents. Standalone scans, comparisons and duplicate searches skip packages. Text and JSON flag skipped packages and cloud placeholders.
 - [Inspect a folder](docs/storage.md) with `macup storage scan`. See its largest entries, large files, installers and archives. Only scans of your home or `~/Downloads` list old downloads. These are direct entries in `~/Downloads` last modified at least 91 full days ago. If macup cannot open the folder, text explains the problem and omits the totals.
 - Add `--changes` to [compare disk use](docs/storage.md#compare-two-scans) across complete scans of the same folder with the same exclusions. Text shows increases and decreases in units such as KiB and MiB. JSON gives exact byte counts.

@@ -53,6 +53,9 @@ case "$lang" in en|uk|ru) ;; ua) lang=uk ;; *) lang=en ;; esac
 
 text(){ # message id
   case "$lang:$1" in
+  uk:intel)   echo "Увага! З версії 3.8 macup більше не підтримує Mac із процесором Intel." ;;
+  ru:intel)   echo "Внимание! С версии 3.8 macup больше не поддерживает Mac с процессором Intel." ;;
+  *:intel)    echo "Warning: macup 3.8 and later do not support Intel Macs." ;;
   uk:dl)      echo "Завантажую macup з github.com/$REPO" ;;
   ru:dl)      echo "Скачиваю macup с github.com/$REPO" ;;
   *:dl)       echo "Downloading macup from github.com/$REPO" ;;
@@ -167,6 +170,10 @@ if [ "$ASK_LANG" = 1 ]; then
 fi
 
 # ---------------------------------------------------------------- install
+# Under Rosetta, uname -m can say x86_64 on an Apple silicon Mac.
+if cpu_brand=$(sysctl -n machdep.cpu.brand_string 2>/dev/null) && [[ "$cpu_brand" = "Intel(R) "* ]]; then
+  text intel >&2
+fi
 mkdir -p "$BIN_DIR" || die "mkdir $BIN_DIR"
 BIN_DIR=$(cd "$BIN_DIR" && pwd) || die "$BIN_DIR"; TARGET="$BIN_DIR/macup"
 # next to the target, so installing is a rename: a macup that is running keeps its old file

@@ -111,6 +111,12 @@ cat >"$work/bin/sw_vers" <<'FAKE'
 #!/bin/bash
 echo "${FAKE_MACOS:-15.1}"
 FAKE
+cat >"$work/bin/sysctl" <<'FAKE'
+#!/bin/bash
+[ "$*" = "-n machdep.cpu.brand_string" ] || exit 1
+echo "${FAKE_CPU:-Apple M1}"
+exit "${FAKE_CPU_STATUS:-0}"
+FAKE
 cat >"$work/bin/launchctl" <<'FAKE'
 #!/bin/bash
 echo "$*" >>"$HOME/launchctl.log"
@@ -124,7 +130,7 @@ cat >"$work/bin/id" <<'FAKE'
 [ "$*" = -u ] && [ -n "${FAKE_UID:-}" ] && { echo "$FAKE_UID"; exit 0; }
 exec /usr/bin/id "$@"
 FAKE
-chmod +x "$work/bin/sw_vers" "$work/bin/launchctl" "$work/bin/id"
+chmod +x "$work/bin/sw_vers" "$work/bin/launchctl" "$work/bin/id" "$work/bin/sysctl"
 fake_binary(){ # VERSION PATH: stands in for the release binary; says its version, writes down every other run
   printf '#!/bin/bash\n[ "$1" = version ] && { echo "macup %s"; exit 0; }\necho "$0 $*" >>"$HOME/ran.log"\n' "$1" >"$2"; chmod 755 "$2"
 }
@@ -272,11 +278,14 @@ else echo "SKIP bootstrap with the real binary: none at $real"; fi
 grep -q 'MACUP_SYSROOT:-}/usr/local/bin/macup' install.sh || { echo "FAIL install.sh ignores MACUP_SYSROOT: not run, it would remove this Mac's own macup"; exit 1; }
 ihome="$work/inst"; mkdir -p "$ihome/.npm-global/bin" "$ihome/sys/usr/local/bin"; printf '\317\372\355\376\n# macup\nMACUP_VERSION="9.9.8"\n' >"$ihome/.npm-global/bin/macup"
 cp "$ihome/.npm-global/bin/macup" "$ihome/sys/usr/local/bin/macup"
-install_remote(){ env HOME="$ihome" TMPDIR="$ihome/" MACUP_PREFIX="$ihome/.local/bin" MACUP_SYSROOT="$ihome/sys" FAKE_MACOS=15.1 /bin/bash -s -- --yes --lang en "$@" <install.sh 2>&1; }
+install_script(){ env HOME="$ihome" TMPDIR="$ihome/" MACUP_PREFIX="$ihome/.local/bin" MACUP_SYSROOT="$ihome/sys" FAKE_MACOS=15.1 /bin/bash -s -- --yes --lang en "$@" <install.sh; }
+install_remote(){ install_script "$@" 2>&1; }
+intel="Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz"
+intel_notice='Warning: macup 3.8 and later do not support Intel Macs.'
 release_asset 9.9.9 "$work/asset/macup"; rm -rf "$FAKE_REMOTE/releases/v9.9.9"
 mkdir -p "$ihome/.local/bin"; cp "$work/macup-2.9.2" "$ihome/.local/bin/macup"
-: >"$FAKE_REMOTE/curl.log"; out=$(install_remote); rc=$?
-[ $rc = 1 ] && grep -q 'is not published yet' <<<"$out" && grep -q 'run the installer again in a few minutes' <<<"$out" && cmp -s "$ihome/.local/bin/macup" "$work/macup-2.9.2" \
+: >"$FAKE_REMOTE/curl.log"; out=$(FAKE_CPU="$intel" install_remote); rc=$?
+[ $rc = 1 ] && grep -qxF "$intel_notice" <<<"$out" && grep -q 'is not published yet' <<<"$out" && grep -q 'run the installer again in a few minutes' <<<"$out" && cmp -s "$ihome/.local/bin/macup" "$work/macup-2.9.2" \
   && ! grep -qE 'this run uses|run macup again|Finishing' <<<"$out" && ! grep -q v2.9.2 "$FAKE_REMOTE/curl.log" \
   && [ "$(ls -A "$ihome/.local/bin")" = macup ] && pass "install.sh before the release asset: says so, the copy installed before keeps working" || { fail "install.sh before the asset ($rc): $out"; ls -A "$ihome/.local/bin"; }
 release_asset 9.9.9 "$work/asset/macup"
@@ -346,7 +355,29 @@ if [ -f "$real" ]; then
   out=$(update); rc=$?
   [ $rc = 1 ] && [ "$out" = "Download failed: https://github.com/VitaliiDeveloper/macup/releases/download/v9.9.9/$asset_name" ] && kept \
     && pass "self-update (Swift): no release asset yet, nothing changed" || fail "self-update (Swift) before the asset ($rc): $out"
+  out=$(FAKE_CPU="$intel" update); rc=$?
+  [ $rc = 1 ] && grep -qxF "$intel_notice" <<<"$out" && grep -q '^Download failed:' <<<"$out" && kept \
+    && pass "self-update: the Intel notice preserves a failed download" || fail "self-update on Intel before the asset ($rc): $out"
   release_asset 9.9.9 "$work/asset/macup"
+  check_cpu_notice(){
+    local brand=$1 status=$2 language=$3 expected=$4
+    FAKE_CPU="$brand" FAKE_CPU_STATUS="$status" install_script --lang "$language" >"$work/install.out" 2>"$work/notice" \
+      && [ "$(cat "$work/notice")" = "$expected" ] && ! grep -q Intel "$work/install.out" && cmp -s "$ihome/.local/bin/macup" "$work/asset/macup" \
+      && pass "installer CPU notice ($brand, status $status, $language)" || fail "installer CPU notice ($brand, status $status, $language)"
+    sfresh
+    env HOME="$shome" MACUP_PATH=keep FAKE_CPU="$brand" FAKE_CPU_STATUS="$status" "$sbin/macup" self-update --lang "$language" </dev/null >"$work/update.out" 2>"$work/notice" \
+      && [ "$(cat "$work/notice")" = "$expected" ] && ! grep -q Intel "$work/update.out" && cmp -s "$sbin/macup" "$work/asset/macup" \
+      && pass "self-update CPU notice ($brand, status $status, $language)" || fail "self-update CPU notice ($brand, status $status, $language)"
+  }
+  check_cpu_notice "$intel" 0 en "$intel_notice"
+  check_cpu_notice "$intel" 0 uk 'Увага! З версії 3.8 macup більше не підтримує Mac із процесором Intel.'
+  check_cpu_notice "$intel" 0 ru 'Внимание! С версии 3.8 macup больше не поддерживает Mac с процессором Intel.'
+  check_cpu_notice "$intel" 1 en ''
+  check_cpu_notice "Apple M1" 0 en ''
+  check_cpu_notice "VirtualApple @ 2.50GHz" 0 en ''
+  sfresh
+  out=$(srun env FAKE_CPU="$intel" "$sbin/macup" self-update --json --events); rc=$?
+  [ $rc = 0 ] && [ "$out" = "macup updated: $current → 9.9.9" ] && pass "self-update: no CPU notice with --json --events" || fail "self-update --json --events ($rc): $out"
   out=$(update); rc=$?
   [ $rc = 0 ] && [ "$out" = "macup updated: $current → 9.9.9" ] && cmp -s "$sbin/macup" "$work/asset/macup" && [ "$(ls -A "$sbin")" = macup ] \
     && [ "$(urls)" = "main/macup v9.9.9/$asset_name.sha256 v9.9.9/$asset_name" ] && pass "self-update (Swift): the release asset, checked, renamed over the binary" || { fail "self-update (Swift) ($rc): $out"; urls; }

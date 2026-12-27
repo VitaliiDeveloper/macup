@@ -65,6 +65,8 @@ final class StorageAppsTests: AIChatsTestCase {
         XCTAssertEqual((json["apps"] as? [[String: Any]])?.first?["path"] as? String, app)
         XCTAssertEqual((json["apps"] as? [[String: Any]])?.first?["bundle_id"] as? String, "com.example.one")
         XCTAssertNil(json["selections"])
+        XCTAssertNil(json["incomplete_reason"])
+        XCTAssertNil(json["incomplete_path"])
         let text = report.text(I18n(lang: .uk, translations: ["Shared container": ["uk": "SHARED"]]))
         XCTAssertTrue(text.contains("SHARED"))
         XCTAssertTrue(text.contains(sibling))
@@ -215,7 +217,9 @@ final class StorageAppsTests: AIChatsTestCase {
         XCTAssertFalse(apps.inventory().incomplete)
         XCTAssertEqual(try apps.review(app: app, related: [cache]).map(\.path), [cache, app])
         write("processes", link + "\n")
-        XCTAssertEqual(apps.inventory().incompletePath, link)
+        let running = apps.inventory()
+        XCTAssertEqual(running.incompletePath, link)
+        XCTAssertEqual(running.incompleteReason, .runningLink)
         write("processes", "")
         for target in [home + "/Library/Documentation", home + "/Missing"] {
             XCTAssertEqual(unlink(link), 0)
@@ -535,6 +539,8 @@ final class StorageAppsTests: AIChatsTestCase {
         XCTAssertEqual(unlink(home + "/bin/ps"), 0)
         let report = apps.inventory()
         XCTAssertTrue(report.incomplete)
+        XCTAssertEqual(report.incompleteReason, .processesUnavailable)
+        XCTAssertNil(report.incompletePath)
         XCTAssertNil(report.apps.first?.running)
         XCTAssertThrowsError(try apps.review(app: app)) {
             XCTAssertEqual($0 as? AppInventory.Refusal, .incomplete)
@@ -618,6 +624,44 @@ final class StorageAppsTests: AIChatsTestCase {
         XCTAssertEqual(apps.inventory().apps.first?.uninstallers, [path])
         XCTAssertEqual(consume(selection).reason, "app_refused")
         XCTAssertTrue(exists(app))
+    }
+
+    func testInventoryReportsOnlyFirstFailureAndQuotesItsPath() throws {
+        let name = "Odd \"name\"\t\n\u{1b}[2J\u{9b}2J\u{202e}\u{2028}雪.app"
+        let path = root + "/Utilities/" + name
+        write(path)
+        write(root + "/Utilities/Z.app")
+        XCTAssertEqual(unlink(home + "/bin/ps"), 0)
+        let report = apps.inventory()
+        XCTAssertTrue(report.incomplete)
+        XCTAssertFalse(report.apps.flatMap(\.related).contains(where: \.selectable))
+        let output = try report.json()
+        XCTAssertFalse(output.contains { $0.isNewline })
+        XCTAssertFalse(output.contains("\u{9b}"))
+        XCTAssertFalse(output.contains("\u{202e}"))
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(output.utf8)) as? [String: Any])
+        XCTAssertEqual(json["incomplete_reason"] as? String, "unverified")
+        XCTAssertEqual(json["incomplete_path"] as? String, path)
+        let text = report.text(I18n(lang: .en, translations: [:]))
+        XCTAssertTrue(text.contains("\"\(root)/Utilities/Odd \\\"name\\\"\\t\\n\\u001b[2J\\u009b2J\\u202e\\u2028雪.app\""))
+        XCTAssertFalse(text.contains("Z.app"))
+        XCTAssertFalse(exists(service.env.stateDir))
+    }
+
+    func testInventoryIdentifiesBadBundleServiceAndMissingHelperMetadata() throws {
+        let invalid = root + "/Invalid.app"
+        folder("Apps/Invalid.app")
+        XCTAssertEqual(apps.inventory().incompletePath, invalid + "/Contents/Info.plist")
+        XCTAssertEqual(rmdir(invalid), 0)
+        let daemon = home + "/SystemLibrary/LaunchDaemons/invalid.plist"
+        write(daemon, "private data")
+        let report = apps.inventory()
+        XCTAssertEqual(report.incompletePath, daemon)
+        XCTAssertFalse(try report.json().contains("private data"))
+        XCTAssertEqual(unlink(daemon), 0)
+        let helper = app + "/Contents/XPCServices/Missing.xpc"
+        write(helper + "/other")
+        XCTAssertEqual(apps.inventory().incompletePath, helper)
     }
 
     func testUnreadableSupportFolderBlocksOnlyTheAppsItMayBelongTo() throws {

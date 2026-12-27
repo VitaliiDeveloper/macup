@@ -342,6 +342,9 @@ app = apps / "Canvas.app"
 studio_app = apps / "Studio.app"
 system_apps = work / "Applications"
 system_apps.mkdir()
+env["MACUP_APPS"] = ":"
+missing_roots = storage("apps", status=3)
+assert missing_roots["incomplete_reason"] == "no_roots" and "incomplete_path" not in missing_roots
 env["MACUP_APPS"] = f"{system_apps}:{apps}"
 safari = work / "System/Cryptexes/App/System/Applications/Safari.app"
 cache = library / "Caches/com.example.canvas"
@@ -360,6 +363,7 @@ for folder in (cache, shared):
     (folder / "data").write_bytes(b"keep")
 inventory = storage("apps")
 assert not inventory["incomplete"] and not inventory["skipped_linked_folders"] and "token" not in json.dumps(inventory)
+assert "incomplete_reason" not in inventory and "incomplete_path" not in inventory
 canvas, studio = inventory["apps"]
 assert canvas["path"] == str(app) and studio["path"] == str(studio_app)
 assert [item["path"] for item in canvas["related"] if item["selectable"]] == [str(cache)]
@@ -372,15 +376,20 @@ for name, reason in (("_MASReceipt", "protected"), ("Library/LaunchDaemons", "pr
     run("storage", "review-app", app, status=3, refusal=reason)
     marker.rmdir()
 processes.write_text("")
-run("storage", "review-app", app, "--json", status=3, refusal="app inventory is incomplete")
+assert storage("apps", status=3)["incomplete_reason"] == "processes_unavailable"
+for language, reason in (("en", "Could not check which apps"), ("uk", "які програми запущені"), ("ru", "какие приложения запущены")):
+    assert reason in run("storage", "apps", "--lang", language, status=3)
+    run("storage", "review-app", app, "--lang", language, "--json", status=3, refusal="macup storage apps")
 processes.write_text("/sbin/launchd\n")
-invalid = apps / 'Broken\n"App".app'
+controls = "\u009b\u202e\u2028"
+invalid = apps / f'Broken\n{controls}"App".app'
 invalid.mkdir()
 metadata = invalid / "Contents/Info.plist"
 partial = storage("apps", status=3)
 assert partial["incomplete"] and partial["incomplete_path"] == str(metadata)
 for language, reason in (("en", "Could not verify"), ("uk", "Не вдалося перевірити"), ("ru", "Не удалось проверить")):
-    detail = f"{reason} {json.dumps(str(metadata), ensure_ascii=False)}."
+    quoted = json.dumps(str(metadata), ensure_ascii=False).replace(controls, r"\u009b\u202e\u2028")
+    detail = f"{reason} {quoted}."
     assert detail in run("--lang", language, "storage", "apps", "--no-color", status=3)
     run("--lang", language, "storage", "review-app", app, "--json", status=3, refusal=detail)
 invalid.rmdir()
@@ -393,6 +402,13 @@ assert not inventory["incomplete"] and inventory["skipped_linked_folders"] == [s
 assert [Path(entry["path"]) for entry in inventory["apps"]] == [app, studio_app]
 assert not any(item["selectable"] for entry in inventory["apps"] for item in entry["related"])
 assert f'Skipped linked folder "{linked}"' in run("storage", "apps", "--no-color")
+processes.write_text(f"/{linked}/Contents/MacOS/Safari\n")
+running = storage("apps", status=3)
+assert running["incomplete_reason"] == "running_link" and running["incomplete_path"] == str(linked)
+message = f'A running process uses the link "{linked}".'
+assert message in run("storage", "apps", status=3)
+run("storage", "review-app", app, "--json", status=3, refusal=message)
+processes.write_text("/sbin/launchd\n")
 assert storage("review-app", linked, status=3) == {"selections": []}
 run("storage", "review-app", app, "--related", cache, "--json", status=3, refusal="related data")
 refusal, = storage("trash", cache_token, status=3)["outcomes"]

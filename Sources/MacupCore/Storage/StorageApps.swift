@@ -27,7 +27,7 @@ struct StorageApps {
         let owner = movingApp ? item.currentPath : item.app
         guard Leftovers.same(item.scope, Measure.parent(item.originalPath)) else { throw Refusal.unverified }
         let report = inventory(moving: item)
-        if let path = report.incompletePath { throw AppInventory.UnverifiedPath(path: path) }
+        if let issue = report.issue { throw issue }
         guard !report.incomplete else { throw Refusal.incomplete }
         guard let app = report.apps.first(where: { Leftovers.same($0.path, item.app) }) else { throw Refusal.unverified }
         if let path = app.unverifiedPath { throw AppInventory.UnverifiedPath(path: path) }
@@ -37,7 +37,7 @@ struct StorageApps {
         guard let files = try? AppFiles(device: ReviewedTrash.Directory(env.home).info.st_dev),
               let commands = try? processes() else { throw Refusal.incomplete }
         guard !running(app, at: owner, processes: commands) else { throw Refusal.running }
-        if let path = runningLink(report, processes: commands) { throw AppInventory.UnverifiedPath(path: path) }
+        if let path = runningLink(report, processes: commands) { throw AppInventory.UnverifiedPath(path: path, reason: .runningLink) }
         guard var evidence = try? files.evidence(owner, moving: movingApp, bundle: true) else { throw Refusal.unverified }
         if !movingApp {
             guard let related = try? files.evidence(item.currentPath, moving: true, bundle: false) else { throw Refusal.related }
@@ -126,8 +126,9 @@ struct StorageApps {
             if let movedApp { paths.insert(movedApp.app) }
             report.skippedLinkedFolders = linkedApps.sorted(by: Names.codePointOrder)
             let commands = try? processes()
-            if commands == nil || roots.isEmpty { report.incomplete = true }
-            if let commands, let path = runningLink(report, processes: commands) { report.markIncomplete(at: path) }
+            if roots.isEmpty { report.markIncomplete(reason: .noRoots) }
+            if commands == nil { report.markIncomplete(reason: .processesUnavailable) }
+            if let commands, let path = runningLink(report, processes: commands) { report.markIncomplete(at: path, reason: .runningLink) }
             for path in paths.sorted(by: Names.codePointOrder) {
                 let current = movedApp.flatMap { Leftovers.same($0.app, path) ? $0.currentPath : nil } ?? path
                 do {

@@ -5,7 +5,11 @@ struct AppInventory: Encodable {
         let path: String
 
         func message(_ i18n: I18n) -> String {
-            i18n.format("The app inventory is incomplete. Could not verify %s.", JSON.quoted(path))
+            // macOS privacy protection answers EPERM where ordinary permissions answer EACCES.
+            if access(path, R_OK) != 0, errno == EPERM {
+                return i18n.translate(Refusal.incomplete.rawValue) + " " + i18n.format(Leftovers.unreadable, JSON.quoted(path))
+            }
+            return i18n.format("The app inventory is incomplete. Could not verify %s.", JSON.quoted(path))
         }
     }
 
@@ -36,9 +40,11 @@ struct AppInventory: Encodable {
         var privilegedServices = [String]()
         var uninstallers = [String]()
         var related = [Related]()
+        var unverifiedPath: String?
 
         var refusal: Refusal? {
             if protected { return .protected }
+            if unverifiedPath != nil { return .incomplete }
             guard let running else { return .incomplete }
             if running { return .running }
             if !privilegedServices.isEmpty { return .service }

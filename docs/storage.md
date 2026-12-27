@@ -152,7 +152,9 @@ This reads app metadata, related Library locations, service definitions and the 
 
 macup lists `.app` symbolic links as skipped folders at all three levels it checks, including subfolders such as `/Applications/Utilities`. It skips broken links too. It never follows these shortcuts to find apps or offers to move them. You can still review another supported app on its own.
 
-When checking system services, macup can resolve links in a service path. If the running process list shows a linked app path, the inventory is incomplete and review stops. When a file or folder prevents a complete inventory, macup names the first such path it finds.
+When checking system services, macup can resolve links in a service path. If the running process list shows a linked app path, the inventory is incomplete and review stops. When a file or folder prevents a complete inventory, macup names the first such path it finds. If macOS privacy settings block it, macup suggests Full Disk Access for your terminal.
+
+An unreadable vendor folder in `Application Support` stops review only for the apps it may belong to. You can still review the others.
 
 **A skipped app link blocks all related data moves.** On Macs where the built-in `/Applications/Safari.app` is a symbolic link, that link alone is enough. macup cannot tell which caches or preferences the linked app might share. It skips the extra ownership check, shows related data for reference only and refuses earlier tokens for that data while the link is present.
 

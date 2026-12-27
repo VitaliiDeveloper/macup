@@ -30,6 +30,7 @@ struct StorageApps {
         if let path = report.incompletePath { throw AppInventory.UnverifiedPath(path: path) }
         guard !report.incomplete else { throw Refusal.incomplete }
         guard let app = report.apps.first(where: { Leftovers.same($0.path, item.app) }) else { throw Refusal.unverified }
+        if let path = app.unverifiedPath { throw AppInventory.UnverifiedPath(path: path) }
         if let refusal = app.refusal { throw refusal }
         guard movingApp || app.related.contains(where: { $0.selectable && Leftovers.same($0.path, item.originalPath) })
         else { throw Refusal.related }
@@ -75,7 +76,11 @@ struct StorageApps {
         }
     }
 
-    func inventory() -> AppInventory { inventory(moving: nil) }
+    func inventory() -> AppInventory {
+        var report = inventory(moving: nil)
+        if let path = report.apps.lazy.compactMap(\.unverifiedPath).first { report.markIncomplete(at: path) }
+        return report
+    }
 
     private func inventory(moving item: ReviewedTrash.AppItem?) -> AppInventory {
         var report = AppInventory()
@@ -238,11 +243,14 @@ struct StorageApps {
             let title = Leftovers.lc(String(Leftovers.basename(app.path).dropLast(4)))
             let names = Set([title, Leftovers.lastComponent(app.vendor), app.vendor, Leftovers.lc(app.bundleID)])
             for path in names.flatMap({ support[$0] ?? [] }).sorted(by: Names.codePointOrder) {
-                let entry = try files.stamp(path)
-                guard entry.mode & S_IFMT == S_IFDIR else { continue }
-                let names = try files.checking(path) { try files.names(files.directory(path)) }
-                for name in names where name.lowercased().contains("uninstall") {
-                    report.apps[index].uninstallers.append(path + "/" + name)
+                do {
+                    guard try files.stamp(path).mode & S_IFMT == S_IFDIR else { continue }
+                    for name in try files.names(files.directory(path)) where name.lowercased().contains("uninstall") {
+                        report.apps[index].uninstallers.append(path + "/" + name)
+                    }
+                } catch {
+                    // Only the apps this folder may belong to depend on its contents.
+                    report.apps[index].unverifiedPath = report.apps[index].unverifiedPath ?? path
                 }
             }
         }

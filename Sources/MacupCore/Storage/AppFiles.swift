@@ -75,7 +75,7 @@ struct AppFiles {
                 throw Failure.unavailable
             }
             let folder = Leftovers.basename(path).lowercased()
-            let app = folder.hasSuffix(".app") ? path : enclosingApp
+            let app = enclosingApp ?? (folder.hasSuffix(".app") ? path : nil)
             let client = isClient(folder)
             if client { unidentified.insert(path) }
             try entries(file) { name, type in
@@ -90,10 +90,10 @@ struct AppFiles {
                 }
                 if link {
                     let child = path + "/" + name
-                    guard let app, !processes.contains(child.lowercased()) else { throw AppInventory.UnverifiedPath(path: child) }
+                    guard let app else { throw AppInventory.UnverifiedPath(path: child) }
                     let lower = name.lowercased()
                     let needsDirectory = isClient(lower) || clientFolders.contains(lower)
-                    if needsDirectory || clientFolders.contains(folder) {
+                    if needsDirectory || clientFolders.contains(folder) || processes.contains(child.lowercased()) {
                         try checking(child) {
                             let target = try linkedTarget(name, in: path, descriptor: file, app: app, needsDirectory: needsDirectory)
                             let destination = Leftovers.basename(target).lowercased()

@@ -349,14 +349,34 @@ final class StorageAppsTests: AIChatsTestCase {
         XCTAssertThrowsError(try apps.review(app: host))
         let selection = try apps.review(app: app, related: [cache])[0]
         write("processes", framework + "/XPCServices/Agent.xpc/Contents/MacOS/Agent\n")
-        XCTAssertTrue(apps.inventory().incomplete)
-        XCTAssertEqual(consume(selection).reason, "app_refused")
+        let running = apps.inventory()
+        XCTAssertFalse(running.incomplete)
+        XCTAssertEqual(running.apps.first { $0.path == host }?.running, true)
+        XCTAssertEqual(try apps.review(app: app, related: [cache]).map(\.path), [cache, app])
         write("processes", "")
         try install(service, id: "com.example.one")
         XCTAssertFalse(apps.inventory().incomplete)
         XCTAssertThrowsError(try apps.review(app: app, related: [cache]))
         XCTAssertEqual(consume(selection).reason, "app_refused")
         XCTAssertTrue(exists(cache))
+    }
+
+    func testNestedAppLinksMayReachTheirOutermostAppOnly() throws {
+        let host = root + "/Host.app"
+        let nested = host + "/Contents/Applications/Nested.app"
+        let link = nested + "/Contents/SystemFrameworks"
+        try install(host, id: "org.test.host")
+        try install(nested, id: "org.test.nested")
+        write(host + "/Contents/SystemFrameworks/file")
+        XCTAssertEqual(symlink("../../../SystemFrameworks", link), 0)
+        XCTAssertFalse(apps.inventory().incomplete)
+        XCTAssertEqual(try apps.review(app: app, related: [cache]).map(\.path), [cache, app])
+        try install(nested + "/Contents/Helper.app", id: "com.example.one")
+        XCTAssertThrowsError(try apps.review(app: app, related: [cache]))
+        XCTAssertEqual(unlink(link), 0)
+        folder("Apps/SystemFrameworks")
+        XCTAssertEqual(symlink("../../../../../SystemFrameworks", link), 0)
+        XCTAssertEqual(apps.inventory().incompletePath, link)
     }
 
     func testUntrustedFrameworkLinksCannotEstablishOwnership() throws {
@@ -569,6 +589,27 @@ final class StorageAppsTests: AIChatsTestCase {
         XCTAssertEqual(apps.inventory().apps.first?.uninstallers, [path])
         XCTAssertEqual(consume(selection).reason, "app_refused")
         XCTAssertTrue(exists(app))
+    }
+
+    func testUnreadableSupportFolderBlocksOnlyTheAppsItMayBelongTo() throws {
+        let other = root + "/Other.app"
+        let locked = home + "/Library/Application Support/Other"
+        try install(other, id: "org.test.product")
+        let selection = try apps.review(app: other)[0]
+        write(locked + "/Uninstall.tool")
+        XCTAssertEqual(chmod(locked, 0), 0)
+        defer { XCTAssertEqual(chmod(locked, 0o700), 0) }
+        let report = apps.inventory()
+        XCTAssertTrue(report.incomplete)
+        XCTAssertEqual(report.incompletePath, locked)
+        XCTAssertEqual(report.apps.map(\.unverifiedPath), [nil, locked])
+        XCTAssertEqual(report.apps.first?.related.filter(\.selectable).map(\.path), [cache, settings])
+        XCTAssertThrowsError(try apps.review(app: other)) {
+            XCTAssertEqual(($0 as? AppInventory.UnverifiedPath)?.path, locked)
+        }
+        XCTAssertEqual(consume(selection).reason, "app_refused")
+        XCTAssertTrue(exists(other))
+        for selection in try apps.review(app: app, related: [cache]) { XCTAssertEqual(consume(selection).result, "trashed") }
     }
 
     func testLaunchDaemonProgramAliasesBlockReviewAndConsumption() throws {

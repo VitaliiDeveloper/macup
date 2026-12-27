@@ -83,7 +83,7 @@ Before retrying, inspect `macup history --json`, compare the mode and contents o
 | `updates.sources` | for each source `state`: `ok`, `offline`, `unavailable`, or `off` when the check was told to leave it out. Empty in a check without any updates |
 | `updates.not_compared` | names of apps whose newest version could not be found out: from the App Store, and those that update themselves |
 | `updates.apps` | every app in the apps folders: `name`, `path`, `id`, `version`, `origin` (`app_store`, `homebrew`, `apple`, `own`). Those of `own` also have `state` (`outdated`, `current`, `unknown`), with `to` and `via`, or the `reason` of an `unknown`, [below](#details). Empty when the run did not look at them |
-| `unseen` | what macOS hid for want of Full Disk Access: `trash`, `time_machine` |
+| `unseen` | macup could not list the Trash (`trash`), or `tmutil latestbackup` returned no `YYYY-MM-DD` text on stdout (`time_machine`). Missing Full Disk Access is one possible cause. |
 | `cleanable[].name` | the app it belongs to; empty for logs, thumbnails and the Trash |
 | `outcomes[].kb`, `.action` | what that item freed, or moved to the Trash |
 | `outcomes[].reason` | why it stayed: `open`, `not_allowed`, `outside` (macup never deletes there) or `failed`. A `partial` item can carry `outside` when only what macup never deletes stayed, or `not_allowed` when macOS would not let macup empty a folder (a root-owned file in the Trash); its `kb` is what went |
@@ -113,7 +113,7 @@ A group can return `failed` and `kb: 0` even if an earlier file in the group rea
 - A field without a value is left out, not sent empty: `from`, `to`, `path` and `via` of an update, `id` and `version` of an app, `action` of a `gone` item, `reason` and `detail` when there is none.
 - `crashes` is always `ok`; its `names` are the apps that crashed 3 or more times in the last 7 days.
 - `startup_orphans.names` has each app once, however many launch agents it left.
-- `time_machine` is `warn` with no values when `tmutil destinationinfo` fails or names no destination. It is `unknown`, and `unseen` has `time_machine`, when `tmutil latestbackup` shows no latest backup (it failed or printed none). When either `tmutil` question gets no answer within its time limit, it is `unknown` with no values and without `unseen`.
+- If either `tmutil` call times out or exits 124, `time_machine` is `unknown` with no values and stays out of `unseen`. Otherwise, a nonzero exit from `tmutil destinationinfo` or missing `Name` on stdout gives `warn` with no values. Once a destination is reported, macup takes the last `YYYY-MM-DD` pattern on stdout from `tmutil latestbackup`, even on a nonzero exit. It checks only the format, so `2026-99-99` matches. With no match, the state is `unknown` with no values and `unseen` includes `time_machine`.
 - `disk` is `unknown` with no values when `df` gives no free or total size (`df` has no time limit).
 - `battery` is left out when `pmset -g batt` fails or shows no internal battery (a Mac without one). It is `unknown` with no values when `system_profiler` gets no answer within its time limit; when it answers without a cycle count or a maximum capacity, that value is left out.
 - `newer_macup` is empty when macup runs from inside an app bundle: that app updates it.

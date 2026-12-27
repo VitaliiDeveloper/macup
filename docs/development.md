@@ -45,7 +45,7 @@ Building needs Xcode 16 or later, or its Command Line Tools.
 
 ### Check a disposable profile
 
-After the smoke tests, the hosted macOS suite checks the runner's home and logs only group names, exit codes, item counts and timings. It also runs `storage apps --json` on the default Applications folders. The inventory must be complete and include at least one real app bundle. The check compares file metadata in macup's settings, state, cache and log folders before and after the inventory. It logs only the app command's exit code, `incomplete` flag and counts. CI does not establish whether the runner has Full Disk Access.
+After the smoke tests, the hosted macOS suite checks the runner's home and logs only group names, exit codes, item counts and timings. It also runs `storage apps --json` on the default Applications folders. The inventory must be complete and include at least one real app bundle. The check compares file metadata in macup's settings, state, cache and log folders before and after the inventory. It logs only the app command's exit code, `incomplete` flag and counts. If the inventory is incomplete, it also logs `incomplete_path` from the disposable runner. CI does not establish whether the runner has Full Disk Access.
 
 Before publication, run these commands in two disposable macOS environments, one with and one without Full Disk Access for the terminal. Use fresh accounts with sample files, no personal data and no scheduled task. Leave the existing permissions alone. Keep the output private.
 

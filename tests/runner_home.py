@@ -110,6 +110,8 @@ def inspect_apps():
     unidentified = sum(not app["bundle_id"] for app in apps)
     print(f"apps exit={status} incomplete={str(partial).lower()} items={len(apps)} "
           f"unidentified={unidentified} skipped_links={len(links)}")
+    if partial:
+        print(f"apps incomplete_path={json.dumps(report.get('incomplete_path'))}")
     assert apps and not partial and not unidentified
     roots = (Path("/Applications"), home / "Applications")
     for app in apps:

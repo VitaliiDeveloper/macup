@@ -72,7 +72,9 @@ Moving that copy out gave `-4096` on the next scan. That only means the folder s
 
 `--changes` saves [local totals](configuration.md#files-macup-makes) in `~/Library/Application Support/macup` and skips that entire folder, including history and review state, when scanning. An ordinary scan includes that folder when in scope. Each comparison uses uncapped allocated bytes, group name, measurement method, scan and group paths, directory identities and the set of exclusion paths. A replaced folder, changed scope or evicted sample can give a new starting point.
 
-Only complete measurements advance comparisons. Missing or excluded Downloads cannot supply its own baseline. A failed write or lock timeout can leave partial output, state folders or a temporary file. Check permissions before retrying. The private file stores hashes and counts, without a path list. Someone with access could test guesses. Concurrent updates follow lock order. The wait for the comparison lock is limited to two seconds.
+**A partial scan shows no change figures and keeps the last complete measurement.** Retry once the folder is readable and quiet. If your home folder keeps changing, scan a smaller folder such as Downloads or exclude the busy folder. Repeat with the same scope and exclusions to build a separate comparison.
+
+Missing or excluded Downloads cannot supply its own baseline. A failed write or lock timeout can leave partial output, state folders or a temporary file. Check permissions before retrying. The private file stores hashes and counts, without a path list. Someone with access could test guesses. Concurrent updates follow lock order. The wait for the comparison lock is limited to two seconds.
 
 ## Find exact duplicates
 
@@ -110,7 +112,9 @@ The check still queries update services, can refresh local caches, writes a new 
 | `large_files` | First 10 matches over 1 GiB anywhere in Downloads, in traversal order. Larger files can appear later and be omitted |
 | `project_artifacts` | Largest 8 outer build folders under [project_dirs](configuration.md), including configured roots outside home |
 
-Rankings and displayed sizes use allocation. The deep text rounds up to whole KiB first and displays decimal KB, MB or GB. The “1 GB” heading uses the 1 GiB file length test. Totals precede display limits. Build folders include `node_modules`, `Pods`, `.build`, `.dart_tool`, `DerivedData`, `.next`, `.venv`, Rust or Maven `target` and Gradle `build`. macup checks the root itself and up to six levels below it. Nested artifacts contribute to their outer folder. Missing default project roots are normal. A partial home scan marks every group incomplete. An inaccessible separate project root can affect just the build group.
+Rankings and displayed sizes use allocation. The deep text rounds up to whole KiB first and displays decimal KB, MB or GB. The “1 GB” heading uses the 1 GiB file length test. Totals precede display limits. Build folders include `node_modules`, `Pods`, `.build`, `.dart_tool`, `DerivedData`, `.next`, `.venv`, Rust or Maven `target` and Gradle `build`. macup checks the root itself and up to six levels below it. Nested artifacts contribute to their outer folder. Missing default project roots are normal.
+
+A partial deep scan adds one failed step and exits 3. Check `incomplete` on the [JSON report and each group](scripting.md#storage-results). With the default project folders, a blocked folder under `~/Library/Caches` affects only `home`. A problem in Downloads also affects both Downloads groups. A separate project folder can affect just `project_artifacts`. A blocked parent or a timeout can leave several groups incomplete.
 
 ## Review a file
 

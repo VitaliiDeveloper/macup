@@ -81,13 +81,19 @@ struct ScanExclusions {
     }
 
     func excludes(_ path: String) -> Bool {
+        exclusion(of: path) ?? true
+    }
+
+    // Access checks fail closed. Only a confirmed exclusion can explain a missing measurement.
+    func exclusion(of path: String) -> Bool? {
         guard !directories.isEmpty else { return false }
-        guard Self.valid(path) else { return true }
+        guard Self.valid(path) else { return nil }
         var parent = open("/", Self.flags)
-        guard parent >= 0 else { return true }
+        guard parent >= 0 else { return nil }
         defer { close(parent) }
         var info = stat()
-        guard fstat(parent, &info) == 0, !excludes(info) else { return true }
+        guard fstat(parent, &info) == 0 else { return nil }
+        if excludes(info) { return true }
         let components = path.utf8.split(separator: UInt8(ascii: "/"))
         var prefix = "/"
         for component in components.dropLast() {
@@ -96,14 +102,16 @@ struct ScanExclusions {
             if excludes(name, in: info, prefix: prefix) { return true }
             prefix += name + "/"
             let child = openat(parent, name, Self.flags)
-            guard child >= 0 else { return true }
+            guard child >= 0 else { return nil }
             close(parent)
             parent = child
-            guard fstat(parent, &info) == 0, !excludes(info) else { return true }
+            guard fstat(parent, &info) == 0 else { return nil }
+            if excludes(info) { return true }
         }
         guard let leaf = components.last else { return false }
         let name = String(decoding: leaf, as: UTF8.self)
-        guard !excludes(name, in: info, prefix: prefix), fstatat(parent, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { return true }
+        if excludes(name, in: info, prefix: prefix) { return true }
+        guard fstatat(parent, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { return nil }
         return info.st_mode & S_IFMT == S_IFLNK || excludes(info)
     }
 }

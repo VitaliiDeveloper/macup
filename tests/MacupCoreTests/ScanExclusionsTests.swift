@@ -30,6 +30,16 @@ final class ScanExclusionsTests: XCTestCase {
         }
     }
 
+    func testLookupFailuresStillFailClosed() throws {
+        let exclusions = try ScanExclusions(paths: [root + "/private"])
+        XCTAssertEqual(exclusions.exclusion(of: root + "/private/child"), true)
+        XCTAssertEqual(exclusions.exclusion(of: root + "/private2"), false)
+        for path in ["relative", root + "/missing", root + "/alias/child"] {
+            XCTAssertNil(exclusions.exclusion(of: path), path)
+            XCTAssertTrue(exclusions.excludes(path), path)
+        }
+    }
+
     func testInvalidDirectories() {
         for path in ["", ".", "relative", root + "/missing", root + "\0suffix", root + "/private/child/file",
                      root + "/alias", root + "/alias/child", root + "/private/../private2"] {

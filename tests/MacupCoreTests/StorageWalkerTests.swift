@@ -347,6 +347,29 @@ final class StorageWalkerTests: XCTestCase {
         XCTAssertEqual(report.groups.first?.items.count, 0)
     }
 
+    func testDeepWalkReportsTheChangedDirectoryAndTimesOutAtTheRoot() throws {
+        try directory("busy")
+        try file("busy/first")
+        let folder = root + "/busy"
+        try files.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_600_000_000)], ofItemAtPath: folder)
+        var failed = Set<String>()
+        let changed = try walker().walk(scope: root, deep: true, skipped: { _ in }, failed: { failed.insert($0) },
+                                        directory: { _, _ in .descend }) { item, _, _, _ in
+            if item.path == folder + "/first" { XCTAssertEqual(unlink(item.path), 0) }
+        }
+        XCTAssertEqual(changed, .incomplete)
+        XCTAssertEqual(failed, [folder])
+
+        failed.removeAll()
+        let timedOut = try walker(seconds: 1).walk(scope: root, deep: true, skipped: { _ in }, failed: { failed.insert($0) },
+                                                   directory: { _, depth in
+            if depth == 1 { Thread.sleep(forTimeInterval: 1.05) }
+            return .descend
+        }) { _, _, _, _ in XCTFail("Published a timed-out directory") }
+        XCTAssertEqual(timedOut, .incomplete)
+        XCTAssertEqual(failed, [root])
+    }
+
     func testTimeoutStopsBetweenEntries() throws {
         try file("first")
         try file("second")

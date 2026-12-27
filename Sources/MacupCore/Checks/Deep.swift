@@ -10,13 +10,21 @@ extension Checks {
         out.step("Measuring your home folder (can take a few minutes)")
         let exclusions = exclusions ?? (try! ScanExclusions(paths: []))
         let walker = StorageWalker(exclusions: exclusions, seconds: run.log.stepSeconds)
-        let roots = run.safePaths.configuredProjectRoots().compactMap(deepPath).filter { root in
+        var unresolved = (support: false, downloads: false, projects: false)
+        func resolve(_ path: String, uncertain: inout Bool) -> String? {
+            deepPath(path) {
+                if exclusions.exclusion(of: $0) != true { uncertain = true }
+            }
+        }
+        let roots = run.safePaths.configuredProjectRoots().compactMap { path in
+            resolve(path, uncertain: &unresolved.projects)
+        }.filter { root in
             !Env.namesRoot(root) && !Bash.starts(home + "/", root + "/")
         }
         let supportPath = home + "/Library/Application Support", downloadsPath = home + "/Downloads"
         var largest = StorageGroup(group: "home", scope: home)
-        var support = StorageGroup(group: "application_support", scope: deepPath(supportPath) ?? supportPath)
-        var old = StorageGroup(group: "old_downloads", scope: deepPath(downloadsPath) ?? downloadsPath)
+        var support = StorageGroup(group: "application_support", scope: resolve(supportPath, uncertain: &unresolved.support) ?? supportPath)
+        var old = StorageGroup(group: "old_downloads", scope: resolve(downloadsPath, uncertain: &unresolved.downloads) ?? downloadsPath)
         var large = StorageGroup(group: "large_files", scope: old.scope)
         var artifacts = StorageGroup(group: "project_artifacts", scope: home)
         let cutoff = StorageItem.oldDownloadsCutoff(now: Int64(time(nil)))
@@ -34,7 +42,24 @@ extension Checks {
         for scope in scopes {
             let scanningHome = scope == home
             var artifactDepth: Int?
-            let status = walker.walk(scope: scope, deep: true, skipped: { report.skipped.insert($0) }, directory: { path, depth in
+            func failed(_ path: String) {
+                guard scanningHome else {
+                    artifacts.incomplete = true
+                    return
+                }
+                largest.incomplete = true
+                let prefix = path + "/"
+                func overlaps(_ root: String) -> Bool {
+                    Bash.starts(prefix, root + "/") || Bash.starts(root + "/", prefix)
+                }
+                if unresolved.support || overlaps(support.scope) { support.incomplete = true }
+                if unresolved.downloads || overlaps(old.scope) {
+                    old.incomplete = true
+                    large.incomplete = true
+                }
+                if unresolved.projects || path.utf8.elementsEqual(home.utf8) || roots.contains(where: overlaps) { artifacts.incomplete = true }
+            }
+            _ = walker.walk(scope: scope, deep: true, skipped: { report.skipped.insert($0) }, failed: failed, directory: { path, depth in
                 if scanningHome && depth == 0 { return .descend }
                 if !unvisitedRoots.isEmpty { unvisitedRoots.remove(path) }
                 if let artifactDepth, depth > artifactDepth { return .descend }
@@ -81,15 +106,6 @@ extension Checks {
                     large.appendMatch(entry, limit: 10)
                 }
             }
-            if status.incomplete {
-                artifacts.incomplete = true
-                if scanningHome {
-                    largest.incomplete = true
-                    support.incomplete = true
-                    old.incomplete = true
-                    large.incomplete = true
-                }
-            }
         }
         report.groups = [largest, support, old, large, artifacts]
         report.incomplete = report.groups.contains(where: \.incomplete)
@@ -133,18 +149,25 @@ extension Checks {
     }
 
     // macOS supplies temporary homes under these two aliases. Never resolve a link below them.
-    private static func deepPath(_ path: String) -> String? {
+    private static func deepPath(_ path: String, unresolved: (String) -> Void = { _ in }) -> String? {
         let physical = path.hasPrefix("/var/") || path.hasPrefix("/tmp/") ? "/private" + path : path
         guard physical.hasPrefix("/"), !physical.utf8.contains(0),
               !physical.utf8.split(separator: UInt8(ascii: "/")).contains(where: { $0.elementsEqual("..".utf8) }) else { return physical }
         let directory = open(physical, O_SEARCH | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
-        // Missing defaults are normal. Let the walker distinguish access failures from exclusions.
-        guard directory >= 0 else { return errno == ENOENT || errno == ENOTDIR ? nil : physical }
+        // A denied parent can hide the spelling on disk. Missing defaults and skipped links are normal.
+        guard directory >= 0 else {
+            if errno == ENOENT || errno == ENOTDIR { return nil }
+            if errno != ELOOP { unresolved(physical) }
+            return physical
+        }
         defer { close(directory) }
         // The default ~/work can name ~/Work on a case-insensitive volume.
         var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
-        guard fcntl(directory, F_GETPATH, &buffer) == 0 else { return physical }
-        return String(validatingUTF8: buffer) ?? physical
+        guard fcntl(directory, F_GETPATH, &buffer) == 0, let resolved = String(validatingUTF8: buffer) else {
+            unresolved(physical)
+            return physical
+        }
+        return resolved
     }
 
     private static func deepArtifact(_ path: String, roots: [String]) -> Bool {

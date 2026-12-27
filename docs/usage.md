@@ -35,7 +35,7 @@ See the [illustrated walkthrough](../README.md#read-your-first-check) before cho
 | `macup check` | Check updates, health and security, list what can be cleaned, let you pick |
 | `macup check --deep` | Add a home and project scan to the check. See [the deep check example and what it writes](storage.md#add-a-scan-to-a-check) |
 | `macup storage scan "$HOME/Downloads"` | [Inspect one folder](storage.md) without a check. Add `--changes` to save local totals |
-| `macup storage duplicates "$HOME/Downloads"` | Compare matching files. No copy is chosen for you |
+| `macup storage duplicates "$HOME/Downloads"` | Compare nonempty files. No copy is chosen for you |
 | `macup storage apps` | List installed apps and related data locally |
 | `macup storage review`, `review-app`, `trash` | [Review a file](storage.md#review-a-file) or [an installed app](storage.md#inspect-installed-apps). Review can write a key. **[Trash moves reviewed items without asking](storage.md#move-only-what-you-reviewed)** |
 | `macup apps` | Check feeds and catalogs for apps outside Homebrew and the App Store, even if `update.apps` is skipped. Installs nothing |

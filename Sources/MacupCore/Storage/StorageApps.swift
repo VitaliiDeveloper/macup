@@ -54,6 +54,8 @@ struct StorageApps {
             let command = line.trimmingCharacters(in: .whitespaces)
             names.insert(Leftovers.basename(command))
             var ancestor = PythonPath.normpath(command)
+            // normpath preserves a double leading slash, but macOS treats it as the same root.
+            if Bash.starts(ancestor, "//") { ancestor.removeFirst() }
             while ancestor.hasPrefix("/"), ancestor != "/" {
                 names.insert(ancestor)
                 ancestor = Measure.parent(ancestor)

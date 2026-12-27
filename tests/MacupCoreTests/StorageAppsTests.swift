@@ -279,6 +279,18 @@ final class StorageAppsTests: AIChatsTestCase {
         XCTAssertTrue(exists(cache))
     }
 
+    func testRunningLinkedHelperWithTwoLeadingSlashesBlocksReviewAndMove() throws {
+        let alias = root + "/Utilities/Linked.app"
+        folder("Apps/Utilities")
+        XCTAssertEqual(symlink(app, alias), 0)
+        let selection = try apps.review(app: app)[0]
+        write("processes", "/" + alias + "/Contents/MacOS/Worker\n")
+        XCTAssertEqual(apps.inventory().incompletePath, alias)
+        XCTAssertThrowsError(try apps.review(app: app))
+        XCTAssertEqual(consume(selection).reason, "app_refused")
+        XCTAssertTrue(exists(document))
+    }
+
     func testUnreadableSubfolderDoesNotHideLaterAppLinks() throws {
         let unreadable = root + "/Blocked"
         let alias = root + "/Utilities/Other.app"

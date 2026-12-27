@@ -43,6 +43,20 @@ Building needs Xcode 16 or later, or its Command Line Tools.
 - The build, XCTest and the release archive on macOS 26; `tools/release.sh` runs on every pull request.
 - The suite, an install from the checkout and smoke runs on macOS 15 and 26 for Apple silicon and macOS 15 for Intel.
 
+### Check a disposable profile
+
+The hosted macOS suite checks the runner's home after the smoke tests. This step logs only group names, exit codes, item counts and timings. CI does not establish whether the runner has Full Disk Access.
+
+Before publication, run these commands in two disposable macOS environments, one with and one without Full Disk Access for the terminal. Use fresh accounts with sample files, no personal data and no scheduled task. Leave the existing permissions alone. Keep the output private.
+
+```sh
+.build/release/macup check --only check.disk --deep --skip clean.reports --json
+.build/release/macup storage scan "$HOME" --changes --json
+.build/release/macup storage scan "$HOME" --changes --json
+```
+
+These commands leave the files being measured alone. The check writes a report and history. Keep `--skip clean.reports` to prevent automatic pruning. Complete scans save [local totals](storage.md#compare-two-scans). Record each exit code and `storage.incomplete`. Expect 0 and `false` for complete results. Two complete scans should give a `children` delta in allocated bytes. A partial result (3 and `true`) must leave the baseline unchanged and show no deltas.
+
 ## Releases
 
 - `tools/release.sh OUTDIR [VERSION]` builds the universal binary, strips and signs it, and packs `macup-<version>-macos-universal.tar.gz` with its SHA-256. CI runs it on every pull request, and `.github/workflows/release.yml` runs it on a `v*` tag and attests and uploads the archive.

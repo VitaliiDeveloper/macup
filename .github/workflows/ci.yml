@@ -96,3 +96,7 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
           for lang in uk ru en; do macup lang $lang; macup tasks --no-color | head -4; macup help | head -3; done
           MACUP_LANG=uk macup check --no-color --only check.system,check.disk,check.memory
+      - name: Inspect the disposable runner home
+        if: runner.os == 'macOS' && runner.environment == 'github-hosted'
+        timeout-minutes: 5
+        run: python3 -I tests/runner_home.py

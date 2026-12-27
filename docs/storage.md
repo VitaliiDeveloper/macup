@@ -132,7 +132,9 @@ This reads app metadata, related Library locations, service definitions and the 
 
 **Few apps qualify for a move to the Trash.** Even a common link such as `Versions/Current` inside a framework rules out the whole app.
 
-If an `.app` directly inside either Applications folder is a symbolic link, macup lists it as a skipped folder. It never follows the link or offers to move it, even if the link is broken. You can still review another supported app on its own. If a process uses the linked path, the inventory is incomplete and review stops.
+If an `.app` directly inside either Applications folder is a symbolic link, macup lists it as a skipped folder, even if the link is broken. It skips the linked bundle when looking for apps and never offers to move the link. You can still review another supported app on its own.
+
+When checking system services, macup can resolve links in a service path. If the running process list shows a linked app path, the inventory is incomplete and review stops.
 
 **A skipped app link blocks all related data moves.** macup cannot tell which caches or preferences the linked app might share. It shows the data for reference only and refuses earlier tokens for it while the link is present.
 

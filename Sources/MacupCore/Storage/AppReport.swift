@@ -1,6 +1,14 @@
 import Foundation
 
 struct AppInventory: Encodable {
+    struct UnverifiedPath: Error {
+        let path: String
+
+        func message(_ i18n: I18n) -> String {
+            i18n.format("The app inventory is incomplete. Could not verify %s.", JSON.quoted(path))
+        }
+    }
+
     enum Refusal: String, Error {
         case incomplete = "The app inventory is incomplete."
         case running = "The app appears to be running. Quit it and try again."
@@ -43,7 +51,13 @@ struct AppInventory: Encodable {
 
     var apps = [App]()
     var incomplete = false
+    var incompletePath: String?
     var skippedLinkedFolders = [String]()
+
+    mutating func markIncomplete(_ error: Error? = nil, at path: String? = nil) {
+        incomplete = true
+        if incompletePath == nil { incompletePath = (error as? UnverifiedPath)?.path ?? path }
+    }
 
     func json() throws -> String {
         let encoder = JSONEncoder()
@@ -54,7 +68,8 @@ struct AppInventory: Encodable {
 
     func text(_ i18n: I18n) -> String {
         var lines = [String]()
-        if incomplete { lines.append(i18n.translate("App inventory is incomplete. Some actions may be unavailable.")) }
+        if let incompletePath { lines.append(UnverifiedPath(path: incompletePath).message(i18n)) }
+        else if incomplete { lines.append(i18n.translate(Refusal.incomplete.rawValue)) }
         for path in skippedLinkedFolders { lines.append(i18n.format("Skipped linked folder %s", JSON.quoted(path))) }
         if apps.isEmpty && !incomplete { lines.append(i18n.translate("No installed apps found.")) }
         for app in apps {

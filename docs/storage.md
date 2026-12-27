@@ -148,13 +148,13 @@ macup storage apps
 
 This reads app metadata, related Library locations, service definitions and the running process list. It lists bundles up to three levels under `/Applications` and `~/Applications`. `macup apps` separately checks for updates over the network. `macup uninstall` removes macup itself.
 
-**Few apps qualify for a move to the Trash.** Even a common link such as `Versions/Current` inside a framework rules out the whole app.
+**Few apps qualify for a move to the Trash.** The inventory accepts relative framework links such as `Helpers` and `XPCServices` when they resolve inside the same app. Even a common link such as `Versions/Current` still disqualifies that app from a move.
 
-If an `.app` directly inside either Applications folder is a symbolic link, macup lists it as a skipped folder, even if the link is broken. It skips the linked bundle when looking for apps and never offers to move the link. You can still review another supported app on its own.
+macup lists `.app` symbolic links as skipped folders at all three levels it checks, including subfolders such as `/Applications/Utilities`. It skips broken links too. It never follows these shortcuts to find apps or offers to move them. You can still review another supported app on its own.
 
-When checking system services, macup can resolve links in a service path. If the running process list shows a linked app path, the inventory is incomplete and review stops.
+When checking system services, macup can resolve links in a service path. If the running process list shows a linked app path, the inventory is incomplete and review stops. When a file or folder prevents a complete inventory, macup names the first such path it finds.
 
-**A skipped app link blocks all related data moves.** macup cannot tell which caches or preferences the linked app might share. It shows the data for reference only and refuses earlier tokens for it while the link is present.
+**A skipped app link blocks all related data moves.** On Macs where the built-in `/Applications/Safari.app` is a symbolic link, that link alone is enough. macup cannot tell which caches or preferences the linked app might share. It skips the extra ownership check, shows related data for reference only and refuses earlier tokens for that data while the link is present.
 
 Quit the app and back up your data first. Prefer the vendor's instructions if a service or uninstaller is listed. To review just a supported app, substitute the exact path from the inventory.
 

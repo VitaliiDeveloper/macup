@@ -63,7 +63,9 @@ def run(*args, status=0, refusal=None):
     if refusal:
         assert result.stdout == ('{"selections":[]}\n' if "--json" in args else "")
         assert len(result.stderr.splitlines()) == 1
-        assert "app_refused" in result.stderr and refusal in result.stderr and str(work) not in result.stderr
+        assert "app_refused" in result.stderr and refusal in result.stderr
+        if str(work) not in refusal:
+            assert str(work) not in result.stderr
     return result.stdout
 
 
@@ -372,6 +374,16 @@ for name, reason in (("_MASReceipt", "protected"), ("Library/LaunchDaemons", "pr
 processes.write_text("")
 run("storage", "review-app", app, "--json", status=3, refusal="app inventory is incomplete")
 processes.write_text("/sbin/launchd\n")
+invalid = apps / 'Broken\n"App".app'
+invalid.mkdir()
+metadata = invalid / "Contents/Info.plist"
+partial = storage("apps", status=3)
+assert partial["incomplete"] and partial["incomplete_path"] == str(metadata)
+for language, reason in (("en", "Could not verify"), ("uk", "Не вдалося перевірити"), ("ru", "Не удалось проверить")):
+    detail = f"{reason} {json.dumps(str(metadata), ensure_ascii=False)}."
+    assert detail in run("--lang", language, "storage", "apps", "--no-color", status=3)
+    run("--lang", language, "storage", "review-app", app, "--json", status=3, refusal=detail)
+invalid.rmdir()
 (selected_cache, cache_token), (selected_app, _) = selections("review-app", app, "--related", cache)
 assert (selected_cache, selected_app) == (cache, app)
 linked = system_apps / "Safari.app"

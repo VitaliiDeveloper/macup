@@ -156,7 +156,7 @@ Both skip flags belong to `storage` and contain no paths. A skipped descendant a
 
 An empty inventory looks like `{"apps":[],"incomplete":false,"skipped_linked_folders":[]}`. Each app has `path`, `bundle_id`, `vendor`, `executable`, `protected`, `privileged_services`, `uninstallers` and `related`. Missing `running` means unknown. A related item has `path`, `kind` (`data`, `vendor` or `shared`) and `selectable`.
 
-`skipped_linked_folders` lists linked reporting folders and top-level `.app` links, including broken links. These skips alone allow exit 0 with `incomplete: false`. A process using a linked app path makes the inventory incomplete (exit 3).
+`skipped_linked_folders` lists linked reporting folders and `.app` links at all three inventory levels, including broken links. These skips alone allow exit 0 with `incomplete: false`. A process using a linked app path makes the inventory incomplete (exit 3). When a file or folder causes an incomplete inventory, `incomplete_path` gives the first such path macup encountered. The field is absent if there is no known path.
 
 A skipped app link makes every related item `selectable: false` and blocks earlier tokens for related data while the link exists. You can still request a bundle-only review of another supported app. Few bundles qualify. Even a link inside a framework prevents a move. A selectable item still needs [fresh validation](storage.md#inspect-installed-apps).
 

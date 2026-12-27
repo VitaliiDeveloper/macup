@@ -179,7 +179,9 @@ final class StorageAppsTests: AIChatsTestCase {
         try install(host, id: "org.test.host")
         let helper = host + "/Contents/XPCServices/Agent.xpc"
         write(helper + "/Info.plist", "invalid")
-        XCTAssertTrue(apps.inventory().incomplete)
+        let report = apps.inventory()
+        XCTAssertTrue(report.incomplete)
+        XCTAssertEqual(report.incompletePath, helper + "/Info.plist")
         XCTAssertEqual(consume(selection).reason, "app_refused")
         XCTAssertTrue(exists(cache))
         XCTAssertEqual(try apps.review(app: app).map(\.path), [app])
@@ -230,6 +232,50 @@ final class StorageAppsTests: AIChatsTestCase {
         }
     }
 
+    func testNestedAppLinksAreReportedAndBlockOnlyRelatedDataUnlessRunning() throws {
+        let neighbor = root + "/Utilities/Neighbor.app"
+        try install(neighbor, id: "org.test.neighbor", program: "Neighbor")
+        let selections = try apps.review(app: app, related: [cache])
+        folder("Apps/Utilities/Vendor")
+        let alias = root + "/Utilities/Other.app"
+        let broken = root + "/Utilities/Vendor/Missing.APP"
+        XCTAssertEqual(symlink(app, alias), 0)
+        XCTAssertEqual(symlink(home + "/Missing", broken), 0)
+        let report = apps.inventory()
+        XCTAssertFalse(report.incomplete)
+        XCTAssertEqual(report.skippedLinkedFolders, [alias, broken])
+        XCTAssertEqual(report.apps.map(\.path), [app, neighbor])
+        XCTAssertEqual(try apps.review(app: neighbor).map(\.path), [neighbor])
+        XCTAssertFalse(try XCTUnwrap(report.apps.first).related.contains(where: \.selectable))
+        XCTAssertThrowsError(try apps.review(app: alias))
+        XCTAssertThrowsError(try apps.review(app: app, related: [cache]))
+        XCTAssertEqual(consume(selections[0]).reason, "app_refused")
+        XCTAssertTrue(exists(cache))
+        XCTAssertEqual(try apps.review(app: app).map(\.path), [app])
+        write("processes", alias + "//./Contents/MacOS/Other\n")
+        XCTAssertEqual(apps.inventory().incompletePath, alias)
+        XCTAssertEqual(consume(selections[1]).reason, "app_refused")
+        XCTAssertTrue(exists(document))
+        write("processes", "")
+        XCTAssertEqual(consume(try apps.review(app: app)[0]).result, "trashed")
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: alias), app)
+        XCTAssertTrue(exists(cache))
+    }
+
+    func testUnreadableSubfolderDoesNotHideLaterAppLinks() throws {
+        let unreadable = root + "/Blocked"
+        let alias = root + "/Utilities/Other.app"
+        folder("Apps/Blocked")
+        folder("Apps/Utilities")
+        XCTAssertEqual(symlink(app, alias), 0)
+        XCTAssertEqual(chmod(unreadable, 0), 0)
+        defer { XCTAssertEqual(chmod(unreadable, 0o700), 0) }
+        let report = apps.inventory()
+        XCTAssertEqual(report.incompletePath, unreadable)
+        XCTAssertEqual(report.skippedLinkedFolders, [alias])
+        XCTAssertThrowsError(try apps.review(app: app))
+    }
+
     func testSkippedAppDoesNotHideRunningLinksOrOtherErrors() throws {
         let alias = root + "/Other.app"
         let selection = try apps.review(app: app)[0]
@@ -263,6 +309,125 @@ final class StorageAppsTests: AIChatsTestCase {
         }
         XCTAssertEqual(consume(selection).reason, "app_refused")
         XCTAssertTrue(exists(document))
+    }
+
+    func testSkippedAppAvoidsUnneededFrameworkOwnershipScan() throws {
+        let host = root + "/Host.app"
+        let framework = host + "/Contents/Frameworks/Host.framework"
+        let otherCache = home + "/Library/Caches/com.example.host"
+        try install(host, id: "com.example.host")
+        write(otherCache + "/file")
+        write(framework + "/Versions/A/XPCServices/Agent.xpc/Info.plist", "invalid")
+        XCTAssertEqual(symlink("A", framework + "/Versions/Current"), 0)
+        XCTAssertEqual(symlink("Versions/Current/XPCServices", framework + "/XPCServices"), 0)
+        XCTAssertEqual(symlink(app, root + "/Other.app"), 0)
+        let report = apps.inventory()
+        XCTAssertFalse(report.incomplete)
+        XCTAssertFalse(report.apps.flatMap(\.related).contains(where: \.selectable))
+        let owner = try XCTUnwrap(report.apps.first { $0.path == app })
+        XCTAssertEqual(owner.related.map(\.path), [cache, settings])
+        XCTAssertEqual(try apps.review(app: app).map(\.path), [app])
+        XCTAssertThrowsError(try apps.review(app: app, related: [cache]))
+        XCTAssertEqual(unlink(root + "/Other.app"), 0)
+        XCTAssertTrue(apps.inventory().incomplete)
+    }
+
+    func testFrameworkLinksLeavePhysicalClientsInOwnershipChecks() throws {
+        let host = root + "/Host.app"
+        let framework = host + "/Contents/Frameworks/Host.framework"
+        let service = framework + "/Versions/A/XPCServices/Agent.xpc"
+        try install(host, id: "org.test.host")
+        try install(service, id: "org.test.agent")
+        try install(framework + "/Versions/A/Helpers/Helper.app", id: "org.test.helper")
+        XCTAssertEqual(symlink("../Versions/A", framework + "/Versions/Stable"), 0)
+        XCTAssertEqual(symlink("Stable", framework + "/Versions/Current"), 0)
+        XCTAssertEqual(symlink("Versions/Current/XPCServices", framework + "/XPCServices"), 0)
+        XCTAssertEqual(symlink("./Versions/A/Helpers", framework + "/Helpers"), 0)
+        write(framework + "/Versions/A/Resources/tool")
+        XCTAssertEqual(symlink("../Resources/tool", framework + "/Versions/A/Helpers/tool"), 0)
+        XCTAssertFalse(apps.inventory().incomplete)
+        XCTAssertThrowsError(try apps.review(app: host))
+        let selection = try apps.review(app: app, related: [cache])[0]
+        write("processes", framework + "/XPCServices/Agent.xpc/Contents/MacOS/Agent\n")
+        let running = apps.inventory()
+        XCTAssertFalse(running.incomplete)
+        XCTAssertEqual(running.apps.first { $0.path == host }?.running, true)
+        XCTAssertEqual(try apps.review(app: app, related: [cache]).map(\.path), [cache, app])
+        write("processes", "")
+        try install(service, id: "com.example.one")
+        XCTAssertFalse(apps.inventory().incomplete)
+        XCTAssertThrowsError(try apps.review(app: app, related: [cache]))
+        XCTAssertEqual(consume(selection).reason, "app_refused")
+        XCTAssertTrue(exists(cache))
+    }
+
+    func testNestedAppLinksMayReachTheirOutermostAppOnly() throws {
+        let host = root + "/Host.app"
+        let nested = host + "/Contents/Applications/Nested.app"
+        let link = nested + "/Contents/SystemFrameworks"
+        try install(host, id: "org.test.host")
+        try install(nested, id: "org.test.nested")
+        write(host + "/Contents/SystemFrameworks/file")
+        XCTAssertEqual(symlink("../../../SystemFrameworks", link), 0)
+        XCTAssertFalse(apps.inventory().incomplete)
+        XCTAssertEqual(try apps.review(app: app, related: [cache]).map(\.path), [cache, app])
+        try install(nested + "/Contents/Helper.app", id: "com.example.one")
+        XCTAssertThrowsError(try apps.review(app: app, related: [cache]))
+        XCTAssertEqual(unlink(link), 0)
+        folder("Apps/SystemFrameworks")
+        XCTAssertEqual(symlink("../../../../../SystemFrameworks", link), 0)
+        XCTAssertEqual(apps.inventory().incompletePath, link)
+    }
+
+    func testUntrustedFrameworkLinksCannotEstablishOwnership() throws {
+        let host = root + "/Host.app"
+        let framework = host + "/Contents/Frameworks/Host.framework"
+        let versions = framework + "/Versions"
+        let link = framework + "/XPCServices"
+        try install(host, id: "org.test.host")
+        try install(versions + "/A/XPCServices/Agent.xpc", id: "org.test.agent")
+        let selection = try apps.review(app: app, related: [cache])[0]
+        XCTAssertEqual(symlink("Versions/Current/XPCServices", link), 0)
+        folder("Apps/Host.app.backup/XPCServices")
+        for target in ["../../../../../Host.app.backup", "../../../../../Host.app/Contents/Frameworks/Host.framework/Versions/A",
+                       versions + "/A", "Missing", "Current"] {
+            XCTAssertEqual(symlink(target, versions + "/Current"), 0)
+            XCTAssertEqual(apps.inventory().incompletePath, link, target)
+            XCTAssertEqual(consume(selection).reason, "app_refused", target)
+            XCTAssertEqual(unlink(versions + "/Current"), 0)
+        }
+        XCTAssertEqual(unlink(link), 0)
+        XCTAssertEqual(symlink(versions + "/A/XPCServices", link), 0)
+        XCTAssertTrue(apps.inventory().incomplete)
+        XCTAssertEqual(unlink(link), 0)
+        XCTAssertEqual(symlink("Versions/B/XPCServices", link), 0)
+        folder("Outside/XPCServices")
+        XCTAssertEqual(symlink(home + "/Outside", versions + "/B"), 0)
+        XCTAssertTrue(apps.inventory().incomplete)
+        XCTAssertThrowsError(try apps.review(app: app, related: [cache]))
+        XCTAssertTrue(exists(cache))
+    }
+
+    func testFileLinkWithTrailingSlashIsNotAValidHelper() throws {
+        let host = root + "/Host.app"
+        try install(host, id: "org.test.host")
+        let folder = host + "/Contents/Helpers"
+        write(folder + "/tool")
+        XCTAssertEqual(symlink("tool/", folder + "/alias"), 0)
+        XCTAssertEqual(apps.inventory().incompletePath, folder + "/alias")
+    }
+
+    func testClientAliasCannotHideFlatMetadata() throws {
+        let host = root + "/Host.app"
+        try install(host, id: "org.test.host")
+        let alias = host + "/Contents/Agent.xpc"
+        let info = ["CFBundleIdentifier": "com.example.one"]
+        let metadata = host + "/Contents/Resources/Agent/Info.plist"
+        write(metadata)
+        try PropertyListSerialization.data(fromPropertyList: info, format: .binary, options: 0).write(to: URL(fileURLWithPath: metadata))
+        XCTAssertEqual(symlink("Resources/Agent", alias), 0)
+        XCTAssertEqual(apps.inventory().incompletePath, alias)
+        XCTAssertThrowsError(try apps.review(app: app, related: [cache]))
     }
 
     func testLinkedNestedClientCannotEstablishOwnership() throws {
@@ -426,6 +591,27 @@ final class StorageAppsTests: AIChatsTestCase {
         XCTAssertTrue(exists(app))
     }
 
+    func testUnreadableSupportFolderBlocksOnlyTheAppsItMayBelongTo() throws {
+        let other = root + "/Other.app"
+        let locked = home + "/Library/Application Support/Other"
+        try install(other, id: "org.test.product")
+        let selection = try apps.review(app: other)[0]
+        write(locked + "/Uninstall.tool")
+        XCTAssertEqual(chmod(locked, 0), 0)
+        defer { XCTAssertEqual(chmod(locked, 0o700), 0) }
+        let report = apps.inventory()
+        XCTAssertTrue(report.incomplete)
+        XCTAssertEqual(report.incompletePath, locked)
+        XCTAssertEqual(report.apps.map(\.unverifiedPath), [nil, locked])
+        XCTAssertEqual(report.apps.first?.related.filter(\.selectable).map(\.path), [cache, settings])
+        XCTAssertThrowsError(try apps.review(app: other)) {
+            XCTAssertEqual(($0 as? AppInventory.UnverifiedPath)?.path, locked)
+        }
+        XCTAssertEqual(consume(selection).reason, "app_refused")
+        XCTAssertTrue(exists(other))
+        for selection in try apps.review(app: app, related: [cache]) { XCTAssertEqual(consume(selection).result, "trashed") }
+    }
+
     func testLaunchDaemonProgramAliasesBlockReviewAndConsumption() throws {
         let daemon = home + "/SystemLibrary/LaunchDaemons/org.test.daemon.plist"
         let executable = app + "/Contents/MacOS/Example"
@@ -497,7 +683,7 @@ final class StorageAppsTests: AIChatsTestCase {
             let existed = exists(path)
             if existed { XCTAssertEqual(rename(path, path + "-saved"), 0) }
             XCTAssertEqual(symlink(physical, path), 0)
-            XCTAssertTrue(apps.inventory().incomplete)
+            XCTAssertEqual(apps.inventory().incompletePath, path)
             XCTAssertEqual(consume(selection).result, "refused", path)
             XCTAssertTrue(exists(app))
             XCTAssertEqual(unlink(path), 0)

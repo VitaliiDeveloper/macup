@@ -117,6 +117,9 @@ struct AppInventory: Encodable {
             if let running = app.running { lines.append("  " + i18n.translate(running ? "Running" : "Not running")) }
             else { lines.append("  " + i18n.translate("Running state unknown")) }
             if app.protected { lines.append("  " + i18n.translate("Protected or unsupported app")) }
+            if let path = app.unverifiedPath {
+                lines.append("  " + i18n.format("Could not check the vendor folder %s. macup cannot move this app to the Trash.", JSON.quoted(path)))
+            }
             for path in app.privilegedServices { lines.append("  " + i18n.format("Privileged service %s", JSON.quoted(path))) }
             for path in app.uninstallers { lines.append("  " + i18n.format("Vendor uninstaller %s", JSON.quoted(path))) }
             for item in app.related {

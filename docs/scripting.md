@@ -162,7 +162,9 @@ On exit 3, `storage apps --json` sets `incomplete: true`. The first problem dete
 
 An app has `unverified_path` when macup could not check a vendor folder in `Application Support` for an uninstaller. The inventory is incomplete and review refuses that app. This alone does not stop review of the others.
 
-A skipped app link, even a link to Safari, makes every related item `selectable: false` and blocks earlier tokens for related data while the link exists. You can still request a bundle-only review of another supported app unless a process uses the skipped link. Few bundles qualify. Even a link inside a framework prevents a move. A selectable item still needs [fresh validation](storage.md#inspect-installed-apps).
+A skipped app link, even a link to Safari, makes every related item `selectable: false` and blocks earlier tokens for related data while the link exists. macup skips the deeper ownership check, so a helper or extension's cache may appear under the parent app with `kind: "vendor"`.
+
+You can still request a bundle-only review of another supported app unless a process uses the skipped link. Few bundles qualify. Even a link inside a framework prevents a move. A selectable item still needs [fresh validation](storage.md#inspect-installed-apps).
 
 On `app_refused`, `storage review-app --json` exits 3 and writes `{"selections":[]}` to stdout. The code and a localized explanation go to stderr and can include a path. Run `macup storage apps --json` to check the inventory instead of parsing translated text.
 

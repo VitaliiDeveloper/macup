@@ -296,26 +296,60 @@ finally:
 print("PASS explicit review, independent outcomes, changed files, missing Trash and manual restore")
 
 app = apps / "Canvas.app"
+studio_app = apps / "Studio.app"
+system_apps = work / "Applications"
+system_apps.mkdir()
+env["MACUP_APPS"] = f"{system_apps}:{apps}"
+safari = work / "System/Cryptexes/App/System/Applications/Safari.app"
 cache = library / "Caches/com.example.canvas"
 shared = library / "Group Containers/group.com.example.shared"
-for title in ("Canvas", "Studio"):
-    contents = apps / (title + ".app") / "Contents"
+for bundle, identifier in ((app, "com.example.canvas"), (studio_app, "com.example.studio"), (safari, "com.apple.Safari")):
+    title = bundle.stem
+    contents = bundle / "Contents"
     program = contents / "MacOS" / title
     program.parent.mkdir(parents=True)
     program.write_bytes(b"fixture")
     program.chmod(0o700)
-    info = dict(CFBundleIdentifier="com.example." + title.lower(), CFBundlePackageType="APPL", CFBundleExecutable=title)
+    info = dict(CFBundleIdentifier=identifier, CFBundlePackageType="APPL", CFBundleExecutable=title)
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))
 for folder in (cache, shared):
     folder.mkdir(parents=True)
     (folder / "data").write_bytes(b"keep")
 inventory = storage("apps")
-assert not inventory["incomplete"] and "token" not in json.dumps(inventory)
+assert not inventory["incomplete"] and not inventory["skipped_linked_folders"] and "token" not in json.dumps(inventory)
 canvas, studio = inventory["apps"]
-assert canvas["path"] == str(app) and studio["path"] == str(apps / "Studio.app")
+assert canvas["path"] == str(app) and studio["path"] == str(studio_app)
 assert [item["path"] for item in canvas["related"] if item["selectable"]] == [str(cache)]
 assert any(item["path"] == str(shared) and item["kind"] == "shared" for item in canvas["related"])
 assert storage("review-app", app, "--related", shared, status=3) == {"selections": []}
+(selected_cache, cache_token), (selected_app, _) = selections("review-app", app, "--related", cache)
+assert (selected_cache, selected_app) == (cache, app)
+linked = system_apps / "Safari.app"
+linked.symlink_to("../System/Cryptexes/App/System/Applications/Safari.app")
+inventory = storage("apps")
+assert not inventory["incomplete"] and inventory["skipped_linked_folders"] == [str(linked)]
+assert [Path(entry["path"]) for entry in inventory["apps"]] == [app, studio_app]
+assert not any(item["selectable"] for entry in inventory["apps"] for item in entry["related"])
+assert f'Skipped linked folder "{linked}"' in run("storage", "apps", "--no-color")
+assert storage("review-app", linked, status=3) == {"selections": []}
+assert storage("review-app", app, "--related", cache, status=3) == {"selections": []}
+refusal, = storage("trash", cache_token, status=3)["outcomes"]
+assert refusal == dict(path=str(cache), result="refused", reason="app_refused")
+(owner, token), = selections("review-app", app)
+assert owner == app
+moved_app, = storage("trash", token)["outcomes"]
+restore(app, moved_app)
+assert (app / "Contents/MacOS/Canvas").read_bytes() == b"fixture" and (cache / "data").read_bytes() == b"keep"
+assert linked.is_symlink() and (safari / "Contents/MacOS/Safari").read_bytes() == b"fixture"
+linked.unlink()
+env["MACUP_APPS"] = str(apps)
+versions = studio_app / "Contents/Frameworks/Demo.framework/Versions"
+(versions / "A").mkdir(parents=True)
+(versions / "Current").symlink_to("A")
+assert not storage("apps")["incomplete"]
+assert storage("review-app", studio_app, status=3) == {"selections": []}
+print("PASS skipped linked app, guarded data, bundle restore and framework link refusal")
+
 (owner, token), = selections("review-app", app)
 assert owner == app
 processes.write_text(str(app / "Contents/MacOS/Canvas") + "\n")

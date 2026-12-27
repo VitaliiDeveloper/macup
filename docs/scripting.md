@@ -152,7 +152,11 @@ Both skip flags belong to `storage` and contain no paths. A skipped descendant a
 
 ### App inventory and reviewed moves
 
-An empty inventory looks like `{"apps":[],"incomplete":false,"skipped_linked_folders":[]}`. Each app has `path`, `bundle_id`, `vendor`, `executable`, `protected`, `privileged_services`, `uninstallers` and `related`. Missing `running` means unknown. A related item has `path`, `kind` (`data`, `vendor` or `shared`) and `selectable`. Linked reporting folders can be skipped without making the inventory incomplete. A selectable item still needs [fresh validation](storage.md#inspect-installed-apps).
+An empty inventory looks like `{"apps":[],"incomplete":false,"skipped_linked_folders":[]}`. Each app has `path`, `bundle_id`, `vendor`, `executable`, `protected`, `privileged_services`, `uninstallers` and `related`. Missing `running` means unknown. A related item has `path`, `kind` (`data`, `vendor` or `shared`) and `selectable`.
+
+`skipped_linked_folders` lists linked reporting folders and top-level `.app` links, including broken links. These skips alone allow exit 0 with `incomplete: false`. A process using a linked app path makes the inventory incomplete (exit 3).
+
+A skipped app link makes every related item `selectable: false` and blocks earlier tokens for related data while the link exists. You can still request a bundle-only review of another supported app. Few bundles qualify. Even a link inside a framework prevents a move. A selectable item still needs [fresh validation](storage.md#inspect-installed-apps).
 
 ```bash
 macup storage review "$HOME/Downloads" --file "$HOME/Downloads/Example.dmg" --json

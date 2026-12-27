@@ -29,7 +29,8 @@ struct StorageApps {
               movingApp || app.related.contains(where: { $0.selectable && Leftovers.same($0.path, item.originalPath) })
         else { throw Failure.appRefused }
         let files = try AppFiles(device: ReviewedTrash.Directory(env.home).info.st_dev)
-        guard try !running(app, processes: processes()) else { throw Failure.appRefused }
+        let commands = try processes()
+        guard !running(app, processes: commands), !runningLink(report, processes: commands) else { throw Failure.appRefused }
         var evidence = try files.evidence(owner, moving: movingApp, bundle: true)
         if !movingApp { evidence += try files.evidence(item.currentPath, moving: true, bundle: false) }
         return app.bundleID + ":" + evidence
@@ -44,8 +45,8 @@ struct StorageApps {
             names.insert(Leftovers.basename(command))
             var ancestor = PythonPath.normpath(command)
             while ancestor.hasPrefix("/"), ancestor != "/" {
-                ancestor = Measure.parent(ancestor)
                 names.insert(ancestor)
+                ancestor = Measure.parent(ancestor)
             }
             for name in command.split(separator: "/") where name.hasSuffix(".app") { names.insert(String(name)) }
         }
@@ -56,10 +57,18 @@ struct StorageApps {
         processes.contains(Leftovers.basename(app.path).lowercased()) || processes.contains(app.executable.lowercased())
     }
 
+    private func runningLink(_ report: AppInventory, processes: Set<String>) -> Bool {
+        report.skippedLinkedFolders.contains { path in
+            let lower = path.lowercased()
+            return lower.hasSuffix(".app") && processes.contains(lower)
+        }
+    }
+
     func inventory() -> AppInventory { inventory(moving: nil) }
 
     private func inventory(moving item: ReviewedTrash.AppItem?) -> AppInventory {
         var report = AppInventory()
+        var linkedApps = Set<String>()
         do {
             let home = try ReviewedTrash.Directory(env.home)
             var volume = statfs()
@@ -79,6 +88,10 @@ struct StorageApps {
                     if let movedApp, Leftovers.same(path, Measure.parent(movedApp.currentPath)) { continue }
                     let entry = try files.stamp(parent, name)
                     if name.lowercased().hasSuffix(".app") {
+                        if depth == 1 && entry.mode & S_IFMT == S_IFLNK {
+                            linkedApps.insert(path)
+                            continue
+                        }
                         guard entry.mode & S_IFMT == S_IFDIR else { report.incomplete = true; continue }
                         paths.insert(path)
                     } else if depth < 3 && entry.mode & S_IFMT == S_IFDIR {
@@ -91,8 +104,9 @@ struct StorageApps {
                 catch { report.incomplete = true }
             }
             if let movedApp { paths.insert(movedApp.app) }
+            report.skippedLinkedFolders = linkedApps.sorted(by: Names.codePointOrder)
             let commands = try? processes()
-            if commands == nil || roots.isEmpty { report.incomplete = true }
+            if commands == nil || roots.isEmpty || runningLink(report, processes: commands ?? []) { report.incomplete = true }
             for path in paths.sorted(by: Names.codePointOrder) {
                 let current = movedApp.flatMap { Leftovers.same($0.app, path) ? $0.currentPath : nil } ?? path
                 do {
@@ -108,12 +122,14 @@ struct StorageApps {
             var otherIDs = Set<String>()
             let bundleOnly = item.map { Leftovers.same($0.app, $0.originalPath) } ?? false
             if !report.incomplete && !bundleOnly && report.apps.contains(where: \.reviewable) {
-                do { otherIDs = try files.otherClientIDs(in: scannedRoots, listed: paths, processes: commands ?? []) }
-                catch { report.incomplete = true }
+                do {
+                    otherIDs = try files.otherClientIDs(in: scannedRoots, listed: paths, linkedApps: linkedApps, processes: commands ?? [])
+                } catch { report.incomplete = true }
             }
             try data(&report, files: files, moved: moved, owner: item?.app, otherIDs: otherIDs)
         } catch { report.incomplete = true }
-        if report.incomplete {
+        // A skipped app could share any bundle identifier.
+        if report.incomplete || !linkedApps.isEmpty {
             for index in report.apps.indices {
                 for entry in report.apps[index].related.indices { report.apps[index].related[entry].selectable = false }
             }

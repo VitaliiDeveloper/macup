@@ -184,6 +184,66 @@ final class StorageAppsTests: AIChatsTestCase {
         }
     }
 
+    func testSkippedAppBlocksNewAndReviewedDataSelections() throws {
+        let alias = root + "/Other.app"
+        let outside = home + "/Outside.app"
+        try install(outside, id: "com.example.one", program: "Other")
+        for target in [outside, home + "/Missing.app"] {
+            let selections = try apps.review(app: app, related: [cache, settings])
+            XCTAssertEqual(symlink(target, alias), 0)
+            let report = apps.inventory()
+            XCTAssertFalse(report.incomplete)
+            XCTAssertEqual(report.skippedLinkedFolders, [alias])
+            XCTAssertEqual(report.apps.map(\.path), [app])
+            let related = try XCTUnwrap(report.apps.first).related
+            XCTAssertEqual(related.map(\.path), [cache, settings])
+            XCTAssertFalse(related.contains(where: \.selectable))
+            XCTAssertThrowsError(try apps.review(app: alias))
+            for selection in selections.dropLast() {
+                XCTAssertThrowsError(try apps.review(app: app, related: [selection.path]))
+                XCTAssertEqual(consume(selection).reason, "app_refused")
+                XCTAssertTrue(exists(selection.path))
+            }
+            XCTAssertEqual(try apps.review(app: app).map(\.path), [app])
+            XCTAssertEqual(unlink(alias), 0)
+        }
+    }
+
+    func testSkippedAppDoesNotHideRunningLinksOrOtherErrors() throws {
+        let alias = root + "/Other.app"
+        let selection = try apps.review(app: app)[0]
+        XCTAssertEqual(symlink(app, alias), 0)
+        for path in [alias, alias + "//./Contents/MacOS/Other"] {
+            write("processes", path + "\n")
+            XCTAssertTrue(apps.inventory().incomplete)
+            XCTAssertEqual(consume(selection).reason, "app_refused")
+        }
+        write("processes", "")
+        XCTAssertEqual(symlink(home + "/Missing", root + "/Other"), 0)
+        XCTAssertTrue(apps.inventory().incomplete)
+        write(root + "/Invalid.app")
+        XCTAssertThrowsError(try apps.review(app: app))
+        XCTAssertTrue(exists(document))
+    }
+
+    func testLinkedAppLaunchDuringRevalidationRefusesBundleMove() throws {
+        let selection = try apps.review(app: app)[0]
+        XCTAssertEqual(symlink(app, root + "/Other.app"), 0)
+        write("bin/ps", """
+        #!/bin/sh
+        echo /sbin/launchd
+        if [ -f "$HOME/probed" ]; then echo "$HOME/Apps/Other.app/Contents/MacOS/Other"; fi
+        : > "$HOME/probed"
+        """)
+        XCTAssertEqual(chmod(home + "/bin/ps", 0o700), 0)
+        service.rename = { _, _, _ in
+            XCTFail("Attempted to move a bundle after a linked app started")
+            return -1
+        }
+        XCTAssertEqual(consume(selection).reason, "app_refused")
+        XCTAssertTrue(exists(document))
+    }
+
     func testLinkedNestedClientCannotEstablishOwnership() throws {
         let host = root + "/Host.app"
         let helper = host + "/Contents/Helper.app"
@@ -380,6 +440,7 @@ final class StorageAppsTests: AIChatsTestCase {
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(try report.json().utf8)) as? [String: Any])
         XCTAssertEqual(json["skipped_linked_folders"] as? [String], [saved])
         XCTAssertTrue(report.text(I18n(lang: .en, translations: [:])).contains(saved))
+        XCTAssertEqual(report.apps.first?.related.filter(\.selectable).map(\.path), [cache, settings])
         let selection = try apps.review(app: app)[0]
         folder("SystemLibrary")
         for path in [Measure.parent(cache), Measure.parent(settings), home + "/Library/Application Support",
@@ -451,9 +512,10 @@ final class StorageAppsTests: AIChatsTestCase {
 
     func testStagingAndTrashRecheckTreeLaunchAndOwner() throws {
         let rename = service.rename
+        let alias = root + "/Other.app"
         for step in [1, 2] {
-            for change in ["tree", "launch", "owner"] {
-                let related = change == "owner"
+            for change in ["tree", "launch", "owner", "link"] {
+                let related = change == "owner" || change == "link"
                 let selection = try apps.review(app: app, related: related ? [cache] : [])[0]
                 var moves = 0
                 service.rename = { source, name, target in
@@ -466,6 +528,8 @@ final class StorageAppsTests: AIChatsTestCase {
                             XCTAssertEqual(close(file), 0)
                         } else if change == "launch" {
                             self.write("processes", self.app + "/Contents/MacOS/Example\n")
+                        } else if change == "link" {
+                            XCTAssertEqual(symlink(self.app, alias), 0)
                         } else {
                             self.write(self.document, "modified")
                         }
@@ -476,6 +540,7 @@ final class StorageAppsTests: AIChatsTestCase {
                 XCTAssertEqual(moves, step + 1)
                 XCTAssertTrue(exists(document))
                 XCTAssertTrue(exists(cache))
+                if change == "link" { XCTAssertEqual(unlink(alias), 0) }
                 write("processes", "")
                 write(document, "original")
             }

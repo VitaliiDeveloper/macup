@@ -51,7 +51,8 @@ struct AppFiles {
     }
 
     // Leftovers.bundledIDs also checks helpers and extensions beyond the display depth.
-    func otherClientIDs(in roots: [String], listed: Set<String>, processes: Set<String>) throws -> Set<String> {
+    func otherClientIDs(in roots: [String], listed: Set<String>, linkedApps: Set<String>,
+                        processes: Set<String>) throws -> Set<String> {
         func isClient(_ name: String) -> Bool {
             name.hasSuffix(".app") || name.hasSuffix(".appex") || name.hasSuffix(".xpc")
         }
@@ -77,10 +78,12 @@ struct AppFiles {
                     link = child.st_mode & S_IFMT == S_IFLNK
                 }
                 if link {
+                    let child = path + "/" + name
+                    guard !processes.contains(child.lowercased()) else { throw Failure.unsupported }
                     let insideBundle = path.split(separator: "/").contains { isClient($0.lowercased()) }
+                    if !insideBundle && linkedApps.contains(child) { return }
                     let clientFolders = ["contents", "library", "loginitems", "plugins", "xpcservices", "helpers", "extensions"]
-                    guard insideBundle, !processes.contains((path + "/" + name).lowercased()),
-                          !isClient(name.lowercased()), !clientFolders.contains(name.lowercased()),
+                    guard insideBundle, !isClient(name.lowercased()), !clientFolders.contains(name.lowercased()),
                           !clientFolders.contains(folder) else { throw Failure.unsupported }
                 }
                 if directory { pending.append(path + "/" + name) }

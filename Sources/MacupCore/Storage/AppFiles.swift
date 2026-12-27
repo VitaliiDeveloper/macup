@@ -90,7 +90,10 @@ struct AppFiles {
                 }
                 if link {
                     let child = path + "/" + name
-                    guard let app else { throw AppInventory.UnverifiedPath(path: child) }
+                    guard let app else {
+                        if Self.linksToFile(file, name), !processes.contains(child.lowercased()) { return }
+                        throw AppInventory.UnverifiedPath(path: child)
+                    }
                     let lower = name.lowercased()
                     let needsDirectory = isClient(lower) || clientFolders.contains(lower)
                     if needsDirectory || clientFolders.contains(folder) || processes.contains(child.lowercased()) {
@@ -121,6 +124,12 @@ struct AppFiles {
         }
         if let missing = unidentified.min(by: Names.codePointOrder) { throw AppInventory.UnverifiedPath(path: missing) }
         return identifiers
+    }
+
+    /// Unlike a link to a folder or a missing volume, a link to a regular file cannot hide an app.
+    static func linksToFile(_ folder: Int32, _ name: String) -> Bool {
+        var target = stat()
+        return fstatat(folder, name, &target, 0) == 0 && target.st_mode & S_IFMT == S_IFREG
     }
 
     // Validate each hop without following it. The physical walk counts the clients once.

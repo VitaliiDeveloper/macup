@@ -114,7 +114,7 @@ struct StorageApps {
                         guard entry.mode & S_IFMT == S_IFDIR else { report.markIncomplete(at: path); continue }
                         paths.insert(path)
                     } else if !bundleOnly && entry.mode & S_IFMT == S_IFLNK {
-                        report.markIncomplete(at: path)
+                        if !AppFiles.linksToFile(parent.descriptor, name) { report.markIncomplete(at: path) }
                     } else if depth < 3 && entry.mode & S_IFMT == S_IFDIR {
                         collect(path, depth: depth + 1)
                     }

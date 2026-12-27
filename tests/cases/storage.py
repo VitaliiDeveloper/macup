@@ -292,8 +292,8 @@ def selections(*args):
     return [(Path(item["path"]), item["token"]) for item in storage(*args)["selections"]]
 
 
-def restore(path, outcome):
-    destination = trash / path.name
+def restore(path, outcome, name=None):
+    destination = trash / (name or path.name)
     assert outcome == dict(path=str(path), result="trashed", destination=str(destination))
     assert not os.path.lexists(path) and destination.exists()
     destination.rename(path)
@@ -321,6 +321,20 @@ try:
 finally:
     (home / "aside").rename(trash)
 print("PASS explicit review, independent outcomes, changed files, missing Trash and manual restore")
+
+second_archive = downloads / archive.name
+second_archive.write_bytes(b"second")
+occupied = trash / archive.name
+occupied.write_bytes(b"keep")
+dangling = trash / f"{archive.stem} 2.zip"
+dangling.symlink_to(trash / "missing")
+(_, first_token), (_, second_token) = selections("review", downloads, "--file", archive, "--file", second_archive)
+first, second = storage("trash", first_token, "--token", second_token)["outcomes"]
+restore(archive, first, f"{archive.stem} 3.zip")
+restore(second_archive, second, f"{archive.stem} 4.zip")
+assert archive.read_bytes() == b"archive-data" and second_archive.read_bytes() == b"second"
+assert occupied.read_bytes() == b"keep" and dangling.is_symlink()
+print("PASS numbered Trash destinations and restore for two files with the same name")
 
 app = apps / "Canvas.app"
 studio_app = apps / "Studio.app"

@@ -33,8 +33,9 @@ struct StorageApps {
         guard movingApp || app.related.contains(where: { $0.selectable && Leftovers.same($0.path, item.originalPath) })
         else { throw Refusal.related }
         guard let files = try? AppFiles(device: ReviewedTrash.Directory(env.home).info.st_dev),
-              let commands = try? processes(), !runningLink(report, processes: commands) else { throw Refusal.incomplete }
-        guard !running(app, processes: commands) else { throw Refusal.running }
+              let commands = try? processes() else { throw Refusal.incomplete }
+        guard !running(app, at: owner, processes: commands) else { throw Refusal.running }
+        guard !runningLink(report, processes: commands) else { throw Refusal.incomplete }
         guard var evidence = try? files.evidence(owner, moving: movingApp, bundle: true) else { throw Refusal.unverified }
         if !movingApp {
             guard let related = try? files.evidence(item.currentPath, moving: true, bundle: false) else { throw Refusal.related }
@@ -60,8 +61,10 @@ struct StorageApps {
         return names
     }
 
-    private func running(_ app: AppInventory.App, processes: Set<String>) -> Bool {
-        processes.contains(Leftovers.basename(app.path).lowercased()) || processes.contains(app.executable.lowercased())
+    private func running(_ app: AppInventory.App, at currentPath: String, processes: Set<String>) -> Bool {
+        processes.contains(Leftovers.basename(app.path).lowercased()) ||
+            processes.contains(Leftovers.basename(currentPath).lowercased()) ||
+            processes.contains(app.executable.lowercased())
     }
 
     private func runningLink(_ report: AppInventory, processes: Set<String>) -> Bool {
@@ -118,7 +121,7 @@ struct StorageApps {
                 let current = movedApp.flatMap { Leftovers.same($0.app, path) ? $0.currentPath : nil } ?? path
                 do {
                     var app = try bundle(path, current: current, files: files)
-                    app.running = commands.map { running(app, processes: $0) }
+                    app.running = commands.map { running(app, at: current, processes: $0) }
                     report.apps.append(app)
                 } catch {
                     report.incomplete = true

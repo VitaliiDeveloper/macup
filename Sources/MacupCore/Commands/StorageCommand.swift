@@ -57,7 +57,7 @@ extension StorageCommand {
 
         func refused(_ failure: ReviewedTrash.Failure, detail: String? = nil) -> Int32 {
             Interrupt.check()
-            let reason = detail.map { " " + i18n.translate($0) } ?? ""
+            let reason = detail.map { " " + $0 } ?? ""
             errorLine(i18n.format("Storage review refused (%s).", failure.rawValue) + reason)
             if json { out.write("{\"selections\":[]}\n") }
             return failure == .invalidPath || failure == .outsideScope ? 2 : 3
@@ -105,8 +105,10 @@ extension StorageCommand {
                 for selection in selections { out.write("\(JSON.quoted(selection.path))\n  \(selection.token)\n") }
             }
             return 0
+        } catch let issue as AppInventory.UnverifiedPath {
+            return refused(.appRefused, detail: issue.message(i18n))
         } catch let reason as AppInventory.Refusal {
-            return refused(.appRefused, detail: reason.rawValue)
+            return refused(.appRefused, detail: i18n.translate(reason.rawValue))
         } catch let failure as ReviewedTrash.Failure {
             return refused(failure)
         } catch {

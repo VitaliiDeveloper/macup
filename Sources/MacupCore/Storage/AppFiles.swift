@@ -10,6 +10,12 @@ struct AppFiles {
 
     let device: dev_t
 
+    func checking<Value>(_ path: String, _ read: () throws -> Value) throws -> Value {
+        do { return try read() }
+        catch let issue as AppInventory.UnverifiedPath { throw issue }
+        catch { throw AppInventory.UnverifiedPath(path: path) }
+    }
+
     func directory(_ path: String) throws -> Directory {
         guard path.utf8.count < MAXPATHLEN else { throw Failure.unsupported }
         errno = 0
@@ -19,10 +25,12 @@ struct AppFiles {
     }
 
     func optionalNames(_ path: String) throws -> [String] {
-        let folder: Directory
-        do { folder = try directory(path) }
-        catch Failure.unavailable where errno == ENOENT { return [] }
-        return try names(folder)
+        try checking(path) {
+            let folder: Directory
+            do { folder = try directory(path) }
+            catch Failure.unavailable where errno == ENOENT { return [] }
+            return try names(folder)
+        }
     }
 
     func names(_ folder: Directory) throws -> [String] {
@@ -51,14 +59,14 @@ struct AppFiles {
     }
 
     // Leftovers.bundledIDs also checks helpers and extensions beyond the display depth.
-    func otherClientIDs(in roots: [String], listed: Set<String>, linkedApps: Set<String>,
-                        processes: Set<String>) throws -> Set<String> {
+    func otherClientIDs(in roots: [String], listed: Set<String>, processes: Set<String>) throws -> Set<String> {
         func isClient(_ name: String) -> Bool {
             name.hasSuffix(".app") || name.hasSuffix(".appex") || name.hasSuffix(".xpc")
         }
-        var pending = roots
+        let clientFolders = ["contents", "library", "loginitems", "plugins", "xpcservices", "helpers", "extensions"]
+        var pending = roots.map { (path: $0, app: String?.none) }
         var unidentified = Set<String>(), identifiers = Set<String>()
-        while let path = pending.popLast() {
+        func scan(_ path: String, inside enclosingApp: String?) throws {
             let file = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
             guard file >= 0 else { throw Failure.unavailable }
             var info = stat()
@@ -67,39 +75,102 @@ struct AppFiles {
                 throw Failure.unavailable
             }
             let folder = Leftovers.basename(path).lowercased()
+            let app = enclosingApp ?? (folder.hasSuffix(".app") ? path : nil)
             let client = isClient(folder)
             if client { unidentified.insert(path) }
             try entries(file) { name, type in
                 var directory = type == DT_DIR, link = type == DT_LNK
                 if type == DT_UNKNOWN {
                     var child = stat()
-                    guard fstatat(file, name, &child, AT_SYMLINK_NOFOLLOW) == 0 else { throw Failure.unavailable }
+                    guard fstatat(file, name, &child, AT_SYMLINK_NOFOLLOW) == 0 else {
+                        throw AppInventory.UnverifiedPath(path: path + "/" + name)
+                    }
                     directory = child.st_mode & S_IFMT == S_IFDIR
                     link = child.st_mode & S_IFMT == S_IFLNK
                 }
                 if link {
                     let child = path + "/" + name
-                    guard !processes.contains(child.lowercased()) else { throw Failure.unsupported }
-                    let insideBundle = path.split(separator: "/").contains { isClient($0.lowercased()) }
-                    if !insideBundle && linkedApps.contains(child) { return }
-                    let clientFolders = ["contents", "library", "loginitems", "plugins", "xpcservices", "helpers", "extensions"]
-                    guard insideBundle, !isClient(name.lowercased()), !clientFolders.contains(name.lowercased()),
-                          !clientFolders.contains(folder) else { throw Failure.unsupported }
+                    guard let app else {
+                        if Self.linksToFile(file, name), !processes.contains(child.lowercased()) { return }
+                        throw AppInventory.UnverifiedPath(path: child)
+                    }
+                    let lower = name.lowercased()
+                    let needsDirectory = isClient(lower) || clientFolders.contains(lower)
+                    if needsDirectory || clientFolders.contains(folder) || processes.contains(child.lowercased()) {
+                        try checking(child) {
+                            let target = try linkedTarget(name, in: path, descriptor: file, app: app, needsDirectory: needsDirectory)
+                            let destination = Leftovers.basename(target).lowercased()
+                            // Flat client metadata must also be visible under its physical name.
+                            guard !isClient(lower) || isClient(destination), lower != "contents" || destination == "contents"
+                            else { throw Failure.unsupported }
+                        }
+                    }
                 }
-                if directory { pending.append(path + "/" + name) }
+                if directory { pending.append((path + "/" + name, app)) }
                 if (client || folder == "contents") && name.lowercased() == "info.plist" {
                     let owner = client ? path : Measure.parent(path)
                     unidentified.remove(owner)
                     if !client && listed.contains(owner) { return }
-                    let metadata = try plist(path + "/" + name)
+                    let metadataPath = path + "/" + name
+                    let metadata = try plist(metadataPath)
                     guard let identifier = metadata["CFBundleIdentifier"] as? String, identifier.utf8.count <= NAME_MAX, Leftovers.isLabel(identifier)
-                    else { throw Failure.unsupported }
+                    else { throw AppInventory.UnverifiedPath(path: metadataPath) }
                     identifiers.insert(identifier)
                 }
             }
         }
-        guard unidentified.isEmpty else { throw Failure.unavailable }
+        while let (path, app) = pending.popLast() {
+            try checking(path) { try scan(path, inside: app) }
+        }
+        if let missing = unidentified.min(by: Names.codePointOrder) { throw AppInventory.UnverifiedPath(path: missing) }
         return identifiers
+    }
+
+    /// Unlike a link to a folder or a missing volume, a link to a regular file cannot hide an app.
+    static func linksToFile(_ folder: Int32, _ name: String) -> Bool {
+        var target = stat()
+        return fstatat(folder, name, &target, 0) == 0 && target.st_mode & S_IFMT == S_IFREG
+    }
+
+    // Validate each hop without following it. The physical walk counts the clients once.
+    private func linkedTarget(_ name: String, in folder: String, descriptor: Int32, app: String, needsDirectory: Bool) throws -> String {
+        var remaining = [String]()
+        var links = 0
+        func expand(_ file: Int32, _ entry: String) throws {
+            links += 1
+            guard links <= MAXSYMLINKS else { throw Failure.unsupported }
+            var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+            let count = readlinkat(file, entry, &buffer, buffer.count)
+            guard count > 0, count < buffer.count, let target = String(validatingUTF8: buffer),
+                  !Bash.starts(target, "/") else { throw Failure.unsupported }
+            for part in target.utf8.split(separator: UInt8(ascii: "/"), omittingEmptySubsequences: false).reversed() {
+                remaining.append(String(decoding: part, as: UTF8.self))
+            }
+        }
+        try expand(descriptor, name)
+        var path = folder
+        while let part = remaining.popLast() {
+            if part.isEmpty || part == "." { continue }
+            if part == ".." {
+                guard !Leftovers.same(path, app) else { throw Failure.unsupported }
+                path = Measure.parent(path)
+                continue
+            }
+            let parent = try directory(path)
+            let entry = try stamp(parent, part)
+            if entry.mode & S_IFMT == S_IFLNK {
+                try expand(parent.descriptor, part)
+            } else {
+                guard entry.mode & S_IFMT == S_IFDIR || (!needsDirectory && remaining.isEmpty && entry.mode & S_IFMT == S_IFREG)
+                else { throw Failure.unsupported }
+                path += "/" + part
+            }
+        }
+        return path
+    }
+
+    func stamp(_ path: String) throws -> Stamp {
+        try checking(path) { try stamp(directory(Measure.parent(path)), Leftovers.basename(path)) }
     }
 
     func stamp(_ parent: Directory, _ name: String) throws -> Stamp {
@@ -127,13 +198,15 @@ struct AppFiles {
     }
 
     func plist(_ path: String) throws -> [String: Any] {
-        let parent = try directory(Measure.parent(path)), name = Leftovers.basename(path)
-        let entry = try stamp(parent, name)
-        guard entry.size <= 4_194_304 else { throw Failure.unsupported }
-        var bytes = Data()
-        try read(parent, name, entry) { bytes.append($0) }
-        guard let info = try PropertyListSerialization.propertyList(from: bytes, format: nil) as? [String: Any] else { throw Failure.unsupported }
-        return info
+        try checking(path) {
+            let parent = try directory(Measure.parent(path)), name = Leftovers.basename(path)
+            let entry = try stamp(parent, name)
+            guard entry.size <= 4_194_304 else { throw Failure.unsupported }
+            var bytes = Data()
+            try read(parent, name, entry) { bytes.append($0) }
+            guard let info = try PropertyListSerialization.propertyList(from: bytes, format: nil) as? [String: Any] else { throw Failure.unsupported }
+            return info
+        }
     }
 
     static func protected(_ entry: Stamp) -> Bool {

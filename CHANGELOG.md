@@ -2,6 +2,7 @@
 
 ## 3.8.0 — Unreleased
 
+- macup now supports only Apple silicon Macs (M1 or newer). The minimum stays at macOS 13 Ventura. The release archive stays universal for existing installers and updaters.
 - `macup check --deep` counts local packages such as apps without listing their contents. Standalone scans, comparisons and duplicate searches skip packages. Text and JSON flag skipped packages and cloud placeholders.
 - [Inspect a folder](docs/storage.md) with `macup storage scan`. See its largest entries, large files, old downloads, installers and archives. Add `--changes` to compare local disk use with the previous complete scan. Use `storage duplicates` to compare file contents.
 - `macup check --deep` now includes grouped measurements in [JSON and the final result event](docs/scripting.md#storage-results). Repeat `--exclude-dir` to leave folders out of scans. Exclusions do **not** disable cleanup tasks. Incomplete scans report partial results and exit with status 3.

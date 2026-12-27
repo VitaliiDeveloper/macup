@@ -91,7 +91,8 @@ struct AppFiles {
                 if link {
                     let child = path + "/" + name
                     guard let app else {
-                        if Self.linksToFile(file, name), !processes.contains(child.lowercased()) { return }
+                        if processes.contains(child.lowercased()) { throw AppInventory.UnverifiedPath(path: child, reason: .runningLink) }
+                        if Self.linksToFile(file, name) { return }
                         throw AppInventory.UnverifiedPath(path: child)
                     }
                     let lower = name.lowercased()

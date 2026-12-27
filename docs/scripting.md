@@ -156,11 +156,15 @@ Both skip flags belong to `storage` and contain no paths. A skipped descendant a
 
 An empty inventory looks like `{"apps":[],"incomplete":false,"skipped_linked_folders":[]}`. Each app has `path`, `bundle_id`, `vendor`, `executable`, `protected`, `privileged_services`, `uninstallers` and `related`. Missing `running` means unknown. A related item has `path`, `kind` (`data`, `vendor` or `shared`) and `selectable`.
 
-`skipped_linked_folders` lists linked reporting folders and `.app` links at all three inventory levels, including broken links. These skips alone allow exit 0 with `incomplete: false`. A process using a linked app path makes the inventory incomplete (exit 3). When a file or folder causes an incomplete inventory, `incomplete_path` gives the first such path macup encountered. The field is absent if there is no known path. An app has `unverified_path` when macup could not check a vendor folder in `Application Support` for an uninstaller. The inventory is incomplete and review refuses that app. This alone does not stop review of the others.
+`skipped_linked_folders` lists linked reporting folders and `.app` links at all three inventory levels, including broken links. These skips alone allow exit 0 with `incomplete: false`.
 
-A skipped app link makes every related item `selectable: false` and blocks earlier tokens for related data while the link exists. You can still request a bundle-only review of another supported app. Few bundles qualify. Even a link inside a framework prevents a move. A selectable item still needs [fresh validation](storage.md#inspect-installed-apps).
+On exit 3, `storage apps --json` sets `incomplete: true`. The first problem determines `incomplete_reason`. For `unverified`, macup could not verify an entry or folder. For `running_link`, a process is using a link. Both include `incomplete_path` when known. The other reasons have no path. `processes_unavailable` means the process check failed and `no_roots` means no Applications folders were specified. Keep paths out of shared logs.
 
-On `app_refused`, `storage review-app --json` exits 3 and writes `{"selections":[]}` to stdout. The code and a localized explanation go to stderr. Do not parse the translated text.
+An app has `unverified_path` when macup could not check a vendor folder in `Application Support` for an uninstaller. The inventory is incomplete and review refuses that app. This alone does not stop review of the others.
+
+A skipped app link, even a link to Safari, makes every related item `selectable: false` and blocks earlier tokens for related data while the link exists. You can still request a bundle-only review of another supported app unless a process uses the skipped link. Few bundles qualify. Even a link inside a framework prevents a move. A selectable item still needs [fresh validation](storage.md#inspect-installed-apps).
+
+On `app_refused`, `storage review-app --json` exits 3 and writes `{"selections":[]}` to stdout. The code and a localized explanation go to stderr and can include a path. Run `macup storage apps --json` to check the inventory instead of parsing translated text.
 
 ```bash
 macup storage review "$HOME/Downloads" --file "$HOME/Downloads/Example.dmg" --json

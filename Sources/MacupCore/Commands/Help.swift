@@ -44,6 +44,7 @@ public enum Help {
               З цією опцією macup пропускає ~/Library/Application Support/macup і зберігає там підсумки груп.
               duplicates порівнює вміст файлів і пропускає файли з логічним розміром 0 байтів.
               duplicates і apps лише звітують. Різні файли можуть займати ті самі блоки на диску.
+              apps показує першу проблему. Пропущене посилання на програму блокує --related для всіх програм.
               review і review-app можуть створити локальний ключ. Строк дії приватних токенів необмежений.
               review-app вибирає програму й лише вказані супутні дані. Перед введенням токена перевір шлях.
               Можна переміщувати лише власні об’єкти. Папка ~/.Trash має існувати на тому самому томі.
@@ -122,6 +123,7 @@ public enum Help {
               С этой опцией macup пропускает ~/Library/Application Support/macup и сохраняет там итоги групп.
               duplicates сравнивает содержимое файлов и пропускает файлы с логическим размером 0 байтов.
               duplicates и apps только показывают результаты. Файлы могут занимать одни и те же блоки.
+              apps показывает первую проблему. Пропущенная ссылка на приложение блокирует --related для всех приложений.
               review и review-app могут создать локальный ключ. Срок действия приватных токенов не ограничен.
               review-app выбирает приложение и только указанные данные. Перед вводом токена проверьте путь.
               Можно перемещать только свои объекты с того же тома, на котором находится папка ~/.Trash.
@@ -200,6 +202,7 @@ public enum Help {
               It skips ~/Library/Application Support/macup and saves group totals there.
               Use duplicates to compare file contents. It skips files with a logical size of 0 bytes.
               duplicates and apps only report findings. Files can share disk blocks.
+              apps shows the first problem. A skipped app link blocks --related for all apps.
               review and review-app can create a local key. Their private tokens have no time limit.
               review-app covers the app and only the data you name. Check each path before using its token.
               You can move only items you own. Your ~/.Trash folder must already exist on the same volume.

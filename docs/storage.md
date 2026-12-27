@@ -146,15 +146,15 @@ Each token can use up to half of the Mac’s command-line limit in bytes (`getco
 macup storage apps
 ```
 
-This reads app metadata, related Library locations, service definitions and the running process list. It lists bundles up to three levels under `/Applications` and `~/Applications`. `macup apps` separately checks for updates over the network. `macup uninstall` removes macup itself.
+This reads app metadata, related Library locations, service definitions and the running process list. It lists apps directly in `/Applications` and `~/Applications` or up to two folders below them (levels 1 through 3). `macup apps` separately checks for updates over the network. `macup uninstall` removes macup itself.
 
 **Few apps qualify for a move to the Trash.** The inventory accepts relative framework links such as `Helpers` and `XPCServices` when they resolve inside the same app. Even a common link such as `Versions/Current` still disqualifies that app from a move.
 
 macup lists `.app` symbolic links as skipped folders at all three levels it checks, including subfolders such as `/Applications/Utilities`. It skips broken links too. It never follows these shortcuts to find apps or offers to move them. You can still review another supported app on its own.
 
-A link to a folder, or a broken link without the `.app` ending, makes the inventory incomplete because it could hide an app. A link to an ordinary file does not.
+For other links, a folder or a missing target can hide an app and makes the inventory incomplete. A link to an ordinary file, such as Python documentation, does not hide an app.
 
-When checking system services, macup can resolve links in a service path. If the running process list shows a linked app path, the inventory is incomplete and review stops. When a file or folder prevents a complete inventory, macup names the first such path it finds. If macOS privacy settings block it, macup suggests Full Disk Access for your terminal.
+When checking system services, macup can resolve links in a service path. If macup cannot check running processes or finds one using a skipped app link, the inventory is incomplete and review stops. The report explains the first problem and quotes the affected path when known. Keep paths private. If macOS privacy settings block access, macup suggests Full Disk Access for your terminal.
 
 An unreadable vendor folder in `Application Support` stops review only for the apps it may belong to. You can still review the others.
 
@@ -166,9 +166,11 @@ Quit the app and back up your data first. Prefer the vendor's instructions if a 
 macup storage review-app "$HOME/Applications/Example.app"
 ```
 
-If review returns `app_refused`, read the reason beside it. For a running app, quit and try again. If the inventory is incomplete or macup cannot verify the app or related data, leave those items in place. A refusal returns no tokens.
+If review returns `app_refused`, read the reason beside it. For a running app, quit and try again. If the inventory is incomplete, run `macup storage apps` again for details. Leave unverified items in place. A refusal returns no tokens.
 
-By default, the token covers the whole app bundle, including anything stored inside. External data stays put. **Adding preferences can cost you settings.** Only add paths explicitly shown as selectable for this app. For example, to include its cache in the review, use its exact bundle identifier.
+By default, the token covers the whole app bundle, including anything stored inside. External data stays put. **Adding preferences can cost you settings.** Only add paths explicitly shown as selectable for this app.
+
+**Skip this example if macup skipped any app link, even Safari.** Otherwise, to include a selectable cache in the review, use the app's exact bundle identifier.
 
 ```bash
 macup storage review-app "$HOME/Applications/Example.app" \

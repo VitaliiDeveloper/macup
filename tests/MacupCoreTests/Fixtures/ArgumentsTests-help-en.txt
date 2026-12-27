@@ -37,6 +37,7 @@ Storage (use absolute paths without symbolic links)
   It skips ~/Library/Application Support/macup and saves group totals there.
   Use duplicates to compare file contents. It skips files with a logical size of 0 bytes.
   duplicates and apps only report findings. Files can share disk blocks.
+  apps shows the first problem. A skipped app link blocks --related for all apps.
   review and review-app can create a local key. Their private tokens have no time limit.
   review-app covers the app and only the data you name. Check each path before using its token.
   You can move only items you own. Your ~/.Trash folder must already exist on the same volume.

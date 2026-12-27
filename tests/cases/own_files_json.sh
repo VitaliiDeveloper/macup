@@ -45,12 +45,15 @@ import os, pty, signal, sys
 from pathlib import Path
 
 signal.alarm(20)
-for change in ("file", "folder"):
+for change in ("file", "folder", "symlink", "hard-link", "metadata"):
     home = Path(sys.argv[1]).resolve() / ("reports-" + change)
     logs = home / "Library/Logs/macup"
     logs.mkdir(parents=True)
     report = logs / "macup_report.md"
     report.write_text("original")
+    linked = change in ("hard-link", "metadata")
+    if linked:
+        os.link(report, logs / "macup_old.log")
     child, terminal = pty.fork()
     if child == 0:
         os.execve("tests/macup_run", ["macup_run", "reports", "clean", "--no-color"],
@@ -61,24 +64,39 @@ for change in ("file", "folder"):
             data = os.read(terminal, 4096)
             assert data, output
             output += data
-        if change == "file":
-            saved = report.rename(home / "saved")
-        else:
+        if change == "folder":
             saved = logs.rename(home / "saved") / report.name
             (home / "other").mkdir()
             logs.symlink_to(home / "other")
-        report.write_text("replaced")
+        elif linked:
+            saved = logs / "macup_old.log"
+            if change == "hard-link":
+                os.link(report, home / "extra")
+            else:
+                mode = report.stat().st_mode
+                report.chmod(mode ^ 0o100)
+                report.chmod(mode)
+        else:
+            saved = report.rename(home / "saved")
+            if change == "symlink":
+                report.symlink_to(home / "target")
+        if not linked:
+            report.write_text("replaced")
         os.write(terminal, b"y\n")
         while data := os.read(terminal, 4096):
             output += data
         assert os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]) == 3, (change, output)
         assert b'Could not remove report file: "macup_report.md"' in output and b"Removed." not in output
-        assert report.read_text() == "replaced" and saved.read_text() == "original"
+        assert saved.read_text() == "original"
+        if linked:
+            assert os.path.samefile(report, saved)
+        else:
+            assert report.read_text() == "replaced"
     finally:
         os.close(terminal)
 PYTHON
-then pass "reports clean refuses replacements during confirmation"
-else fail "reports clean replacements"
+then pass "reports clean refuses replacements and changed hard links during confirmation"
+else fail "reports clean late changes"
 fi
 
 # --- Ctrl-C: what the commands printed so far is in the report, and the report is named

@@ -207,6 +207,23 @@ final class StorageAppsTests: AIChatsTestCase {
         }
     }
 
+    func testLinkToAFileDoesNotHideAnAppUnlessAProcessUsesIt() throws {
+        let link = root + "/Python 3.11/Python Documentation.html"
+        folder("Apps/Python 3.11")
+        write(home + "/Library/Documentation/index.html")
+        XCTAssertEqual(symlink(home + "/Library/Documentation/index.html", link), 0)
+        XCTAssertFalse(apps.inventory().incomplete)
+        XCTAssertEqual(try apps.review(app: app, related: [cache]).map(\.path), [cache, app])
+        write("processes", link + "\n")
+        XCTAssertEqual(apps.inventory().incompletePath, link)
+        write("processes", "")
+        for target in [home + "/Library/Documentation", home + "/Missing"] {
+            XCTAssertEqual(unlink(link), 0)
+            XCTAssertEqual(symlink(target, link), 0)
+            XCTAssertEqual(apps.inventory().incompletePath, link, target)
+        }
+    }
+
     func testSkippedAppBlocksNewAndReviewedDataSelections() throws {
         let alias = root + "/Other.app"
         let outside = home + "/Outside.app"

@@ -59,7 +59,7 @@ extension StorageWalker {
         var sizes = [Int64: [DuplicateFile]]()
         var folder = "", ancestors = [ReviewedTrash.Identity]()
         let status = walk(scope: scope, skipped: { report.skipped.insert($0) }) { item, info, _ in
-            guard info.st_mode & S_IFMT == S_IFREG else { return }
+            guard info.st_mode & S_IFMT == S_IFREG, item.logicalBytes > 0 else { return }
             let parent = Measure.parent(item.path)
             if ancestors.isEmpty || !folder.utf8.elementsEqual(parent.utf8) {
                 guard let directory = try? ReviewedTrash.Directory(parent.isEmpty ? "/" : parent), !exclusions.excludes(item.path) else {

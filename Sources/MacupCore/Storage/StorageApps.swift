@@ -84,6 +84,7 @@ struct StorageApps {
             var volume = statfs()
             guard fstatfs(home.descriptor, &volume) == 0, volume.f_flags & UInt32(MNT_LOCAL) != 0 else { throw Failure.unsupported }
             let files = AppFiles(device: home.info.st_dev)
+            let bundleOnly = item.map { Leftovers.same($0.app, $0.originalPath) } ?? false
             let moved = item.flatMap { Leftovers.same($0.originalPath, $0.currentPath) ? nil : $0 }
             let movedApp = moved.flatMap { Leftovers.same($0.originalPath, $0.app) ? $0 : nil }
             var paths = Set<String>()
@@ -98,12 +99,14 @@ struct StorageApps {
                     if let movedApp, Leftovers.same(path, Measure.parent(movedApp.currentPath)) { continue }
                     let entry = try files.stamp(parent, name)
                     if name.lowercased().hasSuffix(".app") {
-                        if depth == 1 && entry.mode & S_IFMT == S_IFLNK {
+                        if entry.mode & S_IFMT == S_IFLNK {
                             linkedApps.insert(path)
                             continue
                         }
                         guard entry.mode & S_IFMT == S_IFDIR else { report.incomplete = true; continue }
                         paths.insert(path)
+                    } else if !bundleOnly && entry.mode & S_IFMT == S_IFLNK {
+                        report.incomplete = true
                     } else if depth < 3 && entry.mode & S_IFMT == S_IFDIR {
                         try collect(path, depth: depth + 1)
                     }
@@ -129,11 +132,10 @@ struct StorageApps {
                 }
             }
             try services(&report, files: files, movedApp: movedApp)
-            var otherIDs = Set<String>()
-            let bundleOnly = item.map { Leftovers.same($0.app, $0.originalPath) } ?? false
-            if !report.incomplete && !bundleOnly && report.apps.contains(where: \.reviewable) {
+            var otherIDs: Set<String>?
+            if !report.incomplete && linkedApps.isEmpty && !bundleOnly && report.apps.contains(where: \.reviewable) {
                 do {
-                    otherIDs = try files.otherClientIDs(in: scannedRoots, listed: paths, linkedApps: linkedApps, processes: commands ?? [])
+                    otherIDs = try files.otherClientIDs(in: scannedRoots, listed: paths, processes: commands ?? [])
                 } catch { report.incomplete = true }
             }
             try data(&report, files: files, moved: moved, owner: item?.app, otherIDs: otherIDs)
@@ -244,7 +246,7 @@ struct StorageApps {
         }
     }
 
-    private func data(_ report: inout AppInventory, files: AppFiles, moved: ReviewedTrash.AppItem?, owner: String?, otherIDs: Set<String>) throws {
+    private func data(_ report: inout AppInventory, files: AppFiles, moved: ReviewedTrash.AppItem?, owner: String?, otherIDs: Set<String>?) throws {
         let folders = ["Application Support", "Caches", "Containers", "Group Containers", "HTTPStorages", "Logs", "Preferences", "Saved Application State", "WebKit"]
         var entries = [(folder: String, name: String, lower: String)]()
         let parent = try? files.directory(library)
@@ -259,7 +261,7 @@ struct StorageApps {
             if let moved, Leftovers.same(Measure.parent(moved.originalPath), directory) { names.append(Leftovers.basename(moved.originalPath)) }
             entries += names.map { (folder, $0, Leftovers.lc($0)) }
         }
-        let clients = report.apps.map(\.bundleID) + otherIDs
+        let clients = report.apps.map(\.bundleID) + (otherIDs ?? [])
         let installed = Set(clients.map(Leftovers.lc))
         var claims = [String: Int]()
         for client in clients {
@@ -271,7 +273,7 @@ struct StorageApps {
             if let owner, !Leftovers.same(owner, app.path) { continue }
             guard !vendor.isEmpty else { continue }
             let shared = identifier.hasPrefix("group.") || ["shared", "common", "group"].contains(Leftovers.lastComponent(identifier))
-            let unique = !shared && app.reviewable && claims[identifier] == 1
+            let unique = otherIDs != nil && !shared && app.reviewable && claims[identifier] == 1
                 && !Leftovers.ownerIDs(app.bundleID).dropFirst().contains(where: installed.contains)
             let short = Leftovers.lastComponent(vendor)
             let title = Leftovers.lc(String(Leftovers.basename(app.path).dropLast(4)))

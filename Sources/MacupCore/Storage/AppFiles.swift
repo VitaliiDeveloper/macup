@@ -51,8 +51,7 @@ struct AppFiles {
     }
 
     // Leftovers.bundledIDs also checks helpers and extensions beyond the display depth.
-    func otherClientIDs(in roots: [String], listed: Set<String>, linkedApps: Set<String>,
-                        processes: Set<String>) throws -> Set<String> {
+    func otherClientIDs(in roots: [String], listed: Set<String>, processes: Set<String>) throws -> Set<String> {
         func isClient(_ name: String) -> Bool {
             name.hasSuffix(".app") || name.hasSuffix(".appex") || name.hasSuffix(".xpc")
         }
@@ -80,11 +79,12 @@ struct AppFiles {
                 if link {
                     let child = path + "/" + name
                     guard !processes.contains(child.lowercased()) else { throw Failure.unsupported }
-                    let insideBundle = path.split(separator: "/").contains { isClient($0.lowercased()) }
-                    if !insideBundle && linkedApps.contains(child) { return }
+                    guard path.split(separator: "/").contains(where: { isClient($0.lowercased()) }) else { throw Failure.unsupported }
                     let clientFolders = ["contents", "library", "loginitems", "plugins", "xpcservices", "helpers", "extensions"]
-                    guard insideBundle, !isClient(name.lowercased()), !clientFolders.contains(name.lowercased()),
-                          !clientFolders.contains(folder) else { throw Failure.unsupported }
+                    if isClient(name.lowercased()) || clientFolders.contains(name.lowercased()) || clientFolders.contains(folder) {
+                        guard folder.hasSuffix(".framework") else { throw Failure.unsupported }
+                        try verifyFrameworkLink(name, in: path, descriptor: file)
+                    }
                 }
                 if directory { pending.append(path + "/" + name) }
                 if (client || folder == "contents") && name.lowercased() == "info.plist" {
@@ -100,6 +100,25 @@ struct AppFiles {
         }
         guard unidentified.isEmpty else { throw Failure.unavailable }
         return identifiers
+    }
+
+    // The physical walk sees the client exactly once under Versions. Never follow the alias.
+    private func verifyFrameworkLink(_ name: String, in framework: String, descriptor: Int32) throws {
+        func target(_ file: Int32, _ entry: String) throws -> String {
+            var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+            let count = readlinkat(file, entry, &buffer, buffer.count)
+            guard count > 0, count < buffer.count, let path = String(validatingUTF8: buffer) else { throw Failure.unsupported }
+            return path
+        }
+        let parts = try target(descriptor, name).split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count == 3, parts[0] == "Versions", Leftovers.same(String(parts[2]), name) else { throw Failure.unsupported }
+        var version = String(parts[1])
+        if version == "Current" {
+            let versions = try directory(framework + "/Versions")
+            version = try target(versions.descriptor, "Current")
+        }
+        guard !version.utf8.contains(UInt8(ascii: "/")) else { throw Failure.unsupported }
+        _ = try directory(framework + "/Versions/" + version + "/" + name)
     }
 
     func stamp(_ parent: Directory, _ name: String) throws -> Stamp {

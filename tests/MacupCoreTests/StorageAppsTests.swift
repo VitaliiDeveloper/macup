@@ -230,6 +230,33 @@ final class StorageAppsTests: AIChatsTestCase {
         }
     }
 
+    func testNestedAppLinksAreReportedAndBlockOnlyRelatedDataUnlessRunning() throws {
+        let selections = try apps.review(app: app, related: [cache])
+        folder("Apps/Utilities/Vendor")
+        let alias = root + "/Utilities/Other.app"
+        let broken = root + "/Utilities/Vendor/Missing.APP"
+        XCTAssertEqual(symlink(app, alias), 0)
+        XCTAssertEqual(symlink(home + "/Missing", broken), 0)
+        let report = apps.inventory()
+        XCTAssertFalse(report.incomplete)
+        XCTAssertEqual(report.skippedLinkedFolders, [alias, broken])
+        XCTAssertEqual(report.apps.map(\.path), [app])
+        XCTAssertFalse(try XCTUnwrap(report.apps.first).related.contains(where: \.selectable))
+        XCTAssertThrowsError(try apps.review(app: alias))
+        XCTAssertThrowsError(try apps.review(app: app, related: [cache]))
+        XCTAssertEqual(consume(selections[0]).reason, "app_refused")
+        XCTAssertTrue(exists(cache))
+        XCTAssertEqual(try apps.review(app: app).map(\.path), [app])
+        write("processes", alias + "//./Contents/MacOS/Other\n")
+        XCTAssertTrue(apps.inventory().incomplete)
+        XCTAssertEqual(consume(selections[1]).reason, "app_refused")
+        XCTAssertTrue(exists(document))
+        write("processes", "")
+        XCTAssertEqual(consume(try apps.review(app: app)[0]).result, "trashed")
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: alias), app)
+        XCTAssertTrue(exists(cache))
+    }
+
     func testSkippedAppDoesNotHideRunningLinksOrOtherErrors() throws {
         let alias = root + "/Other.app"
         let selection = try apps.review(app: app)[0]
@@ -263,6 +290,79 @@ final class StorageAppsTests: AIChatsTestCase {
         }
         XCTAssertEqual(consume(selection).reason, "app_refused")
         XCTAssertTrue(exists(document))
+    }
+
+    func testSkippedAppAvoidsUnneededFrameworkOwnershipScan() throws {
+        let host = root + "/Host.app"
+        let framework = host + "/Contents/Frameworks/Host.framework"
+        let otherCache = home + "/Library/Caches/com.example.host"
+        try install(host, id: "com.example.host")
+        write(otherCache + "/file")
+        write(framework + "/Versions/A/XPCServices/Agent.xpc/Info.plist", "invalid")
+        XCTAssertEqual(symlink("A", framework + "/Versions/Current"), 0)
+        XCTAssertEqual(symlink("Versions/Current/XPCServices", framework + "/XPCServices"), 0)
+        XCTAssertEqual(symlink(app, root + "/Other.app"), 0)
+        let report = apps.inventory()
+        XCTAssertFalse(report.incomplete)
+        XCTAssertFalse(report.apps.flatMap(\.related).contains(where: \.selectable))
+        let owner = try XCTUnwrap(report.apps.first { $0.path == app })
+        XCTAssertEqual(owner.related.map(\.path), [cache, settings])
+        XCTAssertEqual(try apps.review(app: app).map(\.path), [app])
+        XCTAssertThrowsError(try apps.review(app: app, related: [cache]))
+        XCTAssertEqual(unlink(root + "/Other.app"), 0)
+        XCTAssertTrue(apps.inventory().incomplete)
+    }
+
+    func testFrameworkLinksLeavePhysicalClientsInOwnershipChecks() throws {
+        let host = root + "/Host.app"
+        let framework = host + "/Contents/Frameworks/Host.framework"
+        let service = framework + "/Versions/A/XPCServices/Agent.xpc"
+        try install(host, id: "org.test.host")
+        try install(service, id: "org.test.agent")
+        try install(framework + "/Versions/A/Helpers/Helper.app", id: "org.test.helper")
+        XCTAssertEqual(symlink("A", framework + "/Versions/Current"), 0)
+        XCTAssertEqual(symlink("Versions/Current/XPCServices", framework + "/XPCServices"), 0)
+        XCTAssertEqual(symlink("Versions/A/Helpers", framework + "/Helpers"), 0)
+        XCTAssertFalse(apps.inventory().incomplete)
+        XCTAssertThrowsError(try apps.review(app: host))
+        let selection = try apps.review(app: app, related: [cache])[0]
+        write("processes", framework + "/XPCServices/Agent.xpc/Contents/MacOS/Agent\n")
+        XCTAssertTrue(apps.inventory().incomplete)
+        XCTAssertEqual(consume(selection).reason, "app_refused")
+        write("processes", "")
+        try install(service, id: "com.example.one")
+        XCTAssertFalse(apps.inventory().incomplete)
+        XCTAssertThrowsError(try apps.review(app: app, related: [cache]))
+        XCTAssertEqual(consume(selection).reason, "app_refused")
+        XCTAssertTrue(exists(cache))
+    }
+
+    func testUntrustedFrameworkLinksCannotEstablishOwnership() throws {
+        let host = root + "/Host.app"
+        let framework = host + "/Contents/Frameworks/Host.framework"
+        let versions = framework + "/Versions"
+        let link = framework + "/XPCServices"
+        try install(host, id: "org.test.host")
+        try install(versions + "/A/XPCServices/Agent.xpc", id: "org.test.agent")
+        let selection = try apps.review(app: app, related: [cache])[0]
+        XCTAssertEqual(symlink("Versions/Current/XPCServices", link), 0)
+        XCTAssertEqual(symlink("A", versions + "/Alias"), 0)
+        for target in ["../Versions/A", versions + "/A", "Missing", "Alias", "Current"] {
+            XCTAssertEqual(symlink(target, versions + "/Current"), 0)
+            XCTAssertTrue(apps.inventory().incomplete, target)
+            XCTAssertEqual(consume(selection).reason, "app_refused", target)
+            XCTAssertEqual(unlink(versions + "/Current"), 0)
+        }
+        XCTAssertEqual(unlink(link), 0)
+        XCTAssertEqual(symlink("Versions/A", link), 0)
+        XCTAssertTrue(apps.inventory().incomplete)
+        XCTAssertEqual(unlink(link), 0)
+        XCTAssertEqual(symlink("Versions/B/XPCServices", link), 0)
+        folder("Outside/XPCServices")
+        XCTAssertEqual(symlink(home + "/Outside", versions + "/B"), 0)
+        XCTAssertTrue(apps.inventory().incomplete)
+        XCTAssertThrowsError(try apps.review(app: app, related: [cache]))
+        XCTAssertTrue(exists(cache))
     }
 
     func testLinkedNestedClientCannotEstablishOwnership() throws {

@@ -56,6 +56,8 @@ What is inside goes. macOS keeps the empty folder and its `.com.apple.containerm
 | `~/Library/Caches/macup/` | The Homebrew cask catalog and the apps' update feeds, for the apps check |
 | `~/Library/LaunchAgents/com.vitaliideveloper.macup.plist` | The schedule, only after `macup schedule weekly` or `daily` |
 
+If review reports `key_unavailable`, an interrupted older version may have left a short `review-v1.key`. Stop all macup runs. Only if you can verify that the path has no symbolic links and the key is your private, regular file with one hard link and fewer than 32 bytes, rename it to an unused backup name in the same folder. Keep the backup private. Review each selection again to create a new key and new tokens. If unsure, leave the file in place and get help.
+
 ## Automatic report cleanup
 
 At the start of `check`, `apps`, `update`, `clean` and `all`, macup permanently removes old reports and legacy report logs and clears stale temporary files from interrupted runs. This also happens with `--only` and on scheduled checks. When `schedule.log` exceeds 400 lines, macup keeps the last 200. When history exceeds 1,000 lines, it keeps the last 500 before adding the current run.

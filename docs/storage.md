@@ -80,7 +80,9 @@ Only complete measurements advance comparisons. Missing or excluded Downloads ca
 macup storage duplicates "$HOME/Downloads"
 ```
 
-This reads local files of matching length and compares their bytes, including empty files. Larger sets use a hash first. Each group has at least two distinct files. Groups are uncapped, ordered by file length descending, then first path. Members sort by path bytes. Large collections take time and memory.
+macup skips files whose main contents are zero bytes long, even if they take up space on disk. They can still appear in `storage scan`. For local files of the same nonzero length, macup compares their bytes. Larger sets use a hash first.
+
+Each group has at least two distinct files. Groups are uncapped, ordered by file length descending, then first path. Members sort by path bytes. Large collections take time and memory.
 
 During comparison macup asks macOS to avoid downloading cloud-only content. Only the main file contents are compared. A resource fork is a second stream of data on a Mac. A candidate with a nonempty or unreadable fork is skipped and makes the result incomplete, even if both forks might match. Other metadata, tags and permissions can differ. Verified groups can still appear on exit 3.
 

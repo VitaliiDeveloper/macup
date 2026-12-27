@@ -140,7 +140,7 @@ Example scan excerpt with the home shortened to `/fixture`. This shows one group
 | `scope`, `group` | Absolute scan or group root and stable group name. The deep project group can include external roots. Each duplicate set has its own `duplicates` group |
 | `incomplete` | Check both report and group. Keep verified entries on exit 3. Missing data cannot establish a decrease |
 | `truncated` | Only the item list hit a limit. Group totals still count all measured matches |
-| `logical_bytes`, `allocated_bytes` | File length (`st_size`) and allocation (`st_blocks × 512`), in bytes. Folder totals include descendant files and folder allocation. Duplicate totals include all members |
+| `logical_bytes`, `allocated_bytes` | File length (`st_size`) and allocation (`st_blocks × 512`), in bytes. Folder totals include descendant files and folder allocation. Duplicate searches skip files with `logical_bytes` equal to zero. Duplicate totals include all members |
 | `modified` | Unix time in whole seconds |
 | `matched_logical_bytes`, `matched_allocated_bytes` | Combined scan filters before caps, counting overlap once |
 | `private_state_excluded` | When true, `--changes` omitted macup's state directory |

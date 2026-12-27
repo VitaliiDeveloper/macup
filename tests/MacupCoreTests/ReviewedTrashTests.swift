@@ -95,6 +95,89 @@ final class ReviewedTrashTests: AIChatsTestCase {
         XCTAssertEqual(try read(source), "example")
     }
 
+    func testShortKeyWriteStaysPrivateAndNextReviewSucceeds() throws {
+        let state = service.env.stateDir
+        var interrupted = ReviewedTrash(env: service.env)
+        interrupted.writeKey = { file, bytes, count in
+            let written = Darwin.write(file, bytes, count / 2)
+            XCTAssertEqual(written, 16)
+            XCTAssertFalse(self.exists(state + "/review-v1.key"))
+            return written
+        }
+        XCTAssertThrowsError(try interrupted.review(scope: scope, path: source)) { error in
+            XCTAssertEqual(error as? ReviewedTrash.Failure, .keyUnavailable)
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: state), [])
+        let abandoned = state + "/review-v1.key." + UUID().uuidString
+        write(abandoned, "interrupted")
+        let retry = try service.review(scope: scope, path: source)
+        XCTAssertEqual(service.consume(retry.token).result, "trashed")
+        XCTAssertEqual(try read(abandoned), "interrupted")
+    }
+
+    func testOverlappingFirstReviewsUseTheSamePublishedKey() throws {
+        let other = scope + "/other"
+        write(other)
+        var first = ReviewedTrash(env: service.env)
+        var second: ReviewedTrash.Selection?
+        first.writeKey = { file, bytes, count in
+            second = try? self.service.review(scope: self.scope, path: other)
+            return Darwin.write(file, bytes, count)
+        }
+        let selection = try first.review(scope: scope, path: source)
+        let winner = try XCTUnwrap(second)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: service.env.stateDir), ["review-v1.key"])
+        XCTAssertEqual(service.consume(winner.token).result, "trashed")
+        XCTAssertEqual(service.consume(selection.token).result, "trashed")
+    }
+
+    func testMalformedReviewKeyIsNeverReplaced() throws {
+        let path = service.env.stateDir + "/review-v1.key"
+        for size in [0, 16, 31, 33] {
+            let contents = String(repeating: "x", count: size)
+            write(path, contents)
+            XCTAssertEqual(chmod(path, 0o600), 0)
+            XCTAssertThrowsError(try service.review(scope: scope, path: source)) { error in
+                XCTAssertEqual(error as? ReviewedTrash.Failure, .keyUnavailable)
+            }
+            XCTAssertEqual(try read(path), contents)
+        }
+        XCTAssertEqual(try read(source), "example")
+    }
+
+    func testMalformedKeyPublishedDuringFirstReviewIsPreserved() throws {
+        let path = service.env.stateDir + "/review-v1.key"
+        var first = ReviewedTrash(env: service.env)
+        first.writeKey = { file, bytes, count in
+            self.write(path, "partial")
+            XCTAssertEqual(chmod(path, 0o600), 0)
+            return Darwin.write(file, bytes, count)
+        }
+        XCTAssertThrowsError(try first.review(scope: scope, path: source)) { error in
+            XCTAssertEqual(error as? ReviewedTrash.Failure, .keyUnavailable)
+        }
+        XCTAssertEqual(try read(path), "partial")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: service.env.stateDir), ["review-v1.key"])
+    }
+
+    func testReviewRefusesUnsafeStateDirectoryAndLinks() throws {
+        let state = service.env.stateDir
+        try FileManager.default.createDirectory(atPath: state, withIntermediateDirectories: true)
+        XCTAssertEqual(chmod(state, 0o777), 0)
+        XCTAssertThrowsError(try service.review(scope: scope, path: source))
+        XCTAssertEqual(chmod(state, 0o700), 0)
+        let saved = state + "-saved"
+        var first = ReviewedTrash(env: service.env)
+        first.writeKey = { file, bytes, count in
+            XCTAssertEqual(rename(state, saved), 0)
+            XCTAssertEqual(symlink(saved, state), 0)
+            return Darwin.write(file, bytes, count)
+        }
+        XCTAssertThrowsError(try first.review(scope: scope, path: source))
+        XCTAssertThrowsError(try service.review(scope: scope, path: source))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: saved), [])
+    }
+
     func testStrictScopeExclusionsAndFileTypes() throws {
         let excluded = scope + "/private", sibling = scope + "/private2/a copy"
         write(excluded + "/secret")

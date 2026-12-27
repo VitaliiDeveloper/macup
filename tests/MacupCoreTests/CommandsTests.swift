@@ -67,19 +67,39 @@ final class CommandsTests: XCTestCase {
             defer { chmod(logs, 0o700) }
             XCTAssertEqual(try cleanReports(status: 3), failure)
         }
-        let tool = folder + "/du"
-        let partial = "/usr/bin/du -k \"$2\""
-        let replace = "/usr/bin/du \"$@\"\n/bin/mv \"$2\" \"$HOME/saved\"\nprintf keep > \"$2\""
-        for script in ["", "exit 1", "exit 124", "exit 0", partial, partial + "\nexit 1", "/usr/bin/du \"$@\"\nexit 1", replace] {
-            if !script.isEmpty {
-                try ("#!/bin/sh\n" + script + "\n").write(toFile: tool, atomically: true, encoding: .utf8)
-                XCTAssertEqual(chmod(tool, 0o700), 0)
-            }
-            XCTAssertEqual(try cleanReports(status: 3, path: folder), failure, script)
-            XCTAssertEqual(try String(contentsOfFile: report, encoding: .utf8), "keep")
-            XCTAssertEqual(try String(contentsOfFile: legacy, encoding: .utf8), "keep")
+        let directory = try ReviewedTrash.Directory(PythonPath.realpath(logs))
+        let vanished = logs + "/macup_vanished.md"
+        try Data().write(to: URL(fileURLWithPath: vanished))
+        let names = try FileManager.default.contentsOfDirectory(atPath: logs).sorted()
+        try FileManager.default.removeItem(atPath: vanished)
+        XCTAssertThrowsError(try Reports.measure(names, in: directory))
+        XCTAssertEqual(try String(contentsOfFile: report, encoding: .utf8), "keep")
+        XCTAssertEqual(try String(contentsOfFile: legacy, encoding: .utf8), "keep")
+        let saved = folder + "/saved"
+        try FileManager.default.moveItem(atPath: logs, toPath: saved)
+        try FileManager.default.createSymbolicLink(atPath: logs, withDestinationPath: saved)
+        XCTAssertEqual(try cleanReports(status: 3), failure)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: saved).sorted(), ["macup_old.log", "macup_report.md"])
+    }
+
+    func testReportsCleanCountsHardLinkedNamesButOnlyEstimatesSpaceForTheLastLink() throws {
+        let logs = folder + "/Library/Logs/macup"
+        try FileManager.default.createDirectory(atPath: logs, withIntermediateDirectories: true)
+        let report = logs + "/macup_report.md", legacy = logs + "/macup_\told\n.log"
+        let contents = Data(repeating: 42, count: 8192)
+        for keepOutsideLink in [false, true] {
+            try contents.write(to: URL(fileURLWithPath: report))
+            XCTAssertEqual(link(report, legacy), 0)
+            let outside = folder + "/saved"
+            if keepOutsideLink { XCTAssertEqual(link(report, outside), 0) }
+            var info = stat()
+            XCTAssertEqual(lstat(report, &info), 0)
+            XCTAssertGreaterThan(info.st_blocks, 0)
+            let size = Size.hum(keepOutsideLink ? 0 : (info.st_blocks + 1) / 2)
+            XCTAssertEqual(try cleanReports(status: 0, path: folder), "Reports to remove: 2 (\(size)) in ~/Library/Logs/macup\nRemoved.\n")
+            XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: logs).isEmpty)
+            if keepOutsideLink { XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: outside)), contents) }
         }
-        XCTAssertEqual(try String(contentsOfFile: folder + "/saved", encoding: .utf8), "keep")
     }
 
     func testReportsCleanReportsFailedAndPartialRemoval() throws {

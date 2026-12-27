@@ -35,7 +35,7 @@ See the [illustrated walkthrough](../README.md#read-your-first-check) before cho
 | `macup check` | Check updates, health and security, list what can be cleaned, let you pick |
 | `macup check --deep` | Add a home and project scan to the check. See [the deep check example and what it writes](storage.md#add-a-scan-to-a-check) |
 | `macup storage scan "$HOME/Downloads"` | [Inspect one folder](storage.md) without a check. Add `--changes` to save local totals |
-| `macup storage duplicates "$HOME/Downloads"` | Compare matching files. No copy is chosen for you |
+| `macup storage duplicates "$HOME/Downloads"` | Compare nonempty files. No copy is chosen for you |
 | `macup storage apps` | List installed apps and related data locally |
 | `macup storage review`, `review-app`, `trash` | [Review a file](storage.md#review-a-file) or [an installed app](storage.md#inspect-installed-apps). Review can write a key. **[Trash moves reviewed items without asking](storage.md#move-only-what-you-reviewed)** |
 | `macup apps` | Check feeds and catalogs for apps outside Homebrew and the App Store, even if `update.apps` is skipped. Installs nothing |
@@ -140,6 +140,8 @@ Reports can contain file names and tool output. By default, `check`, `apps`, `up
 
 **`macup reports clean` works even when automatic cleanup is disabled.** It counts each regular `macup_*.md` report and old `macup_*.log` file, including empty files. It skips symbolic links. If the folder is missing or has no matching files, macup prints `Nothing to remove.` and exits with code `0`.
 
-If macup cannot read the folder or verify every file’s size with `du`, it deletes nothing and exits with code `3`. This can happen when two names refer to the same file and `du` only lists it once.
+Two names can point to the same file. These are called hard links. The prompt counts both names but includes the file’s allocated space only once. If another hard link will remain, the file adds nothing to the estimate. The estimate does not guarantee how much free space you will gain.
+
+macup refuses cleanup if `Library`, `Logs` or `macup` in `~/Library/Logs/macup` is a symbolic link. If it cannot list the folder or verify every report’s identity and size before the prompt, it deletes nothing and exits with code `3`.
 
 After confirmation, macup checks the folder and each file again. It leaves new files alone. If a file changed, the folder was replaced or removal fails, macup names the affected file, tries the remaining files and exits with code `3`. Deletion is permanent. Use `macup reports open` to see what remains.

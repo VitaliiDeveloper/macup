@@ -66,41 +66,63 @@ enum Reports {
             return 0
         }
         let names = try AppFiles(device: folder.info.st_dev).names(folder)
-        var files: [(name: String, stamp: ReviewedTrash.Stamp)] = []
-        var expected = Data(), kb: Int64 = 0
-        for name in names where Report.isReport(name) {
-            var info = stat()
-            guard fstatat(folder.descriptor, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { throw ReviewedTrash.Failure.unavailable }
-            guard info.st_mode & S_IFMT == S_IFREG else { continue }
-            guard info.st_blocks >= 0, info.st_blocks < Int64.max else { throw ReviewedTrash.Failure.unavailable }
-            let size = (info.st_blocks + 1) / 2
-            guard size <= Int64.max - kb else { throw ReviewedTrash.Failure.unavailable }
-            files.append((name, ReviewedTrash.Stamp(info)))
-            kb += size
-            // Match complete records, including tabs and newlines in the file name.
-            expected.append(contentsOf: "\(size)\t\(dir)/\(name)\n".utf8)
-        }
+        let (files, count, kb) = try measure(names, in: folder)
         guard try Report.directory(dir, env: env).chain == folder.chain else { throw ReviewedTrash.Failure.unavailable }
         guard !files.isEmpty else { out.write(i18n.translate("Nothing to remove.") + "\n"); return 0 }
-        let paths = files.map { dir + "/" + $0.name }
-        let result = context.shell.timedCapture(context.shell.probeSeconds, ["du", "-k"] + paths, stdin: .null)
-        guard result.status == 0, result.data == expected, try Report.directory(dir, env: env).chain == folder.chain,
-              files.allSatisfy({ folder.stamp($0.name) == $0.stamp }) else { throw ReviewedTrash.Failure.unavailable }
 
-        out.write(i18n.format("Reports to remove: %s (%s) in %s", files.count, Size.hum(kb), env.paths.tildify(dir)) + "\n")
+        out.write(i18n.format("Reports to remove: %s (%s) in %s", count, Size.hum(kb), env.paths.tildify(dir)) + "\n")
         if !context.arguments.yes {
             let answer = Terminal.available ? Terminal.ask(i18n.translate("Remove them? [y/N] ")) : ""
             guard Terminal.isYes(answer) else { out.write(i18n.translate("Nothing removed.") + "\n"); return 0 }
         }
         var failed = false
-        for (name, stamp) in files {
-            if Report.remove(name, matching: stamp, in: folder, env: env) { continue }
-            failed = true
-            out.write(i18n.format("Could not remove report file: %s", JSON.quoted(name)) + "\n")
+        for file in files {
+            var info = file.info
+            var stamp: ReviewedTrash.Stamp? = ReviewedTrash.Stamp(info)
+            for (index, name) in file.names.enumerated() {
+                guard let expected = stamp, Report.remove(name, matching: expected, in: folder, env: env) else {
+                    failed = true
+                    out.write(i18n.format("Could not remove report file: %s", JSON.quoted(name)) + "\n")
+                    continue
+                }
+                guard index + 1 < file.names.count else { continue }
+                // Removing a hard link changes only the link count and ctime on the remaining names.
+                info.st_nlink -= 1
+                let next = folder.stamp(file.names[index + 1])
+                stamp = ReviewedTrash.Stamp(info).matchesMove(next) ? next : nil
+            }
         }
         if failed { return 3 }
         out.write(i18n.translate("Removed.") + "\n")
         return 0
+    }
+
+    static func measure(_ names: [String], in folder: ReviewedTrash.Directory) throws -> (files: [(info: stat, names: [String])], count: Int, kb: Int64) {
+        var files: [(info: stat, names: [String])] = []
+        var indices: [ReviewedTrash.Identity: Int] = [:]
+        var count = 0, kb: Int64 = 0
+        for name in names where Report.isReport(name) {
+            var info = stat()
+            guard fstatat(folder.descriptor, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { throw ReviewedTrash.Failure.unavailable }
+            guard info.st_mode & S_IFMT == S_IFREG else { continue }
+            guard info.st_nlink > 0, info.st_blocks >= 0, info.st_blocks < Int64.max else { throw ReviewedTrash.Failure.unavailable }
+            let identity = ReviewedTrash.Identity(info)
+            let index = indices[identity] ?? files.count
+            if index == files.count {
+                indices[identity] = index
+                files.append((info, []))
+            }
+            files[index].names.append(name)
+            count += 1
+        }
+        for (info, names) in files {
+            let stamp = ReviewedTrash.Stamp(info)
+            guard names.count <= info.st_nlink, names.allSatisfy({ folder.stamp($0) == stamp }) else { throw ReviewedTrash.Failure.unavailable }
+            guard names.count == info.st_nlink else { continue }
+            guard let total = Size.addingKB(kb, (info.st_blocks + 1) / 2) else { throw ReviewedTrash.Failure.unavailable }
+            kb = total
+        }
+        return (files, count, kb)
     }
 
     private static func ownFiles(_ dir: String) -> [String] {

@@ -515,6 +515,42 @@ final class StorageAppsTests: AIChatsTestCase {
         service.rename = rename
     }
 
+    func testHelperInNumberedTrashBundleBlocksEitherProcessProbe() throws {
+        let helper = "/Contents/MacOS/Worker"
+        let target = home + "/.Trash/One App 2.app"
+        write(app + helper)
+        XCTAssertEqual(chmod(app + helper, 0o700), 0)
+        write(".Trash/One App.app/keep")
+        for launch in ["first", "second", "unrelated"] {
+            let selection = try apps.review(app: app)[0]
+            write("bin/ps", """
+            #!/bin/sh
+            echo /sbin/launchd
+            [ -f "$HOME/.Trash/One App 2.app\(helper)" ] || exit 0
+            if [ -f "$HOME/probed" ]; then probe=second; else probe=first; fi
+            echo "$probe" > "$HOME/probed"
+            if [ "$probe" = "\(launch)" ]; then
+                echo "$HOME/.Trash/One App 2.app\(helper)"
+            else
+                echo "$HOME/.Trash/One App 20.app\(helper)"
+            fi
+            """)
+            XCTAssertEqual(chmod(home + "/bin/ps", 0o700), 0)
+            let outcome = consume(selection)
+            if launch == "unrelated" {
+                XCTAssertEqual(outcome.destination, target)
+                XCTAssertEqual(outcome.result, "trashed")
+            } else {
+                XCTAssertEqual(outcome.reason, "app_refused", launch)
+                XCTAssertTrue(exists(app + helper))
+                XCTAssertFalse(exists(target))
+            }
+            if exists(target) { XCTAssertEqual(renameatx_np(AT_FDCWD, target, AT_FDCWD, app, UInt32(RENAME_EXCL)), 0) }
+            XCTAssertEqual(unlink(home + "/probed"), 0)
+            XCTAssertTrue(exists(home + "/.Trash/One App.app/keep"))
+        }
+    }
+
     func testRewriteDuringLastProcessProbeRollsBackBundle() throws {
         let selection = try apps.review(app: app)[0]
         write(".Trash/One App.app/keep")

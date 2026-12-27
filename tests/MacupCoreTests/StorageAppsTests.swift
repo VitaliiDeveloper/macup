@@ -83,14 +83,35 @@ final class StorageAppsTests: AIChatsTestCase {
     func testExplicitItemsGoFirstAndEachOutcomeIsIndependent() throws {
         let selections = try apps.review(app: app, related: [cache, settings])
         XCTAssertEqual(selections.map(\.path), [cache, settings, app])
-        write(".Trash/com.example.one.plist", "collision")
+        write(settings, "changed")
         let results = selections.map(consume)
         XCTAssertEqual(results.map(\.result), ["trashed", "refused", "trashed"])
-        XCTAssertEqual(results[1].reason, "collision")
+        XCTAssertEqual(results[1].reason, "changed")
         XCTAssertEqual(results[0].destination, home + "/.Trash/com.example.one")
         XCTAssertTrue(exists(settings))
         XCTAssertFalse(exists(app))
         XCTAssertTrue(exists(home + "/.Trash/com.example.one/nested/data"))
+    }
+
+    func testNumberedDestinationsPreserveTheBundleAndRelatedData() throws {
+        let trash = home + "/.Trash/"
+        let selections = try apps.review(app: app, related: [cache, settings])
+        write(".Trash/com.example.one/keep", "old cache")
+        write(".Trash/com.example.one.plist", "old settings")
+        write(".Trash/One App.app/keep", "old app")
+        let results = selections.map(consume)
+        XCTAssertEqual(results.map(\.result), ["trashed", "trashed", "trashed"])
+        let names = ["com.example.one 2", "com.example.one 2.plist", "One App 2.app"]
+        for (outcome, name) in zip(results, names) {
+            XCTAssertEqual(outcome.destination, trash + name)
+            XCTAssertEqual(renameatx_np(AT_FDCWD, trash + name, AT_FDCWD, outcome.path, UInt32(RENAME_EXCL)), 0)
+        }
+        XCTAssertTrue(exists(document))
+        XCTAssertTrue(exists(cache + "/nested/data"))
+        XCTAssertTrue(exists(settings))
+        XCTAssertEqual(try String(contentsOfFile: trash + "com.example.one/keep", encoding: .utf8), "old cache")
+        XCTAssertEqual(try String(contentsOfFile: trash + "com.example.one.plist", encoding: .utf8), "old settings")
+        XCTAssertEqual(try String(contentsOfFile: trash + "One App.app/keep", encoding: .utf8), "old app")
     }
 
     func testDuplicateAndParentIdentifiersCannotClaimData() throws {
@@ -236,7 +257,7 @@ final class StorageAppsTests: AIChatsTestCase {
         : > "$HOME/probed"
         """)
         XCTAssertEqual(chmod(home + "/bin/ps", 0o700), 0)
-        service.rename = { _, _, _ in
+        service.rename = { _, _, _, _ in
             XCTFail("Attempted to move a bundle after a linked app started")
             return -1
         }
@@ -341,10 +362,10 @@ final class StorageAppsTests: AIChatsTestCase {
         let selections = try apps.review(app: app, related: [cache])
         let rename = service.rename
         var calls = 0
-        service.rename = { source, name, target in
+        service.rename = { source, name, target, targetName in
             calls += 1
             if calls == 2 { errno = EXDEV; return -1 }
-            return rename(source, name, target)
+            return rename(source, name, target, targetName)
         }
         let outcome = consume(selections[0])
         XCTAssertEqual(outcome.result, "failed")
@@ -415,8 +436,8 @@ final class StorageAppsTests: AIChatsTestCase {
             let program = step == 1 ? alias : home + "/.Trash/One App.app/Contents/MacOS/Example"
             let bytes = try PropertyListSerialization.data(fromPropertyList: ["ProgramArguments": [program]], format: .xml, options: 0)
             var moves = 0
-            service.rename = { source, name, target in
-                let result = rename(source, name, target)
+            service.rename = { source, name, target, targetName in
+                let result = rename(source, name, target, targetName)
                 moves += 1
                 if moves == step { self.write(daemon, String(decoding: bytes, as: UTF8.self)) }
                 return result
@@ -477,8 +498,8 @@ final class StorageAppsTests: AIChatsTestCase {
             let selection = try apps.review(app: app, related: [cache])[0]
             var moves = 0
             let second = root + "/Vendor/Suite/Tools/Copy.app"
-            service.rename = { source, name, target in
-                let result = rename(source, name, target)
+            service.rename = { source, name, target, targetName in
+                let result = rename(source, name, target, targetName)
                 moves += 1
                 if moves == step {
                     do { try self.install(second, id: "com.example.one") }
@@ -494,12 +515,49 @@ final class StorageAppsTests: AIChatsTestCase {
         service.rename = rename
     }
 
+    func testHelperInNumberedTrashBundleBlocksEitherProcessProbe() throws {
+        let helper = "/Contents/MacOS/Worker"
+        let target = home + "/.Trash/One App 2.app"
+        write(app + helper)
+        XCTAssertEqual(chmod(app + helper, 0o700), 0)
+        write(".Trash/One App.app/keep")
+        for launch in ["first", "second", "unrelated"] {
+            let selection = try apps.review(app: app)[0]
+            write("bin/ps", """
+            #!/bin/sh
+            echo /sbin/launchd
+            [ -f "$HOME/.Trash/One App 2.app\(helper)" ] || exit 0
+            if [ -f "$HOME/probed" ]; then probe=second; else probe=first; fi
+            echo "$probe" > "$HOME/probed"
+            if [ "$probe" = "\(launch)" ]; then
+                echo "$HOME/.Trash/One App 2.app\(helper)"
+            else
+                echo "$HOME/.Trash/One App 20.app\(helper)"
+            fi
+            """)
+            XCTAssertEqual(chmod(home + "/bin/ps", 0o700), 0)
+            let outcome = consume(selection)
+            if launch == "unrelated" {
+                XCTAssertEqual(outcome.destination, target)
+                XCTAssertEqual(outcome.result, "trashed")
+            } else {
+                XCTAssertEqual(outcome.reason, "app_refused", launch)
+                XCTAssertTrue(exists(app + helper))
+                XCTAssertFalse(exists(target))
+            }
+            if exists(target) { XCTAssertEqual(renameatx_np(AT_FDCWD, target, AT_FDCWD, app, UInt32(RENAME_EXCL)), 0) }
+            XCTAssertEqual(unlink(home + "/probed"), 0)
+            XCTAssertTrue(exists(home + "/.Trash/One App.app/keep"))
+        }
+    }
+
     func testRewriteDuringLastProcessProbeRollsBackBundle() throws {
         let selection = try apps.review(app: app)[0]
+        write(".Trash/One App.app/keep")
         write("bin/ps", """
         #!/bin/sh
         printf '/sbin/launchd\\n'
-        program="$HOME/.Trash/One App.app/Contents/MacOS/Example"
+        program="$HOME/.Trash/One App 2.app/Contents/MacOS/Example"
         if [ -f "$program" ]; then
             if [ -f "$HOME/probed" ]; then printf y > "$program"; fi
             : > "$HOME/probed"
@@ -508,6 +566,8 @@ final class StorageAppsTests: AIChatsTestCase {
         XCTAssertEqual(chmod(home + "/bin/ps", 0o700), 0)
         XCTAssertEqual(consume(selection).reason, "app_refused")
         XCTAssertEqual(try String(contentsOfFile: app + "/Contents/MacOS/Example", encoding: .utf8), "y")
+        XCTAssertTrue(exists(home + "/.Trash/One App.app/keep"))
+        XCTAssertFalse(exists(home + "/.Trash/One App 2.app"))
     }
 
     func testStagingAndTrashRecheckTreeLaunchAndOwner() throws {
@@ -518,12 +578,12 @@ final class StorageAppsTests: AIChatsTestCase {
                 let related = change == "owner" || change == "link"
                 let selection = try apps.review(app: app, related: related ? [cache] : [])[0]
                 var moves = 0
-                service.rename = { source, name, target in
-                    let result = rename(source, name, target)
+                service.rename = { source, name, target, targetName in
+                    let result = rename(source, name, target, targetName)
                     moves += 1
                     if moves == step {
                         if change == "tree" {
-                            let file = openat(target, name + "/Contents/Resources/nested/file", O_WRONLY)
+                            let file = openat(target, targetName + "/Contents/Resources/nested/file", O_WRONLY)
                             XCTAssertEqual(Darwin.write(file, "modified", 8), 8)
                             XCTAssertEqual(close(file), 0)
                         } else if change == "launch" {

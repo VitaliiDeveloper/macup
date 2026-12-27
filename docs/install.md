@@ -4,7 +4,8 @@
 
 ## Requirements
 
-- **macOS 13 Ventura or later**, on Apple silicon or Intel: macup is one universal binary. The CI suite targets macOS 15 and 26 on Apple silicon and 15 on Intel. The matrix does not cover macOS 13 or 14.
+- **Apple silicon (M1 or newer) and macOS 13 Ventura or later.** Starting with macup 3.8.0, Intel Macs are unsupported. The download stays universal for compatibility with existing installers and updaters.
+- Automated tests run on Apple silicon with macOS 15 and 26. They do not cover macOS 13 or 14.
 - **macOS 12 or older:** the installer and `self-update` install or keep macup 2.9.2, the last version that runs there; the Homebrew formula requires macOS 13. The installer refuses other systems.
 - `curl`, which ships with macOS, for the installer and `self-update`.
 - Optional: `git`, also from the Command Line Tools. Stale build folders are offered only when git can tell that it tracks no file in them. Claude Code worktrees are offered only with git.

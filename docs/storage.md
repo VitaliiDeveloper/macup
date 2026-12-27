@@ -42,7 +42,11 @@ macup storage scan "$HOME/Downloads" --exclude-dir "$HOME/Downloads/Private"
 - Use quoted absolute paths with the actual spelling on disk, including case and Unicode. Avoid links, extra slashes, `.` and `..`. Use `/private/tmp` instead of the `/tmp` symlink. An alias can fail even if Finder opens it. An invalid exclusion stops the command before scanning.
 - The same option works with `duplicates`, personal `review` and a [deep check](#add-a-scan-to-a-check). **Repeat your exclusions on each request.** They do not hide paths from other checks, app inventory or cleanup. Use [task filters](usage.md#options) separately. A maintenance run accepts exclusions only with a deep check, never with an update, cleanup or pick.
 
-The scanner stays on the selected local volume. It skips symbolic links, other mounted volumes, special files, cloud placeholders flagged as dataless and names ending in lowercase `.icloud`. It skips folders macOS identifies as packages by type or Finder flag, including many apps. Package detection depends on the Mac. A package or unavailable location on the route to the requested folder can make the scan incomplete. Locally downloaded cloud files can still appear. Changes to synced files may reach other devices.
+The scanner stays on the selected local volume. It skips symbolic links, other mounted volumes, special files, cloud placeholders flagged as dataless and names ending in lowercase `.icloud`. Locally downloaded cloud files can still appear. Changes to synced files may reach other devices.
+
+Finder shows some folders as a single item, such as an app. macup identifies these **packages** by file type or Finder flag, which can vary by Mac. `storage scan`, `--changes` and `storage duplicates` skip entire packages. Growth inside them stays out of comparisons. To include their sizes, use a [deep check](#add-a-scan-to-a-check).
+
+Text and [JSON](scripting.md#storage-results) flag skipped packages and cloud items without naming them. Skips inside the selected folder are normal. Requesting a package, a cloud placeholder or a folder inside either gives an incomplete scan (exit 3).
 
 **Check for partial results.** macOS may ask for folder access. Denied access, a changed tree or a timeout can leave some sizes unknown (exit 3). Check the path and permissions, close writers and retry if appropriate. An incomplete list cannot establish that a folder is empty. Press Control–C to interrupt (130). Ordinary storage scans have no overall time limit. A pending read can delay cancellation. There is no snapshot.
 
@@ -95,6 +99,8 @@ The check still queries update services, can refresh local caches, writes a new 
 **At `Clean now?`, leave the line empty and press Return to skip the listed items.** Storage results never create cleanup keys. Other tasks can still offer items independently.
 
 `macup deep` and `macup --deep` also start a deep check. `-n` and `--dry-run` are aliases for `check`. Combining `--deep` with `update`, `clean` or `all` **still runs the requested updates or cleanup** and does not allow exclusions.
+
+**Deep checks count local packages as single items.** For example, an app under `~/Applications` contributes to that folder’s size. macup reads file sizes inside packages, including nested packages, without listing their contents or finding large files or build folders inside. Exclusions and cloud skips still apply inside packages. Measuring large packages can take time.
 
 | Group | Deep results |
 | --- | --- |

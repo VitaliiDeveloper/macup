@@ -51,10 +51,72 @@ extension EventsTests {
         }
     }
 
+    func testDeepMeasuresOpaqueLocalPackages() throws {
+        let contents = "Applications/Editor.app/Contents"
+        let helper = contents + "/Helper.app"
+        let support = "Library/Application Support/Library.app"
+        let artifact = "Code/project/node_modules"
+        for folder in [helper, contents + "/private", support, artifact + "/Electron.app",
+                       "Code/Other.app/Pods", "Downloads/Installer.app"] {
+            try deepFolder(folder)
+        }
+        let payload = home + "/" + helper + "/payload"
+        try Data(repeating: 42, count: 8 << 20).write(to: URL(fileURLWithPath: payload))
+        XCTAssertEqual(link(payload, home + "/" + contents + "/copy"), 0)
+        try deepFile(contents + "/private/secret")
+        try deepFile(contents + "/.remote.icloud")
+        try deepFile(support + "/data")
+        try deepFile(artifact + "/Electron.app/binary")
+        try deepFile("Code/Other.app/Pods/hidden")
+        try deepFile("Downloads/Installer.app/large", bytes: 1_073_741_825)
+        let installer = home + "/Downloads/Installer.app"
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -95 * 86400)], ofItemAtPath: installer)
+        XCTAssertEqual(symlink(home + "/" + support, home + "/" + contents + "/link"), 0)
+
+        let run = try makeRun(["--deep", "--json"])
+        run.out.json = true
+        run.out.body = FileHandle.nullDevice
+        Checks.deep(run, exclusions: try ScanExclusions(paths: [home + "/" + contents + "/private"]))
+        let report = try XCTUnwrap(run.storage)
+        XCTAssertFalse(report.incomplete)
+        let applications = try XCTUnwrap(report.groups[0].items.first { $0.path == home + "/Applications" })
+        XCTAssertEqual(applications.logicalBytes, 8 << 20)
+        var metadata = stat()
+        XCTAssertEqual(lstat(payload, &metadata), 0)
+        XCTAssertGreaterThan(metadata.st_blocks, 0)
+        XCTAssertGreaterThanOrEqual(applications.allocatedBytes, metadata.st_blocks * 512)
+        XCTAssertEqual(report.groups[1].items.map(\.path), [home + "/" + support])
+        XCTAssertEqual(report.groups[1].logicalBytes, 7)
+        XCTAssertEqual(report.groups[2].items.map(\.path), [installer])
+        XCTAssertEqual(report.groups[2].logicalBytes, 1_073_741_825)
+        XCTAssertTrue(report.groups[3].items.isEmpty)
+        XCTAssertEqual(report.groups[4].items.map(\.path), [home + "/" + artifact])
+        XCTAssertEqual(report.groups[4].logicalBytes, 7)
+        XCTAssertFalse(report.json.contains(".app/"))
+        let details = run.out.items.flatMap(\.details)
+        XCTAssertTrue(details.contains { $0.hasSuffix("  ~/Applications") })
+        XCTAssertFalse(details.contains { $0.contains(".app/") })
+        XCTAssertNil(try object(report.json)["skipped_packages"])
+        XCTAssertEqual(try object(report.json)["skipped_cloud_items"] as? Bool, true)
+        XCTAssertTrue(run.out.items.contains { $0.text.contains("cloud") })
+    }
+
+    func testDeepDoesNotPrintConfiguredRootsInsidePackages() throws {
+        try deepFolder("Code/Editor.app/Contents/Pods")
+        try projectDirectories("~/Code/Editor.app/Contents")
+        let run = try makeRun(["--deep", "--json"])
+        run.out.json = true
+        Checks.deep(run)
+        let artifacts = try XCTUnwrap(run.storage?.groups.last)
+        XCTAssertTrue(artifacts.items.isEmpty)
+        XCTAssertFalse(run.out.items.contains { $0.text.contains(".app/Contents") })
+    }
+
     func testDeepStorageKeepsPathsAndStaysOutOfCleanup() throws {
         let name = " a\t\n雪\"\\ "
         try deepFolder("Downloads")
         try deepFile("Downloads/" + name, days: 100)
+        try deepFile("Downloads/.remote.icloud")
         try deepFolder("Code/" + name + "/Pods")
         try deepFile("Code/" + name + "/Pods/object")
         try deepFile(".hidden")
@@ -76,6 +138,7 @@ extension EventsTests {
             XCTAssertEqual(report.groups[4].logicalBytes, 7)
             let output = try object(Summary.json(run, freeAfter: 0, newer: "", seconds: 0))
             let storage = try XCTUnwrap(output["storage"] as? NSDictionary)
+            XCTAssertEqual(storage["skipped_cloud_items"] as? Bool, true)
             if let plain { XCTAssertEqual(storage, plain) } else { plain = storage }
             let groups = try XCTUnwrap(storage["groups"] as? [[String: Any]])
             let downloads = try XCTUnwrap(groups[2]["items"] as? [[String: Any]])

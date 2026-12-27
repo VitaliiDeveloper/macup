@@ -8,6 +8,7 @@ extension StorageReport {
             lines.append(i18n.translate("Storage scan is incomplete. Some items could not be measured."))
         }
         if privateStateExcluded { lines.append(i18n.translate("Skipped the private macup state folder.")) }
+        for reason in Skip.allCases where skipped.contains(reason) { lines.append(i18n.translate(reason.rawValue)) }
         if groups.isEmpty && !incomplete { lines.append(i18n.translate("No duplicate groups found.")) }
         for group in groups {
             let label: String

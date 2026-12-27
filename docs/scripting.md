@@ -144,7 +144,11 @@ Example scan excerpt with the home shortened to `/fixture`. This shows one group
 | `modified` | Unix time in whole seconds |
 | `matched_logical_bytes`, `matched_allocated_bytes` | Combined scan filters before caps, counting overlap once |
 | `private_state_excluded` | When true, `--changes` omitted macup's state directory |
+| `skipped_packages` | Present and true when the scanner skipped a package. Standalone scans, comparisons and duplicate searches omit package sizes and contents. Deep checks count local packages as single items |
+| `skipped_cloud_items` | Present and true when the scanner skipped a dataless file or folder or a name ending in lowercase `.icloud` |
 | `baseline_missing`, `delta_bytes` | First comparable sample has `baseline_missing: true`. Later samples report a signed allocation change, including zero. If both fields are absent, do not infer a comparison |
+
+Both skip flags belong to `storage` and contain no paths. A skipped descendant alone does not set `incomplete`. Check that field separately, including when a package or cloud placeholder blocks the requested root.
 
 ### App inventory and reviewed moves
 

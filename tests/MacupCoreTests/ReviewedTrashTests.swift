@@ -173,10 +173,49 @@ final class ReviewedTrashTests: AIChatsTestCase {
         XCTAssertEqual(service.consume(selection.token).reason, "changed")
         write(".Trash/a", "other")
         XCTAssertThrowsError(try service.review(scope: home, path: trash + "/a"))
+        XCTAssertEqual(symlink(trash + "/missing", trash + "/a 2"), 0)
         let second = try service.review(scope: scope, path: source)
-        XCTAssertEqual(service.consume(second.token).reason, "collision")
+        let outcome = service.consume(second.token)
+        XCTAssertEqual(outcome.result, "trashed")
+        XCTAssertEqual(outcome.destination, trash + "/a 3")
         XCTAssertEqual(try read(trash + "/a"), "other")
-        XCTAssertEqual(try read(source), "example")
+        XCTAssertTrue(Run.isSymlink(trash + "/a 2"))
+        XCTAssertEqual(try read(trash + "/a 3"), "example")
+        XCTAssertFalse(exists(source))
+    }
+
+    func testNumberingPreservesHiddenNamesAndExactExtensionBytes() throws {
+        for (name, numbered) in [(".env", ".env 2"), ("trailing.", "trailing. 2"),
+                                 ("\u{301}雪\t\n.tar.gz", "\u{301}雪\t\n.tar 2.gz"), ("é.pdf", "é 2.pdf")] {
+            let path = scope + "/" + name
+            writeExactName(path)
+            writeExactName(trash + "/" + name)
+            let selection = try service.review(scope: scope, path: path)
+            let outcome = service.consume(selection.token)
+            let destination = try XCTUnwrap(outcome.destination)
+            XCTAssertTrue(destination.utf8.elementsEqual((trash + "/" + numbered).utf8))
+            XCTAssertTrue(outcome.path.utf8.elementsEqual(path.utf8))
+            XCTAssertEqual(renameatx_np(AT_FDCWD, destination, AT_FDCWD, path, UInt32(RENAME_EXCL)), 0)
+            var info = stat()
+            XCTAssertEqual(lstat(path, &info), 0)
+            XCTAssertEqual(ReviewedTrash.Identity(info), selection.identity)
+        }
+    }
+
+    func testNumberingNeverTruncatesAnOverlongNameOrStagesTheSource() throws {
+        let name = String(repeating: "a", count: Int(NAME_MAX))
+        let path = scope + "/" + name
+        write(path, "original")
+        write(trash + "/" + name, "other")
+        let selection = try service.review(scope: scope, path: path)
+        let outcome = service.consume(selection.token)
+        XCTAssertEqual(outcome.result, "refused")
+        XCTAssertEqual(outcome.reason, "trash_unavailable")
+        XCTAssertNil(outcome.destination)
+        XCTAssertEqual(try read(trash + "/" + name), "other")
+        XCTAssertEqual(try read(path), "original")
+        XCTAssertEqual(unlink(trash + "/" + name), 0)
+        XCTAssertEqual(service.consume(selection.token).result, "trashed")
     }
 
     private func consumeRacing(before step: Int, change: @escaping (Int32) -> Void) throws -> ReviewedTrash.Outcome {
@@ -184,10 +223,10 @@ final class ReviewedTrashTests: AIChatsTestCase {
         var moving = service!
         let native = moving.rename
         var calls = 0
-        moving.rename = { from, name, to in
+        moving.rename = { from, name, to, targetName in
             calls += 1
             if calls == step { change(from) }
-            return native(from, name, to)
+            return native(from, name, to, targetName)
         }
         let outcome = moving.consume(selection.token)
         XCTAssertGreaterThanOrEqual(calls, step)
@@ -259,14 +298,19 @@ final class ReviewedTrashTests: AIChatsTestCase {
         XCTAssertEqual(collision.reason, "collision")
         XCTAssertEqual(try read(trash + "/a"), "other")
         XCTAssertEqual(try read(source), "example")
+        let numbered = try consumeRacing(before: 2) { [self] _ in write(".Trash/a 2", "late") }
+        XCTAssertEqual(numbered.reason, "collision")
+        XCTAssertEqual(try read(trash + "/a 2"), "late")
+        XCTAssertFalse(exists(trash + "/a 3"))
+        XCTAssertEqual(try read(source), "example")
         XCTAssertEqual(rename(trash + "/a", trash + "/b"), 0)
         let selection = try service.review(scope: scope, path: source)
         let native = service.rename
         var calls = 0
-        service.rename = { from, name, to in
+        service.rename = { from, name, to, targetName in
             calls += 1
             if calls == 2 { errno = EXDEV; return -1 }
-            return native(from, name, to)
+            return native(from, name, to, targetName)
         }
         let outcome = service.consume(selection.token)
         XCTAssertEqual(outcome.result, "failed")
@@ -326,7 +370,7 @@ final class ReviewedTrashTests: AIChatsTestCase {
             var moving = service!
             let native = moving.rename
             var calls = 0
-            moving.rename = { from, name, to in
+            moving.rename = { from, name, to, targetName in
                 calls += 1
                 if calls == step {
                     let file = openat(from, name + "/Contents/file", O_WRONLY)
@@ -334,7 +378,7 @@ final class ReviewedTrashTests: AIChatsTestCase {
                     XCTAssertEqual(Darwin.write(file, "modified", 8), 8)
                     XCTAssertEqual(close(file), 0)
                 }
-                return native(from, name, to)
+                return native(from, name, to, targetName)
             }
             let outcome = moving.consume(selection.token, validateApp: validator)
             XCTAssertEqual(outcome.result, "refused")
@@ -372,16 +416,17 @@ final class ReviewedTrashTests: AIChatsTestCase {
     func testStageAndTrashReplacementsAreNotRestoredOverTheSource() throws {
         for step in [1, 2] {
             write(source, "example")
+            if step == 2 { write(".Trash/a", "occupied") }
             let selection = try service.review(scope: scope, path: source)
             var moving = service!
             let native = moving.rename
             var calls = 0
-            moving.rename = { from, name, to in
+            moving.rename = { from, name, to, targetName in
                 calls += 1
-                let result = native(from, name, to)
+                let result = native(from, name, to, targetName)
                 if calls == step {
-                    XCTAssertEqual(renameat(to, name, to, "saved"), 0)
-                    let file = openat(to, name, O_CREAT | O_EXCL | O_WRONLY, 0o600)
+                    XCTAssertEqual(renameat(to, targetName, to, "saved"), 0)
+                    let file = openat(to, targetName, O_CREAT | O_EXCL | O_WRONLY, 0o600)
                     XCTAssertGreaterThanOrEqual(file, 0)
                     XCTAssertEqual(Darwin.write(file, "other", 5), 5)
                     XCTAssertEqual(close(file), 0)
@@ -397,10 +442,11 @@ final class ReviewedTrashTests: AIChatsTestCase {
                 XCTAssertTrue(directory.hasPrefix(scope + "/macup-recovery-"))
             } else {
                 XCTAssertEqual(directory, trash)
+                XCTAssertEqual(try read(trash + "/a"), "occupied")
             }
             XCTAssertEqual(outcome.destination, directory + "/saved")
             XCTAssertEqual(try read(directory + "/saved"), "example")
-            XCTAssertEqual(try read(directory + "/a"), "other")
+            XCTAssertEqual(try read(directory + (step == 1 ? "/a" : "/a 2")), "other")
         }
     }
 
@@ -434,13 +480,13 @@ final class ReviewedTrashTests: AIChatsTestCase {
         let selection = try service.review(scope: scope, path: source, exclusions: [excluded])
         let native = service.rename
         var calls = 0
-        service.rename = { [unowned self] from, name, to in
+        service.rename = { [unowned self] from, name, to, targetName in
             calls += 1
             if calls == 2 {
                 XCTAssertEqual(rename(excluded, excluded + "-saved"), 0)
                 folder("Downloads/private")
             }
-            return native(from, name, to)
+            return native(from, name, to, targetName)
         }
         XCTAssertEqual(service.consume(selection.token).reason, "changed")
         XCTAssertEqual(try read(source), "example")

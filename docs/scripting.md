@@ -171,8 +171,10 @@ Both review commands can write a key. On success expect `selections` in request 
 **Show each original path and get approval first.** Pass only approved tokens to [`storage trash`](storage.md#move-only-what-you-reviewed) with `--json`. Read each `outcomes` entry independently, even on exit 3. `result` is `trashed`, `refused` or `failed`. The optional `reason` is a machine code such as `changed`, `collision` or `app_refused`. A refused token can have an empty path. A failed move can have a destination. Preserve that location for [recovery](storage.md#recover-a-move).
 
 ```json
-{"outcomes":[{"path":"/fixture/Downloads/Example.dmg","result":"trashed","destination":"/fixture/.Trash/Example.dmg"},{"path":"","result":"refused","reason":"invalid_token"}]}
+{"outcomes":[{"path":"/fixture/Downloads/Example.dmg","result":"trashed","destination":"/fixture/.Trash/Example 2.dmg"},{"path":"","result":"refused","reason":"invalid_token"}]}
 ```
+
+Keep both `path` and `destination`. In this example, `Example.dmg` was already in Trash. macup chose a numbered name. A late conflict or exhaustion of the numbered names returns `collision` if the original is safe.
 
 ## Stability
 

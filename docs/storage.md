@@ -183,7 +183,9 @@ macup storage review-app "$HOME/Applications/Example.app" \
 
 The separate zsh process starts with an empty value each time. Its line editor (`vared`) accepts long tokens that a plain `read` can cut off on macOS. Only the command goes into normal shell history. If macup runs, the block returns its exit status. If the paste looks incomplete, cancel and review again.
 
-Each move rechecks scope, exclusions, parent and item identities, file metadata and Trash. App moves also repeat app validation. A change or name collision can block a move. No permanent deletion fallback is used. Scripts can add `--token` followed by another approved token for each additional item. A repeated token or malformed option rejects the command before any move.
+Each move rechecks scope, exclusions, parent and item identities, file metadata and Trash. App moves also repeat app validation. No permanent deletion fallback is used. Scripts can add `--token` followed by another approved token for each additional item. A repeated token or malformed option rejects the command before any move.
+
+If a name is taken in Trash, even by a broken link, macup tries numbered names such as `Example 2.dmg` or `Studio 2.app`. It never replaces an existing item. The move can stop if the item changes, the name is too long, all names through 10,000 are taken or another process takes the chosen name.
 
 The command, all tokens and your shell environment share the system limit. If the shell reports “argument list too long”, run the command above once per token. Never split a token. Check each outcome before continuing and skip items already moved. Keep the app last.
 
@@ -193,5 +195,5 @@ The command, all tokens and your shell environment share the system limit. If th
 
 1. Keep the original paths and reported destinations. Leave the Trash intact. Files there still occupy space.
 2. Quit the app or other writers. Check the original folder and Trash in Finder. On `recovery_required` or an interrupted move, also check the reported destination and the `macup-recovery-<UUID>` folder beside the original location.
-3. Identify the correct copy. Drag it back only if the original name is vacant. If a replacement exists, preserve both under different names and compare them first.
+3. Match the copy to the reported destination. Drag it back only if both its current and original names are free in the original folder. Restore its original name if macup added a number. If a replacement exists, preserve both under different names and compare them first.
 4. Verify the contents before retrying. There is no batch undo. If the Trash has been emptied or content was lost, use a backup.

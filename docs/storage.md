@@ -156,9 +156,11 @@ For other links, a folder or a missing target can hide an app and makes the inve
 
 When checking system services, macup can resolve links in a service path. If macup cannot check running processes or finds one using a skipped app link, the inventory is incomplete and review stops. The report explains the first problem and quotes the affected path when known. Keep paths private. If macOS privacy settings block access, macup suggests Full Disk Access for your terminal.
 
-An unreadable vendor folder in `Application Support` stops review only for the apps it may belong to. You can still review the others.
+An unreadable vendor folder in `Application Support` stops review only for the apps it may belong to. macup shows the folder path under each affected app. You can still review the others.
 
 **A skipped app link blocks all related data moves.** On Macs where the built-in `/Applications/Safari.app` is a symbolic link, that link alone is enough. macup cannot tell which caches or preferences the linked app might share. It skips the extra ownership check, shows related data for reference only and refuses earlier tokens for that data while the link is present.
+
+Without that ownership check, **Vendor data** can include files that belong to a helper or extension from the same developer. For example, a helper's cache may appear under the main app. You cannot select those files with `--related`.
 
 Quit the app and back up your data first. Prefer the vendor's instructions if a service or uninstaller is listed. To review just a supported app, substitute the exact path from the inventory.
 

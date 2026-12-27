@@ -368,6 +368,22 @@ canvas, studio = inventory["apps"]
 assert canvas["path"] == str(app) and studio["path"] == str(studio_app)
 assert [item["path"] for item in canvas["related"] if item["selectable"]] == [str(cache)]
 assert any(item["path"] == str(shared) and item["kind"] == "shared" for item in canvas["related"])
+vendor_folders = [library / "Application Support" / bundle.stem for bundle in (app, studio_app)]
+for folder in vendor_folders:
+    folder.mkdir(mode=0)
+try:
+    partial = storage("apps", status=3)
+    assert partial["incomplete_path"] == str(vendor_folders[0])
+    assert [entry["unverified_path"] for entry in partial["apps"]] == list(map(str, vendor_folders))
+    for language, warning in (("en", "Could not check the vendor folder"), ("uk", "Не вдалося перевірити папку розробника"),
+                              ("ru", "Не удалось проверить папку разработчика")):
+        text = run("storage", "apps", "--lang", language, status=3)
+        canvas_warning, studio_warning = [text.index(f'{warning} "{folder}"') for folder in vendor_folders]
+        assert text.index(f'"{app}"') < canvas_warning < text.index(f'"{studio_app}"') < studio_warning
+finally:
+    for folder in vendor_folders:
+        folder.chmod(0o700)
+        folder.rmdir()
 run("storage", "review-app", app, "--related", shared, "--json", status=3, refusal="related data")
 for name, reason in (("_MASReceipt", "protected"), ("Library/LaunchDaemons", "privileged service"),
                      ("Uninstaller", "vendor uninstaller")):

@@ -71,7 +71,7 @@ public enum Help {
                                  Ключі папок і груп можуть назавжди видалити й нові файли.
               --events           З --json: по JSON-об'єкту на рядок, поки йде перевірка чи чистка
 
-            Код виходу: 0 — готово · 2 — хибні аргументи · 3 — помилка або неповний результат · 130 — перервано.
+            Код виходу: 0 — готово · 2 — хибні аргументи · 3 — помилка або неповне сканування · 130 — перервано.
             Після перевірки вибери, що очистити. Команди review і review-app нічого не переміщують.
             Типово check, apps, update, clean і all видаляють старі звіти й скорочують історію та schedule.log
             навіть з --only. Щоб їх зберегти, додай --skip clean.reports або --skip 'clean.*'.
@@ -149,7 +149,7 @@ public enum Help {
                                  Ключи папок и групп могут навсегда удалить и новые файлы.
               --events           С --json: по JSON-объекту на строку, пока идёт проверка или очистка
 
-            Код выхода: 0 — готово · 2 — неверные аргументы · 3 — ошибка или неполный результат · 130 — прервано.
+            Код выхода: 0 — готово · 2 — неверные аргументы · 3 — ошибка или неполное сканирование · 130 — прервано.
             После проверки выберите, что очистить. Команды review и review-app ничего не перемещают.
             По умолчанию check, apps, update, clean и all удаляют старые отчёты и сокращают историю и schedule.log
             даже с --only. Чтобы их сохранить, добавьте --skip clean.reports или --skip 'clean.*'.
@@ -227,7 +227,7 @@ public enum Help {
                                  Folder and group keys can permanently delete new files too.
               --events           With --json: one JSON object per line while a check or a clean runs
 
-            Exit status: 0 done · 2 bad arguments · 3 failed step or partial result · 130 interrupted.
+            Exit status: 0 done · 2 bad arguments · 3 failed step or incomplete scan · 130 interrupted.
             After a check, choose what to clean. Storage review moves nothing.
             By default, check, apps, update, clean and all delete old reports and trim history and schedule.log,
             even with --only. Use --skip clean.reports or --skip 'clean.*' to keep them.

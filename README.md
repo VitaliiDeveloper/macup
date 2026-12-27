@@ -79,7 +79,7 @@ For later runs, `--skip check.mcp` skips server probes on `check`, `update`, `cl
 | Check disk health, battery or security | [Read the checks](docs/checks.md) in `macup check` |
 | See large folders and the total size of old downloads | Add `--deep` to the first check for a [disk scan](docs/storage.md#add-a-scan-to-a-check) |
 | Inspect one folder without running a check | [Scan Downloads, compare sizes or find duplicates](docs/storage.md) |
-| See what belongs to an installed app | [Inspect apps and review a move to the Trash](docs/storage.md#inspect-installed-apps) |
+| Inspect installed apps and related data | [See which apps can move to the Trash](docs/storage.md#inspect-installed-apps). Few qualify. If macup skips an app link, all related data stays in place. |
 | See which apps have updates | `macup apps` checks apps outside Homebrew and the App Store |
 | Update tools | `macup update` **installs updates** for [supported tools](docs/updates.md). macOS updates are reported only. |
 | Review old chats or project files | [See which items need their own number](docs/what-it-cleans.md#only-after-macup-check-never-with-enable) |

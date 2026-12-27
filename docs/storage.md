@@ -130,6 +130,12 @@ macup storage apps
 
 This reads app metadata, related Library locations, service definitions and the running process list. It lists bundles up to three levels under `/Applications` and `~/Applications`. `macup apps` separately checks for updates over the network. `macup uninstall` removes macup itself.
 
+**Few apps qualify for a move to the Trash.** Even a common link such as `Versions/Current` inside a framework rules out the whole app.
+
+If an `.app` directly inside either Applications folder is a symbolic link, macup lists it as a skipped folder. It never follows the link or offers to move it, even if the link is broken. You can still review another supported app on its own. If a process uses the linked path, the inventory is incomplete and review stops.
+
+**A skipped app link blocks all related data moves.** macup cannot tell which caches or preferences the linked app might share. It shows the data for reference only and refuses earlier tokens for it while the link is present.
+
 Quit the app and back up your data first. Prefer the vendor's instructions if a service or uninstaller is listed. To review just a supported app, substitute the exact path from the inventory.
 
 ```bash
@@ -144,8 +150,8 @@ macup storage review-app "$HOME/Applications/Example.app" \
 ```
 
 - Only `~/Library/Caches/<bundle ID>` and `~/Library/Preferences/<bundle ID>.plist` can qualify, one of each. Shared containers, vendor matches and ambiguous data are for information only. Review returns related items in request order, app last. Moving the app first prevents later validation of related data.
-- The ownership check can look deeper than the list, including nested apps, extensions and helpers. Other clients with matching or related identifiers can block a selection. Inventory names linked reporting folders it skipped. Missing process or ownership evidence can disable actions. A fresh bundle-only review may still work if only the extra ownership search failed.
-- Only supported, user-owned, local non-Apple bundles qualify. Running apps, store receipts, privileged services, vendor uninstallers, nested apps, protected flags, special files and even links inside frameworks can block review. No service is stopped or removed.
+- The ownership check can look deeper than the list, including nested apps, extensions and helpers. Other clients with matching or related identifiers can block a selection. The inventory also names linked Library folders it skipped for reporting. A fresh bundle-only review may still work if only the extra ownership search failed.
+- Only supported, user-owned, local non-Apple bundles qualify. Running apps, missing process information, store receipts, privileged services, vendor uninstallers, nested apps, protected flags, special files and internal links can block review. No service is stopped or removed.
 - These checks use names, paths, metadata and process probes. They cannot establish ownership through signatures or entitlements. They can miss shared data or a brief launch. Validation rereads regular file contents in the app and selected data several times. Large apps can be slow.
 
 ## Move only what you reviewed

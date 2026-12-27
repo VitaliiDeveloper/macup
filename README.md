@@ -2,7 +2,7 @@
 
 **See what you can clean on your Mac.** macup is a Terminal tool for software developers. It checks system health, looks for updates and lists caches, build files and data left by deleted apps.
 
-You need **macOS 13 Ventura or later** on Apple silicon or Intel. [Install macup](#install-macup), then run the first check in Terminal as yourself.
+You need a **Mac with Apple silicon (M1 or newer)** running **macOS 13 Ventura or later**. [Install macup](#install-macup), then run the first check in Terminal as yourself.
 
 **A plain `macup check` can start Claude’s configured servers. Before a prompt, it can also permanently delete old reports and trim history or `schedule.log`.** The command below skips server probes and report cleanup for this run. Copy the whole line, including `clean.reports` at the end.
 

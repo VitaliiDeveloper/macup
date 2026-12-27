@@ -116,6 +116,8 @@ Rankings and displayed sizes use allocation. The deep text rounds up to whole Ki
 
 A partial deep scan adds one failed step and exits 3. Check `incomplete` on the [JSON report and each group](scripting.md#storage-results). With the default project folders, a blocked folder under `~/Library/Caches` affects only `home`. A problem in Downloads also affects both Downloads groups. A separate project folder can affect just `project_artifacts`. A blocked parent or a timeout can leave several groups incomplete.
 
+macup checks the group folders again after scanning. If one appeared, disappeared or changed spelling, retry once the folder names are stable. Changes that reverse before the final check can go undetected.
+
 ## Review a file
 
 After checking an installer and keeping a backup, request a token for that file. Substitute your actual file name. **Review prints a private token on screen.** Stop screen sharing or recording before either review command.

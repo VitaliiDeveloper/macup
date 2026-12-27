@@ -111,7 +111,7 @@ struct ScanExclusions {
         guard let leaf = components.last else { return false }
         let name = String(decoding: leaf, as: UTF8.self)
         if excludes(name, in: info, prefix: prefix) { return true }
-        guard fstatat(parent, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { return nil }
-        return info.st_mode & S_IFMT == S_IFLNK || excludes(info)
+        guard fstatat(parent, name, &info, AT_SYMLINK_NOFOLLOW) == 0, info.st_mode & S_IFMT != S_IFLNK else { return nil }
+        return excludes(info)
     }
 }

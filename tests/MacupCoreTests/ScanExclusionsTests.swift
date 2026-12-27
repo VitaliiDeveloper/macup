@@ -34,7 +34,7 @@ final class ScanExclusionsTests: XCTestCase {
         let exclusions = try ScanExclusions(paths: [root + "/private"])
         XCTAssertEqual(exclusions.exclusion(of: root + "/private/child"), true)
         XCTAssertEqual(exclusions.exclusion(of: root + "/private2"), false)
-        for path in ["relative", root + "/missing", root + "/alias/child"] {
+        for path in ["relative", root + "/missing", root + "/alias", root + "/alias/child"] {
             XCTAssertNil(exclusions.exclusion(of: path), path)
             XCTAssertTrue(exclusions.excludes(path), path)
         }

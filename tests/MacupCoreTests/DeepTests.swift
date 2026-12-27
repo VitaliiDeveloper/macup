@@ -243,6 +243,67 @@ extension EventsTests {
         XCTAssertEqual(report.groups[4].items.map(\.path), [home + "/Work/app/.build"])
     }
 
+    func testDeepDetectsLateProjectRootsAndRespectsExclusions() throws {
+        try XCTSkipIf(geteuid() == 0, "root can read the denied directory")
+        try projectDirectories("~/ZZZ/Code")
+        try deepFolder("ZZZ")
+        try deepFolder("staged/Pods")
+        try deepFile("staged/Pods/file")
+        try deepFolder("staged/denied")
+        let staged = home + "/staged"
+        let project = home + "/ZZZ/Code"
+        XCTAssertEqual(chmod(staged + "/denied", 0o100), 0)
+        defer { chmod(staged + "/denied", 0o700) }
+        for excluded in [false, true] {
+            let run = try makeRun(["--deep"])
+            let exclusions = try ScanExclusions(paths: excluded ? [home + "/ZZZ"] : [])
+            Checks.deep(run, exclusions: exclusions) { XCTAssertEqual(rename(staged, project), 0) }
+            defer { XCTAssertEqual(rename(project, staged), 0) }
+            let report = try XCTUnwrap(run.storage)
+            XCTAssertEqual(report.groups.filter(\.incomplete).map(\.group), excluded ? [] : ["home", "project_artifacts"])
+            XCTAssertEqual(run.out.errors, excluded ? 0 : 1)
+            XCTAssertFalse(report.json.contains("denied"))
+        }
+    }
+
+    func testDeepRechecksPhysicalNamesAfterTheWalk() throws {
+        try projectDirectories("~/ZZZ/Code")
+        try deepFolder("ZZZ/Code/Pods")
+        try deepFolder("Library/Application Support/Editor")
+        try deepFolder("Downloads")
+        for (folder, expected) in [
+            ("ZZZ/Code", ["home", "project_artifacts"]),
+            ("Library/Application Support", ["home", "application_support"]),
+            ("Downloads", ["home", "old_downloads", "large_files"])
+        ] {
+            let source = home + "/" + folder
+            let renamed = Measure.parent(source) + "/" + SafePaths.lastName(source).lowercased()
+            let run = try makeRun(["--deep"])
+            Checks.deep(run) { XCTAssertEqual(rename(source, renamed), 0) }
+            defer { XCTAssertEqual(rename(renamed, source), 0) }
+            XCTAssertEqual(try XCTUnwrap(run.storage).groups.filter(\.incomplete).map(\.group), expected)
+            XCTAssertEqual(run.out.errors, 1)
+        }
+    }
+
+    func testDeepMissingAndRemovedRootsOnlyAffectTheirScopes() throws {
+        let external = home + "-external"
+        try projectDirectories(external)
+        try deepFolder("Library")
+        for (path, expected) in [
+            (external, ["project_artifacts"]),
+            (home + "/Library/Application Support", ["home", "application_support"]),
+            (home + "/Downloads", ["home", "old_downloads", "large_files"])
+        ] {
+            let created = try makeRun(["--deep"])
+            Checks.deep(created) { XCTAssertEqual(mkdir(path, 0o700), 0) }
+            XCTAssertEqual(try XCTUnwrap(created.storage).groups.filter(\.incomplete).map(\.group), expected)
+            let removed = try makeRun(["--deep"])
+            Checks.deep(removed) { XCTAssertEqual(rmdir(path), 0) }
+            XCTAssertEqual(try XCTUnwrap(removed.storage).groups.filter(\.incomplete).map(\.group), expected)
+        }
+    }
+
     func testDeepDeniedSubtreesOnlyAffectOverlappingGroups() throws {
         try XCTSkipIf(geteuid() == 0, "root can read the denied directory")
         try projectDirectories("~/Code, ~/Downloads/Workspace, ~/Shared/Projects")

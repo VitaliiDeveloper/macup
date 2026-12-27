@@ -18,7 +18,7 @@ public enum Help {
                                  Команди all і clean можуть видалити файли назавжди.
               macup last         Останній звіт
               macup history      Тренди: вільне місце, swap, батарея, звільнене місце
-              macup reports      Скільки звітів і їхній розмір; macup reports clean видаляє їх
+              macup reports      Кількість і розмір звітів. macup reports clean видаляє їх назавжди.
               macup tasks        Усі задачі з id і чи вони увімкнені
               macup config       Створити або відкрити файл налаштувань
               macup lang         Змінити мову (en, uk, ru)
@@ -35,13 +35,21 @@ public enum Help {
               macup storage review-app APP [--related PATH]...
               macup storage trash TOKEN [--token TOKEN]...
 
-              scan показує вміст папки, великі файли, старі завантаження, інсталятори й архіви.
+              scan показує вміст папки, великі файли, інсталятори й архіви.
+              Старі завантаження видно лише під час сканування домашньої папки або ~/Downloads.
+              Це файли й папки безпосередньо в ~/Downloads, востаннє змінені щонайменше 91 добу тому.
               scan і duplicates пропускають пакети та хмарні файли без локальної копії.
-              З --changes macup пропускає ~/Library/Application Support/macup і зберігає там підсумки груп.
+              У тексті розміри в KiB, MiB тощо округлено. Додай --json, щоб отримати точну кількість байтів.
+              --changes порівнює лише повні сканування тієї самої папки з однаковими винятками.
+              З цією опцією macup пропускає ~/Library/Application Support/macup і зберігає там підсумки груп.
+              duplicates порівнює вміст файлів і пропускає файли з логічним розміром 0 байтів.
               duplicates і apps лише звітують. Різні файли можуть займати ті самі блоки на диску.
-              review створює локальний ключ і приватні токени без обмеження строку дії.
-              review-app вибирає програму й лише вказані супутні дані. Перевір кожен шлях.
+              review і review-app можуть створити локальний ключ. Строк дії приватних токенів необмежений.
+              review-app вибирає програму й лише вказані супутні дані. Перед введенням токена перевір шлях.
+              Можна переміщувати лише власні об’єкти. Папка ~/.Trash має існувати на тому самому томі.
               trash переміщує вибране в Кошик по черзі без запиту. Помилка не скасовує попередніх дій.
+              Якщо ім’я в Кошику зайняте, macup пробує додати номер і нічого не перезаписує.
+              Після Ctrl-C macup дочекається завершення поточного переміщення. Перевір кожен результат.
               Команди storage підтримують --json, --lang і --no-color. Опція --events недоступна.
 
             Опції (до будь-якої команди запуску)
@@ -88,7 +96,7 @@ public enum Help {
                                  Команды all и clean могут удалить файлы навсегда.
               macup last         Последний отчёт
               macup history      Тренды: свободное место, swap, батарея, освобождённое место
-              macup reports      Сколько отчётов и их размер; macup reports clean удаляет их
+              macup reports      Число и размер отчётов. macup reports clean удаляет их навсегда.
               macup tasks        Все задачи с id и включены ли они
               macup config       Создать или открыть файл настроек
               macup lang         Сменить язык (en, uk, ru)
@@ -105,13 +113,21 @@ public enum Help {
               macup storage review-app APP [--related PATH]...
               macup storage trash TOKEN [--token TOKEN]...
 
-              scan показывает содержимое папки, большие файлы, старые загрузки, установщики и архивы.
+              scan показывает содержимое папки, большие файлы, установщики и архивы.
+              Старые загрузки видны только при сканировании домашней папки или ~/Downloads.
+              Это файлы и папки прямо в ~/Downloads, с последнего изменения которых прошло не менее 91 дня.
               scan и duplicates пропускают пакеты и облачные файлы без локальной копии.
-              С --changes macup пропускает ~/Library/Application Support/macup и сохраняет там итоги групп.
+              В тексте размеры в KiB, MiB и более крупных единицах округлены. Для точного числа байтов добавьте --json.
+              --changes сравнивает только полные сканирования одной и той же папки с одинаковыми исключениями.
+              С этой опцией macup пропускает ~/Library/Application Support/macup и сохраняет там итоги групп.
+              duplicates сравнивает содержимое файлов и пропускает файлы с логическим размером 0 байтов.
               duplicates и apps только показывают результаты. Файлы могут занимать одни и те же блоки.
-              review создаёт локальный ключ и приватные токены без ограничения срока действия.
-              review-app выбирает приложение и только указанные данные. Проверьте каждый путь.
+              review и review-app могут создать локальный ключ. Срок действия приватных токенов не ограничен.
+              review-app выбирает приложение и только указанные данные. Перед вводом токена проверьте путь.
+              Можно перемещать только свои объекты с того же тома, на котором находится папка ~/.Trash.
               trash перемещает выбранное в Корзину по очереди без запроса. Ошибка не отменяет предыдущих действий.
+              Если имя в Корзине занято, macup пробует добавить номер и ничего не перезаписывает.
+              После Ctrl-C macup дождётся завершения текущего перемещения. Проверьте каждый результат.
               Команды storage поддерживают --json, --lang и --no-color. Опция --events недоступна.
 
             Опции (к любой команде запуска)
@@ -158,7 +174,7 @@ public enum Help {
                                  Both all and clean can permanently delete files.
               macup last         Show the latest report
               macup history      Trends across runs: free space, swap, battery, freed space
-              macup reports      How many reports and their size; macup reports clean removes them
+              macup reports      Report count and size. macup reports clean permanently deletes reports.
               macup tasks        List every task id and whether it's on
               macup config       Create or open your config file
               macup lang         Change language (en, uk, ru)
@@ -175,13 +191,21 @@ public enum Help {
               macup storage review-app APP [--related PATH]...
               macup storage trash TOKEN [--token TOKEN]...
 
-              Scan lists immediate contents, large files, old Downloads, installers and archives.
-              Scan and duplicates skip packages and cloud placeholders.
-              With --changes, macup skips ~/Library/Application Support/macup and saves group totals there.
-              Duplicates and apps only report findings. Allocated bytes may include shared blocks.
-              Review creates a local key and private tokens that never expire. Review-app includes only
-              the app and the related paths you name. Check each path before passing its token to trash.
-              Trash moves items in order without asking. A failure leaves earlier moves in place.
+              scan lists immediate contents, large files, installers and archives.
+              Old downloads appear only when scanning your home folder or ~/Downloads.
+              These are files and folders directly in ~/Downloads last modified at least 91 full days ago.
+              scan and duplicates skip packages and cloud placeholders.
+              Text shows bytes or rounded sizes in KiB, MiB and larger units. Use --json for exact byte counts.
+              --changes compares disk use across complete scans of the same folder with the same exclusions.
+              It skips ~/Library/Application Support/macup and saves group totals there.
+              Use duplicates to compare file contents. It skips files with a logical size of 0 bytes.
+              duplicates and apps only report findings. Files can share disk blocks.
+              review and review-app can create a local key. Their private tokens have no time limit.
+              review-app covers the app and only the data you name. Check each path before using its token.
+              You can move only items you own. Your ~/.Trash folder must already exist on the same volume.
+              trash tries each move in order without asking. A failure leaves earlier moves in place.
+              If a name is taken in Trash, macup tries numbered names. It never overwrites an item.
+              After Ctrl-C, macup waits for the current move. Check each outcome before retrying.
               Storage commands accept --json, --lang and --no-color. They do not support --events.
 
             Options (combine with any run command)

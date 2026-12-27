@@ -11,7 +11,7 @@ Commands
                      Both all and clean can permanently delete files.
   macup last         Show the latest report
   macup history      Trends across runs: free space, swap, battery, freed space
-  macup reports      How many reports and their size; macup reports clean removes them
+  macup reports      Report count and size. macup reports clean permanently deletes reports.
   macup tasks        List every task id and whether it's on
   macup config       Create or open your config file
   macup lang         Change language (en, uk, ru)
@@ -28,13 +28,21 @@ Storage (use absolute paths without symbolic links)
   macup storage review-app APP [--related PATH]...
   macup storage trash TOKEN [--token TOKEN]...
 
-  Scan lists immediate contents, large files, old Downloads, installers and archives.
-  Scan and duplicates skip packages and cloud placeholders.
-  With --changes, macup skips ~/Library/Application Support/macup and saves group totals there.
-  Duplicates and apps only report findings. Allocated bytes may include shared blocks.
-  Review creates a local key and private tokens that never expire. Review-app includes only
-  the app and the related paths you name. Check each path before passing its token to trash.
-  Trash moves items in order without asking. A failure leaves earlier moves in place.
+  scan lists immediate contents, large files, installers and archives.
+  Old downloads appear only when scanning your home folder or ~/Downloads.
+  These are files and folders directly in ~/Downloads last modified at least 91 full days ago.
+  scan and duplicates skip packages and cloud placeholders.
+  Text shows bytes or rounded sizes in KiB, MiB and larger units. Use --json for exact byte counts.
+  --changes compares disk use across complete scans of the same folder with the same exclusions.
+  It skips ~/Library/Application Support/macup and saves group totals there.
+  Use duplicates to compare file contents. It skips files with a logical size of 0 bytes.
+  duplicates and apps only report findings. Files can share disk blocks.
+  review and review-app can create a local key. Their private tokens have no time limit.
+  review-app covers the app and only the data you name. Check each path before using its token.
+  You can move only items you own. Your ~/.Trash folder must already exist on the same volume.
+  trash tries each move in order without asking. A failure leaves earlier moves in place.
+  If a name is taken in Trash, macup tries numbered names. It never overwrites an item.
+  After Ctrl-C, macup waits for the current move. Check each outcome before retrying.
   Storage commands accept --json, --lang and --no-color. They do not support --events.
 
 Options (combine with any run command)

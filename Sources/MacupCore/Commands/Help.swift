@@ -35,7 +35,9 @@ public enum Help {
               macup storage review-app APP [--related PATH]...
               macup storage trash TOKEN [--token TOKEN]...
 
-              scan показує вміст папки, великі файли, старі завантаження, інсталятори й архіви.
+              scan показує вміст папки, великі файли, інсталятори й архіви.
+              Старі завантаження видно лише під час сканування домашньої папки або ~/Downloads.
+              Це файли й папки безпосередньо в ~/Downloads, востаннє змінені щонайменше 91 добу тому.
               scan і duplicates пропускають пакети та хмарні файли без локальної копії.
               У тексті розміри в KiB, MiB тощо округлено. Додай --json, щоб отримати точну кількість байтів.
               --changes порівнює лише повні сканування тієї самої папки з однаковими винятками.
@@ -111,7 +113,9 @@ public enum Help {
               macup storage review-app APP [--related PATH]...
               macup storage trash TOKEN [--token TOKEN]...
 
-              scan показывает содержимое папки, большие файлы, старые загрузки, установщики и архивы.
+              scan показывает содержимое папки, большие файлы, установщики и архивы.
+              Старые загрузки видны только при сканировании домашней папки или ~/Downloads.
+              Это файлы и папки прямо в ~/Downloads, с последнего изменения которых прошло не менее 91 дня.
               scan и duplicates пропускают пакеты и облачные файлы без локальной копии.
               В тексте размеры в KiB, MiB и более крупных единицах округлены. Для точного числа байтов добавьте --json.
               --changes сравнивает только полные сканирования одной и той же папки с одинаковыми исключениями.
@@ -187,7 +191,9 @@ public enum Help {
               macup storage review-app APP [--related PATH]...
               macup storage trash TOKEN [--token TOKEN]...
 
-              scan lists immediate contents, large files, old downloads, installers and archives.
+              scan lists immediate contents, large files, installers and archives.
+              Old downloads appear only when scanning your home folder or ~/Downloads.
+              These are files and folders directly in ~/Downloads last modified at least 91 full days ago.
               scan and duplicates skip packages and cloud placeholders.
               Text shows bytes or rounded sizes in KiB, MiB and larger units. Use --json for exact byte counts.
               --changes compares disk use across complete scans of the same folder with the same exclusions.

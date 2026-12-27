@@ -50,7 +50,8 @@ struct ReviewedTrash {
             guard let app else { return nil }
             guard Directory.valid(app), Bash.ends(app, ".app"), let validate else { throw Failure.appRefused }
             let item = AppItem(scope: scope, app: app, originalPath: path, currentPath: currentPath)
-            guard let evidence = try? validate(item), !evidence.isEmpty else { throw Failure.appRefused }
+            let evidence = try validate(item)
+            guard !evidence.isEmpty else { throw Failure.appRefused }
             return evidence
         }
     }

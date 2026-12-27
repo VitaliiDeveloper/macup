@@ -138,7 +138,7 @@ Example scan excerpt with the home shortened to `/fixture`. This shows one group
 | Field | How to use it |
 | --- | --- |
 | `scope`, `group` | Absolute scan or group root and stable group name. The deep project group can include external roots. Each duplicate set has its own `duplicates` group |
-| `incomplete` | Check both report and group. Keep verified entries on exit 3. Missing data cannot establish a decrease |
+| `incomplete` | Check both report and group. Keep verified entries on exit 3. An inaccessible root can return zero totals. Missing data cannot establish an empty folder or a decrease |
 | `truncated` | Only the item list hit a limit. Group totals still count all measured matches |
 | `logical_bytes`, `allocated_bytes` | File length (`st_size`) and allocation (`st_blocks × 512`), in bytes. Folder totals include descendant files and folder allocation. Duplicate totals include all members |
 | `modified` | Unix time in whole seconds |
@@ -157,6 +157,8 @@ An empty inventory looks like `{"apps":[],"incomplete":false,"skipped_linked_fol
 `skipped_linked_folders` lists linked reporting folders and top-level `.app` links, including broken links. These skips alone allow exit 0 with `incomplete: false`. A process using a linked app path makes the inventory incomplete (exit 3).
 
 A skipped app link makes every related item `selectable: false` and blocks earlier tokens for related data while the link exists. You can still request a bundle-only review of another supported app. Few bundles qualify. Even a link inside a framework prevents a move. A selectable item still needs [fresh validation](storage.md#inspect-installed-apps).
+
+On `app_refused`, `storage review-app --json` exits 3 and writes `{"selections":[]}` to stdout. The code and a localized explanation go to stderr. Do not parse the translated text.
 
 ```bash
 macup storage review "$HOME/Downloads" --file "$HOME/Downloads/Example.dmg" --json

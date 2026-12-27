@@ -4,9 +4,9 @@ import UniformTypeIdentifiers
 
 struct StorageWalker {
     enum Status {
-        case complete, excluded, incomplete
+        case complete, excluded, incomplete, unavailable
 
-        var incomplete: Bool { self == .incomplete }
+        var incomplete: Bool { self == .incomplete || self == .unavailable }
     }
 
     enum Descent { case descend, skip, measure }
@@ -25,6 +25,7 @@ struct StorageWalker {
             visit(item, info, depth)
         }
         if status.incomplete { children.incomplete = true }
+        report.rootUnavailable = status == .unavailable
         report.incomplete = children.incomplete
         report.groups = [children]
         return report
@@ -33,9 +34,11 @@ struct StorageWalker {
     func walk(scope: String, skipped: (StorageReport.Skip) -> Void = { _ in },
               directory: (String, Int) -> Descent = { _, _ in .descend },
               visit: (StorageItem, stat, Int) -> Void) -> Status {
-        walk(scope: scope, deep: false, skipped: skipped, directory: directory) { item, info, depth, _ in
+        var opened = false
+        let status = walk(scope: scope, deep: false, skipped: skipped, directory: directory, openedRoot: { opened = true }) { item, info, depth, _ in
             visit(item, info, depth)
         }
+        return status.incomplete && !opened ? .unavailable : status
     }
 
     struct LinkedFile {
@@ -47,6 +50,7 @@ struct StorageWalker {
 
     // Deep groups deduplicate the links passed to visit separately from directory totals.
     func walk(scope: String, deep: Bool, skipped: (StorageReport.Skip) -> Void, directory: (String, Int) -> Descent,
+              openedRoot: () -> Void = {},
               visit: (StorageItem, stat, Int, ArraySlice<LinkedFile>) -> Void) -> Status {
         let start = DispatchTime.now().uptimeNanoseconds
         var status = Status.complete
@@ -141,6 +145,7 @@ struct StorageWalker {
                 return nil
             }
             defer { closedir(stream) }
+            if depth == 0 { openedRoot() }
             var logical: Int64 = 0, allocated = expected.st_blocks * 512
             if report, depth > 0, let beforeContents {
                 guard bound(descriptor, to: path) else { return nil }

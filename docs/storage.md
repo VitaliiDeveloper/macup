@@ -16,7 +16,9 @@ To get syntax errors in your language, put `--lang` before `storage`. For exampl
 
 ## Read the sizes
 
-**Logical bytes** measure file length. **Allocated bytes** count blocks reported by the file system, including folder allocation. A small file may occupy a whole block. A sparse file can have a large length with few blocks. APFS copies can share blocks. Neither number predicts how much space you could get back.
+**Logical size** measures file length. **Allocated space** counts blocks reported by the file system, including folder allocation. A small file may occupy a whole block. A sparse file can have a large length with few blocks. APFS copies can share blocks. Neither number predicts how much space you could get back.
+
+Standalone scans and duplicate searches show bytes (B) below 1,024 bytes. Larger sizes and changes use rounded binary units. For example, 1 KiB is 1,024 bytes and 1 MiB is 1,024 KiB. Use `--json` for exact byte counts.
 
 | Group in scan order | What counts |
 | --- | --- |
@@ -48,7 +50,9 @@ Finder shows some folders as a single item, such as an app. macup identifies the
 
 Text and [JSON](scripting.md#storage-results) flag skipped packages and cloud items without naming them. Skips inside the selected folder are normal. Requesting a package, a cloud placeholder or a folder inside either gives an incomplete scan (exit 3).
 
-**Check for partial results.** macOS may ask for folder access. Denied access, a changed tree or a timeout can leave some sizes unknown (exit 3). Check the path and permissions, close writers and retry if appropriate. An incomplete list cannot establish that a folder is empty. Press Control–C to interrupt (130). Ordinary storage scans have no overall time limit. A pending read can delay cancellation. There is no snapshot.
+**Folder not found or not accessible?** Check the exact spelling, capitalization and permissions. Use a local folder with no symbolic links in its path. If macup cannot open the folder, it exits with code 3 and omits totals in text.
+
+**Check for partial results.** macOS may ask for folder access. Denied access inside the folder, a changed tree or a timeout can leave some sizes unknown (exit 3). Measured entries can still appear. An incomplete list cannot establish that a folder is empty. Close writers and retry if appropriate. Press Control–C to interrupt (130). Ordinary storage scans have no overall time limit. A pending read can delay cancellation. There is no snapshot.
 
 ## Compare two scans
 
@@ -59,16 +63,16 @@ macup storage scan "$HOME/Downloads" --changes
 Repeat after a change with the same folder and exclusions. The first complete scan saves a starting point. Here are excerpts from two scans of a test folder before and after adding a second seven-byte file.
 
 ```text
-Immediate contents  7 logical bytes, 4096 allocated bytes
+Immediate contents  7 B logical, 4.0 KiB allocated
   No previous measurement.
 ```
 
 ```text
-Immediate contents  14 logical bytes, 8192 allocated bytes
-  Change in allocated bytes: +4096
+Immediate contents  14 B logical, 8.0 KiB allocated
+  Change in allocated space: +4.0 KiB
 ```
 
-Moving that copy out gave `-4096` on the next scan. That only means the folder shrank. The file may still occupy space elsewhere. A further scan gave `0`, meaning no net change in the group.
+Moving that copy out gave `-4.0 KiB` on the next scan. That only means the folder shrank. The file may still occupy space elsewhere. A further scan gave `0 B`, meaning no net change in the group.
 
 `--changes` saves [local totals](configuration.md#files-macup-makes) in `~/Library/Application Support/macup` and skips that entire folder, including history and review state, when scanning. An ordinary scan includes that folder when in scope. Each comparison uses uncapped allocated bytes, group name, measurement method, scan and group paths, directory identities and the set of exclusion paths. A replaced folder, changed scope or evicted sample can give a new starting point.
 
@@ -149,6 +153,8 @@ Quit the app and back up your data first. Prefer the vendor's instructions if a 
 ```bash
 macup storage review-app "$HOME/Applications/Example.app"
 ```
+
+If review returns `app_refused`, read the reason beside it. For a running app, quit and try again. If the inventory is incomplete or macup cannot verify the app or related data, leave those items in place. A refusal returns no tokens.
 
 By default, the token covers the whole app bundle, including anything stored inside. External data stays put. **Adding preferences can cost you settings.** Only add paths explicitly shown as selectable for this app. For example, to include its cache in the review, use its exact bundle identifier.
 

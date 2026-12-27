@@ -263,24 +263,33 @@ final class StorageAppsTests: AIChatsTestCase {
         let path = home + "/Library/Caches/com.example.shared"
         try install(shared, id: "com.example.shared")
         write(path + "/data")
-        XCTAssertThrowsError(try apps.review(app: shared, related: [path]))
+        XCTAssertThrowsError(try apps.review(app: shared, related: [path])) {
+            XCTAssertEqual($0 as? AppInventory.Refusal, .related)
+        }
         XCTAssertTrue(exists(path))
     }
 
     func testProtectedPrivilegedAndVendorUninstallerAreReportOnly() throws {
         let apple = root + "/Protected.app"
         try install(apple, id: "com.apple.Protected")
-        XCTAssertThrowsError(try apps.review(app: apple))
+        XCTAssertThrowsError(try apps.review(app: apple)) {
+            XCTAssertEqual($0 as? AppInventory.Refusal, .protected)
+        }
         let selection = try apps.review(app: app)[0]
         let helper = home + "/SystemLibrary/PrivilegedHelperTools/com.example.helper"
         write(helper)
         XCTAssertTrue(try XCTUnwrap(apps.inventory().apps.first).privilegedServices.contains(helper))
+        XCTAssertThrowsError(try apps.review(app: app)) {
+            XCTAssertEqual($0 as? AppInventory.Refusal, .service)
+        }
         XCTAssertEqual(consume(selection).reason, "app_refused")
         XCTAssertEqual(unlink(helper), 0)
         let uninstaller = root + "/Uninstall One App.app"
         try install(uninstaller, id: "com.example.remove")
         XCTAssertTrue(try XCTUnwrap(apps.inventory().apps.first).uninstallers.contains(uninstaller))
-        XCTAssertThrowsError(try apps.review(app: app))
+        XCTAssertThrowsError(try apps.review(app: app)) {
+            XCTAssertEqual($0 as? AppInventory.Refusal, .uninstaller)
+        }
         XCTAssertThrowsError(try apps.review(app: uninstaller))
         try install(apple, id: "org.test.product", privileged: true)
         XCTAssertThrowsError(try apps.review(app: apple))
@@ -302,7 +311,9 @@ final class StorageAppsTests: AIChatsTestCase {
         write("processes", app + "/Contents/MacOS/Example\n")
         XCTAssertEqual(apps.inventory().apps.first?.running, true)
         for selection in selections { XCTAssertEqual(consume(selection).reason, "app_refused") }
-        XCTAssertThrowsError(try apps.review(app: app))
+        XCTAssertThrowsError(try apps.review(app: app)) {
+            XCTAssertEqual($0 as? AppInventory.Refusal, .running)
+        }
         write("processes", "Example\n")
         XCTAssertTrue(try XCTUnwrap(apps.inventory().apps.first?.running))
         XCTAssertEqual(consume(selections[0]).reason, "app_refused")
@@ -310,9 +321,26 @@ final class StorageAppsTests: AIChatsTestCase {
         let report = apps.inventory()
         XCTAssertTrue(report.incomplete)
         XCTAssertNil(report.apps.first?.running)
-        XCTAssertThrowsError(try apps.review(app: app))
+        XCTAssertThrowsError(try apps.review(app: app)) {
+            XCTAssertEqual($0 as? AppInventory.Refusal, .incomplete)
+        }
         XCTAssertTrue(exists(app))
         XCTAssertTrue(exists(settings))
+    }
+
+    func testReviewExplainsALaunchAtRevalidationWithoutProbingAgain() throws {
+        write("bin/ps", """
+        #!/bin/sh
+        echo /sbin/launchd
+        if [ -f "$HOME/probes" ]; then echo "$HOME/Apps/One App.app/Contents/MacOS/Example"; fi
+        echo probe >> "$HOME/probes"
+        """)
+        XCTAssertEqual(chmod(home + "/bin/ps", 0o700), 0)
+        XCTAssertThrowsError(try apps.review(app: app)) {
+            XCTAssertEqual($0 as? AppInventory.Refusal, .running)
+        }
+        XCTAssertEqual(try String(contentsOfFile: home + "/probes", encoding: .utf8), "probe\nprobe\n")
+        XCTAssertTrue(exists(document))
     }
 
     func testAppFolderAndLibraryCannotEscapeOrDisappear() throws {

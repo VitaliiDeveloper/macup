@@ -7,13 +7,15 @@ struct StorageApps {
     private var library: String { env.home + "/Library" }
     private var roots: [String] { env.apps.split(separator: ":").map(String.init) }
     private typealias Failure = ReviewedTrash.Failure
+    private typealias Refusal = AppInventory.Refusal
 
     func review(app: String, related: [String] = []) throws -> [ReviewedTrash.Selection] {
         let paths = related + [app]
-        guard related.count <= 2, paths.allSatisfy(ReviewedTrash.Directory.valid), Set(paths).count == paths.count,
-              roots.contains(where: { Bash.starts(app, $0 + "/") }), Bash.ends(app, ".app"),
+        guard ReviewedTrash.Directory.valid(app), roots.contains(where: { Bash.starts(app, $0 + "/") }),
+              Bash.ends(app, ".app") else { throw Refusal.unverified }
+        guard related.count <= 2, related.allSatisfy(ReviewedTrash.Directory.valid), Set(paths).count == paths.count,
               related.allSatisfy({ [library + "/Caches", library + "/Preferences"].contains(Measure.parent($0)) })
-        else { throw Failure.appRefused }
+        else { throw Refusal.related }
         let service = ReviewedTrash(env: env)
         return try paths.map { path in
             try service.reviewApp(scope: Measure.parent(path), path: path, app: app, validate: validate)
@@ -23,16 +25,22 @@ struct StorageApps {
     func validate(_ item: ReviewedTrash.AppItem) throws -> String {
         let movingApp = Leftovers.same(item.app, item.originalPath)
         let owner = movingApp ? item.currentPath : item.app
-        guard Leftovers.same(item.scope, Measure.parent(item.originalPath)) else { throw Failure.appRefused }
+        guard Leftovers.same(item.scope, Measure.parent(item.originalPath)) else { throw Refusal.unverified }
         let report = inventory(moving: item)
-        guard !report.incomplete, let app = report.apps.first(where: { Leftovers.same($0.path, item.app) }), app.reviewable,
-              movingApp || app.related.contains(where: { $0.selectable && Leftovers.same($0.path, item.originalPath) })
-        else { throw Failure.appRefused }
-        let files = try AppFiles(device: ReviewedTrash.Directory(env.home).info.st_dev)
-        let commands = try processes()
-        guard !running(app, at: owner, processes: commands), !runningLink(report, processes: commands) else { throw Failure.appRefused }
-        var evidence = try files.evidence(owner, moving: movingApp, bundle: true)
-        if !movingApp { evidence += try files.evidence(item.currentPath, moving: true, bundle: false) }
+        guard !report.incomplete else { throw Refusal.incomplete }
+        guard let app = report.apps.first(where: { Leftovers.same($0.path, item.app) }) else { throw Refusal.unverified }
+        if let refusal = app.refusal { throw refusal }
+        guard movingApp || app.related.contains(where: { $0.selectable && Leftovers.same($0.path, item.originalPath) })
+        else { throw Refusal.related }
+        guard let files = try? AppFiles(device: ReviewedTrash.Directory(env.home).info.st_dev),
+              let commands = try? processes() else { throw Refusal.incomplete }
+        guard !running(app, at: owner, processes: commands) else { throw Refusal.running }
+        guard !runningLink(report, processes: commands) else { throw Refusal.incomplete }
+        guard var evidence = try? files.evidence(owner, moving: movingApp, bundle: true) else { throw Refusal.unverified }
+        if !movingApp {
+            guard let related = try? files.evidence(item.currentPath, moving: true, bundle: false) else { throw Refusal.related }
+            evidence += related
+        }
         return app.bundleID + ":" + evidence
     }
 

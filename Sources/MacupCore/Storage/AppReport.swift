@@ -1,6 +1,16 @@
 import Foundation
 
 struct AppInventory: Encodable {
+    enum Refusal: String, Error {
+        case incomplete = "The app inventory is incomplete."
+        case running = "The app appears to be running. Quit it and try again."
+        case protected = "The app is protected or unsupported."
+        case service = "A privileged service may be associated with the app."
+        case uninstaller = "A vendor uninstaller was found."
+        case unverified = "The app or its contents could not be verified."
+        case related = "The related data could not be verified for this app."
+    }
+
     struct Related: Encodable {
         enum Kind: String, Encodable { case data, vendor, shared }
         let path: String
@@ -19,9 +29,16 @@ struct AppInventory: Encodable {
         var uninstallers = [String]()
         var related = [Related]()
 
-        var reviewable: Bool {
-            !protected && running == false && privilegedServices.isEmpty && uninstallers.isEmpty
+        var refusal: Refusal? {
+            if protected { return .protected }
+            guard let running else { return .incomplete }
+            if running { return .running }
+            if !privilegedServices.isEmpty { return .service }
+            if !uninstallers.isEmpty { return .uninstaller }
+            return nil
         }
+
+        var reviewable: Bool { refusal == nil }
     }
 
     var apps = [App]()

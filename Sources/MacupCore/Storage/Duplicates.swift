@@ -72,6 +72,7 @@ extension StorageWalker {
             sizes[item.logicalBytes, default: []].append(DuplicateFile(item: item, stamp: .init(info), ancestors: ancestors))
         }
         if status.incomplete { report.incomplete = true }
+        report.rootUnavailable = status == .unavailable
 
         var first = [UInt8](repeating: 0, count: 256 * 1024), second = first
         func load(_ file: DuplicateFile, _ descriptor: Int32, into buffer: inout [UInt8], count: Int) -> Bool {

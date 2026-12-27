@@ -55,6 +55,14 @@ extension StorageCommand {
             return report.incomplete || report.groups.contains(where: \.incomplete) ? 3 : 0
         }
 
+        func refused(_ failure: ReviewedTrash.Failure, detail: String? = nil) -> Int32 {
+            Interrupt.check()
+            let reason = detail.map { " " + i18n.translate($0) } ?? ""
+            errorLine(i18n.format("Storage review refused (%s).", failure.rawValue) + reason)
+            if json { out.write("{\"selections\":[]}\n") }
+            return failure == .invalidPath || failure == .outsideScope ? 2 : 3
+        }
+
         do {
             let selections: [ReviewedTrash.Selection]
             switch self {
@@ -97,11 +105,10 @@ extension StorageCommand {
                 for selection in selections { out.write("\(JSON.quoted(selection.path))\n  \(selection.token)\n") }
             }
             return 0
+        } catch let reason as AppInventory.Refusal {
+            return refused(.appRefused, detail: reason.rawValue)
         } catch let failure as ReviewedTrash.Failure {
-            Interrupt.check()
-            errorLine(i18n.format("Storage review refused (%s).", failure.rawValue))
-            if json { out.write("{\"selections\":[]}\n") }
-            return failure == .invalidPath || failure == .outsideScope ? 2 : 3
+            return refused(failure)
         } catch {
             Interrupt.check()
             errorLine(i18n.translate("Storage operation failed."))

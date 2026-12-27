@@ -4,9 +4,9 @@ import UniformTypeIdentifiers
 
 struct StorageWalker {
     enum Status {
-        case complete, excluded, incomplete
+        case complete, excluded, incomplete, unavailable
 
-        var incomplete: Bool { self == .incomplete }
+        var incomplete: Bool { self == .incomplete || self == .unavailable }
     }
 
     enum Descent { case descend, skip, measure }
@@ -25,6 +25,7 @@ struct StorageWalker {
             visit(item, info, depth)
         }
         if status.incomplete { children.incomplete = true }
+        report.rootUnavailable = status == .unavailable
         report.incomplete = children.incomplete
         report.groups = [children]
         return report
@@ -55,11 +56,13 @@ struct StorageWalker {
         var links = [LinkedFile]()
 
         @discardableResult
-        func fail(_ path: String) -> Status {
-            status = .incomplete
+        func fail(_ path: String, openingRoot: Bool = false) -> Status {
+            status = openingRoot && !deep ? .unavailable : .incomplete
             failed(path)
             return status
         }
+
+        func unavailable() -> Status { fail(scope, openingRoot: true) }
 
         func stopped() -> Bool {
             Interrupt.check()
@@ -79,12 +82,12 @@ struct StorageWalker {
         let components = scope.utf8.split(separator: UInt8(ascii: "/"))
         guard !stopped() else { return status }
         guard scope.utf8.first == UInt8(ascii: "/"), !scope.utf8.contains(0),
-              !components.contains(where: { $0.elementsEqual("..".utf8) || $0.elementsEqual(".".utf8) }) else { return fail(scope) }
+              !components.contains(where: { $0.elementsEqual("..".utf8) || $0.elementsEqual(".".utf8) }) else { return unavailable() }
         var root = open("/", Self.flags | O_SEARCH)
-        guard root >= 0 else { return fail(scope) }
+        guard root >= 0 else { return unavailable() }
         defer { close(root) }
         var rootInfo = stat()
-        guard fstat(root, &rootInfo) == 0 else { return fail(scope) }
+        guard fstat(root, &rootInfo) == 0 else { return unavailable() }
         if exclusions.excludes(rootInfo) { return .excluded }
         var path = "/"
         for component in components {
@@ -93,25 +96,25 @@ struct StorageWalker {
             guard Self.matches(root, path) else { return fail(scope) }
             if exclusions.excludes(name, in: rootInfo, prefix: path == "/" ? path : path + "/") { return .excluded }
             guard fstatat(root, name, &rootInfo, AT_SYMLINK_NOFOLLOW) == 0,
-                  rootInfo.st_mode & S_IFMT == S_IFDIR else { return fail(scope) }
+                  rootInfo.st_mode & S_IFMT == S_IFDIR else { return unavailable() }
             if exclusions.excludes(rootInfo) { return .excluded }
             path = path == "/" ? path + name : path + "/" + name
             guard Self.available(name, rootInfo) else {
                 skipped(.cloudItems)
-                return fail(scope)
+                return unavailable()
             }
-            guard let child = opened(root, name, path, rootInfo, O_SEARCH) else { return fail(scope) }
+            guard let child = opened(root, name, path, rootInfo, O_SEARCH) else { return unavailable() }
             close(root)
             root = child
-            guard let package = Self.package(name, root) else { return fail(scope) }
+            guard let package = Self.package(name, root) else { return unavailable() }
             if package {
                 skipped(.packages)
-                return fail(scope)
+                return unavailable()
             }
         }
         if let expectedRoot, ReviewedTrash.Stamp(rootInfo) != expectedRoot { return fail(scope) }
         var volume = statfs()
-        guard fstatfs(root, &volume) == 0, volume.f_flags & UInt32(MNT_LOCAL) != 0 else { return fail(scope) }
+        guard fstatfs(root, &volume) == 0, volume.f_flags & UInt32(MNT_LOCAL) != 0 else { return unavailable() }
         var rootAction = Descent.descend
         if deep {
             guard bound(root, to: path) else { return status }
@@ -143,12 +146,12 @@ struct StorageWalker {
             guard !stopped() else { return nil }
             guard expected.st_blocks >= 0, expected.st_blocks <= Int64.max / 512,
                   let descriptor = opened(parent, name, path, expected, O_RDONLY) else {
-                fail(path)
+                fail(path, openingRoot: depth == 0)
                 return nil
             }
             guard let stream = fdopendir(descriptor) else {
                 close(descriptor)
-                fail(path)
+                fail(path, openingRoot: depth == 0)
                 return nil
             }
             defer { closedir(stream) }

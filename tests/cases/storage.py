@@ -54,12 +54,16 @@ env = dict(HOME=str(home), TMPDIR=str(temp), PATH=str(tools), MACUP_PATH="keep",
            MACUP_BIN=str(Path(os.environ["MACUP_BIN"]).resolve()))
 
 
-def run(*args, status=0):
+def run(*args, status=0, refusal=None):
     result = subprocess.run([wrapper, *args], env=env, cwd=home, stdin=subprocess.DEVNULL,
                             capture_output=True, text=True, timeout=30, start_new_session=True)
     if args[:2] == ("storage", "trash") and args[2] != "--file":
         assert args[2] not in result.stderr + result.stdout
     assert result.returncode == status, (args[:2], result.returncode, result.stderr)
+    if refusal:
+        assert result.stdout == ('{"selections":[]}\n' if "--json" in args else "")
+        assert len(result.stderr.splitlines()) == 1
+        assert "app_refused" in result.stderr and refusal in result.stderr and str(work) not in result.stderr
     return result.stdout
 
 
@@ -115,6 +119,14 @@ control.write_bytes(os.urandom(1024 * 1024))
 # A denied subtree must affect only explicit scans.
 private.chmod(0o100)  # Exclusion validation needs search access, enumeration needs read access.
 try:
+    for folder in (private, downloads / "Missing", downloads / "PRIVATE2", link, original):
+        for verb in ("scan", "duplicates"):
+            text = run("storage", verb, folder, status=3)
+            assert "Folder not found or not accessible." in text
+            assert "Immediate contents" not in text and "No duplicate groups" not in text and "logical" not in text
+    text = run("storage", "scan", downloads, status=3)
+    assert "Some items could not be measured." in text and installer.name in text
+    assert "Folder not found" not in text
     plain = json.loads(run(*check, "--json"))
     streamed = events(*check)
     for result in (plain, streamed):
@@ -176,7 +188,17 @@ assert children["logical_bytes"] == report["matched_logical_bytes"] + 3 * 7
 assert len(paths(children)) == 5 and sibling in paths(children) and link not in paths(children)
 assert all("key" not in item and "token" not in item for group in found.values() for item in group["items"])
 assert all(not group["items"] for group in storage("scan", private, *exclude)["storage"]["groups"])
+assert "Folder not found" not in run("storage", "scan", private, *exclude)
 assert storage("scan", home / "missing", status=3)["storage"]["incomplete"]
+for name, reason in (("Offline.icloud", "Skipped cloud"), ("Demo.app", "Skipped packages")):
+    folder = temp / name
+    folder.mkdir()
+    text = run("storage", "scan", folder, "--changes", status=3)
+    assert reason in text and "Folder not found" not in text and "Immediate contents" not in text
+    assert "No previous measurement" not in text
+assert "1.0 GiB logical" in run("storage", *scan)
+assert "Папку не знайдено" in run("--lang", "uk", "storage", "scan", link, status=3)
+assert "Папка не найдена" in run("--lang", "ru", "storage", "duplicates", link, status=3)
 for language, heading in (("en", "Files over 1 GiB"), ("uk", "Файли понад 1 ГіБ"), ("ru", "Файлы больше 1 ГиБ")):
     output = run("storage", *scan, "--no-color", "--lang", language)
     assert heading in output
@@ -202,6 +224,7 @@ other.chmod(0)
 try:
     partial = storage(*duplicates, status=3)["storage"]
     assert partial["incomplete"] and partial["groups"] == [pair]
+    assert "Exact duplicates  14 B logical" in run("storage", *duplicates, status=3)
 finally:
     other.chmod(0o600)
 assert copy.read_bytes() == original.read_bytes() == secret.read_bytes() == b"fixture"
@@ -230,7 +253,7 @@ assert groups(storage(*changes)["storage"])["installers"]["delta_bytes"] == size
 growth.unlink()
 assert groups(storage(*changes)["storage"])["installers"]["delta_bytes"] == -size
 text = run("storage", *changes, "--no-color")
-assert "Skipped the private macup state folder." in text and "Change in allocated bytes: 0" in text
+assert "Skipped the private macup state folder." in text and "Change in allocated space: 0 B" in text
 assert groups(storage(*changes, "--exclude-dir", sibling)["storage"])["children"]["baseline_missing"]
 saved = baseline.read_bytes()
 baseline.chmod(0o644)
@@ -242,7 +265,8 @@ try:
         assert all("delta_bytes" not in group and "baseline_missing" not in group for group in failed["groups"])
         text = run("storage", *failed_scan, "--no-color", status=3)
         assert "Storage scan is incomplete." in text and "Skipped the private macup state folder." in text
-        assert "Change in allocated bytes:" not in text and "No previous measurement." not in text
+        assert "Change in allocated space:" not in text and "No previous measurement." not in text
+        assert "Folder not found" not in text and measured_child.name in text
 
     excluded = storage(*changes, "--exclude-dir", downloads)["storage"]
     assert not excluded["incomplete"] and "private_state_excluded" not in excluded
@@ -257,6 +281,7 @@ try:
     assert unmeasured["incomplete"] and "private_state_excluded" not in unmeasured and not unmeasured["groups"]
     text = run("storage", "scan", home, "--changes", "--no-color", status=3)
     assert "Storage scan is incomplete." in text and "Skipped the private macup state folder." not in text
+    assert "Folder not found" not in text
 finally:
     state.chmod(0o700)
 assert storage(*scan)["storage"] == report and baseline.read_bytes() == saved
@@ -337,7 +362,16 @@ canvas, studio = inventory["apps"]
 assert canvas["path"] == str(app) and studio["path"] == str(studio_app)
 assert [item["path"] for item in canvas["related"] if item["selectable"]] == [str(cache)]
 assert any(item["path"] == str(shared) and item["kind"] == "shared" for item in canvas["related"])
-assert storage("review-app", app, "--related", shared, status=3) == {"selections": []}
+run("storage", "review-app", app, "--related", shared, "--json", status=3, refusal="related data")
+for name, reason in (("_MASReceipt", "protected"), ("Library/LaunchDaemons", "privileged service"),
+                     ("Uninstaller", "vendor uninstaller")):
+    marker = app / "Contents" / name
+    marker.mkdir(parents=True)
+    run("storage", "review-app", app, status=3, refusal=reason)
+    marker.rmdir()
+processes.write_text("")
+run("storage", "review-app", app, "--json", status=3, refusal="app inventory is incomplete")
+processes.write_text("/sbin/launchd\n")
 (selected_cache, cache_token), (selected_app, _) = selections("review-app", app, "--related", cache)
 assert (selected_cache, selected_app) == (cache, app)
 linked = system_apps / "Safari.app"
@@ -348,7 +382,7 @@ assert [Path(entry["path"]) for entry in inventory["apps"]] == [app, studio_app]
 assert not any(item["selectable"] for entry in inventory["apps"] for item in entry["related"])
 assert f'Skipped linked folder "{linked}"' in run("storage", "apps", "--no-color")
 assert storage("review-app", linked, status=3) == {"selections": []}
-assert storage("review-app", app, "--related", cache, status=3) == {"selections": []}
+run("storage", "review-app", app, "--related", cache, "--json", status=3, refusal="related data")
 refusal, = storage("trash", cache_token, status=3)["outcomes"]
 assert refusal == dict(path=str(cache), result="refused", reason="app_refused")
 (owner, token), = selections("review-app", app)
@@ -363,12 +397,14 @@ versions = studio_app / "Contents/Frameworks/Demo.framework/Versions"
 (versions / "A").mkdir(parents=True)
 (versions / "Current").symlink_to("A")
 assert not storage("apps")["incomplete"]
-assert storage("review-app", studio_app, status=3) == {"selections": []}
+run("storage", "review-app", studio_app, "--json", status=3, refusal="contents could not be verified")
 print("PASS skipped linked app, guarded data, bundle restore and framework link refusal")
 
 (owner, token), = selections("review-app", app)
 assert owner == app
 processes.write_text(str(app / "Contents/MacOS/Canvas") + "\n")
+for language, reason in (("en", "running"), ("uk", "програма працює"), ("ru", "приложение запущено")):
+    run("--lang", language, "storage", "review-app", app, status=3, refusal=reason)
 refusal, = storage("trash", token, status=3)["outcomes"]
 assert refusal["reason"] == "app_refused" and app.is_dir()
 processes.write_text("/sbin/launchd\n")

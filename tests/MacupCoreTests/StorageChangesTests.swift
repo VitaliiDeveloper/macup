@@ -224,6 +224,30 @@ final class StorageChangesTests: XCTestCase {
         XCTAssertEqual(try files.contentsOfDirectory(atPath: env.stateDir), ["storage-changes-v1.json"])
     }
 
+    func testDeniedSubtreeCannotAdvanceAnyComparison() throws {
+        try XCTSkipIf(geteuid() == 0, "root can read the denied directory")
+        let blocked = home + "/Library/Caches/Busy"
+        try files.createDirectory(atPath: blocked, withIntermediateDirectories: true)
+        func measureHome() throws -> StorageReport {
+            try StorageChanges(env: env).scan(scope: home, exclusions: ScanExclusions(paths: [])) {
+                $0.scan(scope: home, home: home)
+            }
+        }
+        let first = try measureHome()
+        let baseline = try Data(contentsOf: URL(fileURLWithPath: store))
+        try Data(repeating: 1, count: 8192).write(to: URL(fileURLWithPath: scope + "/new"))
+        XCTAssertEqual(chmod(blocked, 0), 0)
+        defer { chmod(blocked, 0o700) }
+        let partial = try measureHome()
+        XCTAssertTrue(partial.incomplete)
+        XCTAssertTrue(partial.groups.allSatisfy { $0.deltaBytes == nil && !$0.baselineMissing })
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: store)), baseline)
+        XCTAssertEqual(chmod(blocked, 0o700), 0)
+        let restored = try measureHome()
+        XCTAssertFalse(restored.incomplete)
+        XCTAssertEqual(restored.groups[0].deltaBytes, restored.groups[0].allocatedBytes - first.groups[0].allocatedBytes)
+    }
+
     func testNoSampleForExcludedRootOrPartialOrFailedScan() throws {
         let exclusions = try ScanExclusions(paths: [home])
         let excluded = StorageWalker(exclusions: exclusions).scan(scope: scope)

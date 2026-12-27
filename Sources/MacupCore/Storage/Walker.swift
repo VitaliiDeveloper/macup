@@ -34,11 +34,9 @@ struct StorageWalker {
     func walk(scope: String, skipped: (StorageReport.Skip) -> Void = { _ in },
               directory: (String, Int) -> Descent = { _, _ in .descend },
               visit: (StorageItem, stat, Int) -> Void) -> Status {
-        var opened = false
-        let status = walk(scope: scope, deep: false, skipped: skipped, directory: directory, openedRoot: { opened = true }) { item, info, depth, _ in
+        walk(scope: scope, deep: false, skipped: skipped, directory: directory) { item, info, depth, _ in
             visit(item, info, depth)
         }
-        return status.incomplete && !opened ? .unavailable : status
     }
 
     struct LinkedFile {
@@ -49,78 +47,89 @@ struct StorageWalker {
     }
 
     // Deep groups deduplicate the links passed to visit separately from directory totals.
-    func walk(scope: String, deep: Bool, skipped: (StorageReport.Skip) -> Void, directory: (String, Int) -> Descent,
-              openedRoot: () -> Void = {},
+    func walk(scope: String, deep: Bool, skipped: (StorageReport.Skip) -> Void,
+              failed: (String) -> Void = { _ in }, directory: (String, Int) -> Descent,
               visit: (StorageItem, stat, Int, ArraySlice<LinkedFile>) -> Void) -> Status {
         let start = DispatchTime.now().uptimeNanoseconds
         var status = Status.complete
         var hardLinks = Set<ino_t>()
         var links = [LinkedFile]()
 
+        @discardableResult
+        func fail(_ path: String, openingRoot: Bool = false) -> Status {
+            status = openingRoot && !deep ? .unavailable : .incomplete
+            failed(path)
+            return status
+        }
+
+        func unavailable() -> Status { fail(scope, openingRoot: true) }
+
         func stopped() -> Bool {
             Interrupt.check()
             guard seconds > 0, (DispatchTime.now().uptimeNanoseconds - start) / 1_000_000_000 >= UInt64(seconds) else { return false }
-            status = .incomplete
+            fail(scope)
             return true
         }
 
         func bound(_ descriptor: Int32, to path: String) -> Bool {
             guard Self.matches(descriptor, path) else {
-                status = .incomplete
+                fail(path)
                 return false
             }
             return true
         }
 
         let components = scope.utf8.split(separator: UInt8(ascii: "/"))
-        guard scope.utf8.first == UInt8(ascii: "/"), !scope.utf8.contains(0), !stopped(),
-              !components.contains(where: { $0.elementsEqual("..".utf8) || $0.elementsEqual(".".utf8) }) else { return .incomplete }
+        guard !stopped() else { return status }
+        guard scope.utf8.first == UInt8(ascii: "/"), !scope.utf8.contains(0),
+              !components.contains(where: { $0.elementsEqual("..".utf8) || $0.elementsEqual(".".utf8) }) else { return unavailable() }
         var root = open("/", Self.flags | O_SEARCH)
-        guard root >= 0 else { return .incomplete }
+        guard root >= 0 else { return unavailable() }
         defer { close(root) }
         var rootInfo = stat()
-        guard fstat(root, &rootInfo) == 0 else { return .incomplete }
+        guard fstat(root, &rootInfo) == 0 else { return unavailable() }
         if exclusions.excludes(rootInfo) { return .excluded }
         var path = "/"
         for component in components {
             let name = String(decoding: component, as: UTF8.self)
-            guard !stopped(), bound(root, to: path) else { return .incomplete }
+            guard !stopped() else { return status }
+            guard Self.matches(root, path) else { return fail(scope) }
             if exclusions.excludes(name, in: rootInfo, prefix: path == "/" ? path : path + "/") { return .excluded }
             guard fstatat(root, name, &rootInfo, AT_SYMLINK_NOFOLLOW) == 0,
-                  rootInfo.st_mode & S_IFMT == S_IFDIR else { return .incomplete }
+                  rootInfo.st_mode & S_IFMT == S_IFDIR else { return unavailable() }
             if exclusions.excludes(rootInfo) { return .excluded }
             path = path == "/" ? path + name : path + "/" + name
             guard Self.available(name, rootInfo) else {
                 skipped(.cloudItems)
-                return .incomplete
+                return unavailable()
             }
-            guard let child = opened(root, name, path, rootInfo, O_SEARCH) else { return .incomplete }
+            guard let child = opened(root, name, path, rootInfo, O_SEARCH) else { return unavailable() }
             close(root)
             root = child
-            guard let package = Self.package(name, root) else { return .incomplete }
+            guard let package = Self.package(name, root) else { return unavailable() }
             if package {
                 skipped(.packages)
-                return .incomplete
+                return unavailable()
             }
         }
-        if let expectedRoot, ReviewedTrash.Stamp(rootInfo) != expectedRoot { return .incomplete }
+        if let expectedRoot, ReviewedTrash.Stamp(rootInfo) != expectedRoot { return fail(scope) }
         var volume = statfs()
-        guard fstatfs(root, &volume) == 0, volume.f_flags & UInt32(MNT_LOCAL) != 0 else { return .incomplete }
+        guard fstatfs(root, &volume) == 0, volume.f_flags & UInt32(MNT_LOCAL) != 0 else { return unavailable() }
         var rootAction = Descent.descend
         if deep {
-            guard bound(root, to: path) else { return .incomplete }
+            guard bound(root, to: path) else { return status }
             rootAction = directory(path, 0)
             guard bound(root, to: path), rootAction != .skip else { return status }
         }
 
         func decision(_ parent: Int32, _ name: String, _ path: String, _ info: stat, _ depth: Int, _ report: Bool) -> Descent {
             guard let child = opened(parent, name, path, info, O_SEARCH) else {
-                status = .incomplete
+                fail(path)
                 return .skip
             }
             defer { close(child) }
             guard let package = Self.package(name, child) else {
-                status = .incomplete
+                fail(path)
                 return .skip
             }
             guard bound(child, to: path) else { return .skip }
@@ -134,18 +143,18 @@ struct StorageWalker {
         }
 
         func measure(_ parent: Int32, _ name: String, _ path: String, _ expected: stat, _ depth: Int, _ report: Bool) -> StorageItem? {
-            guard !stopped(), expected.st_blocks >= 0, expected.st_blocks <= Int64.max / 512,
+            guard !stopped() else { return nil }
+            guard expected.st_blocks >= 0, expected.st_blocks <= Int64.max / 512,
                   let descriptor = opened(parent, name, path, expected, O_RDONLY) else {
-                status = .incomplete
+                fail(path, openingRoot: depth == 0)
                 return nil
             }
             guard let stream = fdopendir(descriptor) else {
                 close(descriptor)
-                status = .incomplete
+                fail(path, openingRoot: depth == 0)
                 return nil
             }
             defer { closedir(stream) }
-            if depth == 0 { openedRoot() }
             var logical: Int64 = 0, allocated = expected.st_blocks * 512
             if report, depth > 0, let beforeContents {
                 guard bound(descriptor, to: path) else { return nil }
@@ -157,18 +166,18 @@ struct StorageWalker {
                 guard !stopped(), bound(descriptor, to: path) else { return nil }
                 errno = 0
                 guard let entry = readdir(stream) else {
-                    if errno != 0 { status = .incomplete }
+                    if errno != 0 { fail(path) }
                     break
                 }
                 let start = UnsafeRawPointer(entry) + MemoryLayout<dirent>.offset(of: \dirent.d_name)!
                 guard let name = String(validatingUTF8: start.assumingMemoryBound(to: CChar.self)) else {
-                    status = .incomplete
+                    fail(path)
                     continue
                 }
                 if name == "." || name == ".." || exclusions.excludes(name, in: expected, prefix: prefix) { continue }
                 var info = stat()
                 guard fstatat(descriptor, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else {
-                    status = .incomplete
+                    fail(prefix + name)
                     continue
                 }
                 guard info.st_dev == rootInfo.st_dev else { continue }
@@ -177,7 +186,7 @@ struct StorageWalker {
                     continue
                 }
                 guard info.st_ino == entry.pointee.d_ino else {
-                    status = .incomplete
+                    fail(prefix + name)
                     continue
                 }
                 let child = prefix + name
@@ -193,7 +202,7 @@ struct StorageWalker {
                             beforeContents(link, info, depth + 1)
                         }
                     } else {
-                        status = .incomplete
+                        fail(child)
                         continue
                     }
                     if info.st_nlink > 1 {
@@ -219,7 +228,7 @@ struct StorageWalker {
                 if depth == 0, report, !links.isEmpty { links.removeAll(keepingCapacity: true) }
                 if deep, info.st_mode & S_IFMT == S_IFREG, info.st_nlink > 1 { continue }
                 guard logical <= Int64.max - item.logicalBytes, allocated <= Int64.max - item.allocatedBytes else {
-                    status = .incomplete
+                    fail(path)
                     continue
                 }
                 logical += item.logicalBytes
@@ -227,14 +236,14 @@ struct StorageWalker {
             }
             // An unlinked descriptor can still return its old path from F_GETPATH.
             guard let current = opened(AT_FDCWD, path, path, expected, O_SEARCH) else {
-                status = .incomplete
+                fail(path)
                 return nil
             }
             close(current)
             var after = stat()
             if fstat(descriptor, &after) != 0 || after.st_mtimespec.tv_sec != expected.st_mtimespec.tv_sec
                 || after.st_mtimespec.tv_nsec != expected.st_mtimespec.tv_nsec {
-                status = .incomplete
+                fail(path)
             }
             return StorageItem(path: path, logicalBytes: logical, allocatedBytes: allocated, modified: Int64(expected.st_mtimespec.tv_sec))
         }

@@ -136,7 +136,9 @@ try:
     assert "event" not in plain and "health" not in plain
     assert "Deep scan" not in run(*check, "--no-color")
     partial = events(*check, "--deep", status=3)
-    assert partial["failed_steps"] == 1 and partial["storage"]["incomplete"]
+    assert partial["schema"] == 1 and partial["failed_steps"] == 1 and partial["storage"]["incomplete"]
+    assert [group["group"] for group in partial["storage"]["groups"] if group["incomplete"]] == [
+        "home", "old_downloads", "large_files"]
     deep = json.loads(run(*check, "--deep", *exclude, "--json"))
     final = events(*check, "--deep", *exclude)
     for result in (deep, final):

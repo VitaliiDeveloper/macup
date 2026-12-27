@@ -24,7 +24,7 @@ Building needs Xcode 16 or later, or its Command Line Tools.
 
 ## Architecture
 
-- **Swift, one universal binary** (arm64 and x86_64) for macOS 13 and later, with no dependencies beyond the system. It runs the tools it updates and measures (`brew`, `npm`, `du`, `find`, …) as programs, found through `PATH`.
+- **Swift on Apple silicon** (M1 or newer) with macOS 13 or later. macup has no dependencies beyond the system. It runs the tools it updates and measures (`brew`, `npm`, `du`, `find`, …) as programs, found through `PATH`.
 - **Swift package:** `Sources/macup` is the command line; `Sources/MacupCore` holds everything else, one folder per area (`Foundation`, `Run`, `Checks`, `Updates`, `Tools`, `Cleaners`, `Cleanup`, `Leftovers`, `AIChats`, `Processes`, `Storage`, `Commands`). The translations live in `src/i18n/translations.json`; `build.sh` embeds them in the binary.
 - **Task registry:** every step has an id (`check.*`, `update.*`, `clean.*`) in one table, `Tasks.all` in `Foundation/Tasks.swift`. `--skip`, `--only`, `skip` and `enable` all use these ids. Each id has one row in [checks.md](checks.md), [updates.md](updates.md) or [what-it-cleans.md](what-it-cleans.md); `DocsTablesTests` fails when a task has no row or a row has no task.
 - **Cleaners as data:** cache folders are rows in `Cleanup/CacheTables.swift`. A new cache is usually one line.
@@ -41,11 +41,12 @@ Building needs Xcode 16 or later, or its Command Line Tools.
 
 - ShellCheck on Ubuntu.
 - The build, XCTest and the release archive on macOS 26; `tools/release.sh` runs on every pull request.
-- The suite, an install from the checkout and smoke runs on macOS 15 and 26 for Apple silicon and macOS 15 for Intel.
+- The suite, an install from the checkout and smoke runs on Apple silicon with macOS 15 and 26. CI does not cover macOS 13 or 14.
 
 ## Releases
 
 - `tools/release.sh OUTDIR [VERSION]` builds the universal binary, strips and signs it, and packs `macup-<version>-macos-universal.tar.gz` with its SHA-256. CI runs it on every pull request, and `.github/workflows/release.yml` runs it on a `v*` tag and attests and uploads the archive.
+- The bootstrap, 3.x self-updaters and the Homebrew formula expect this archive name. We keep both arm64 and x86_64 slices and verify each signature and version marker. Only arm64 runs in CI. Intel Macs are unsupported as of 3.8.0.
 - Local builds use an ad hoc signature by default. To sign and notarize, set both `MACUP_SIGNING_IDENTITY` (Developer ID Application) and `MACUP_NOTARY_PROFILE` (a notarytool keychain profile). A rejected submission stops packaging.
 - The release job uses the GitHub environment `release`, restricted to protected `v*` tags. It enables Apple signing when the environment variable `MACUP_SIGNING_IDENTITY` is set. Configure `MACUP_NOTARY_KEY_ID` and `MACUP_NOTARY_ISSUER` as variables and `MACUP_CERTIFICATE_BASE64` (PKCS#12), `MACUP_CERTIFICATE_PASSWORD` and `MACUP_NOTARY_KEY_BASE64` (App Store Connect team API private key) as environment secrets. Use a dedicated Developer ID Application certificate and its SHA-1 fingerprint as the identity. Set the identity last. Pull requests use ad hoc signing.
 - After CI passes on main, push `vX.Y.Z` for the version in the binary, bootstrap and changelog. Actions builds, signs, waits for Apple, checks the team and notarization, attests the archive and publishes the matching changelog section. To exercise signing without publishing, push `vX.Y.Z-check` instead. This still submits the build to Apple. A check tag cannot fall back to a local binary. If a job fails before uploading release assets, re-run it on the original tag. If a draft already contains an archive, the workflow refuses to replace it. Verify the draft archive against its draft checksum file and the workflow attestation for the tagged commit, then publish the verified draft. Stop if files are missing or verification fails. Never move a published tag or replace published assets.

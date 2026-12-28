@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.8.0 — Unreleased
+## 3.8.0 — 2026-12-28
 
 - macup now supports only Apple silicon Macs (M1 or newer). The minimum stays at macOS 13 Ventura. The release archive stays universal for existing installers and updaters.
 - The 3.8 installer and `macup self-update` warn when they detect an Intel Mac. Older updaters cannot show this warning before upgrading to 3.8.

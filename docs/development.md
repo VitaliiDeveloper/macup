@@ -59,6 +59,8 @@ These commands leave the files being measured alone. The check writes a report a
 
 ## Releases
 
+**Merge the version bump into `main` only when ready to publish immediately.** Until the release assets are available, new installs through the online `install.sh` and `macup self-update` on older standalone 3.x copies fail because both request the version named on `main`. Existing copies keep working. Homebrew uses the version in the tap and is unaffected.
+
 - `tools/release.sh OUTDIR [VERSION]` builds the universal binary, strips and signs it, and packs `macup-<version>-macos-universal.tar.gz` with its SHA-256. CI runs it on every pull request, and `.github/workflows/release.yml` runs it on a `v*` tag and attests and uploads the archive.
 - The bootstrap, 3.x self-updaters and the Homebrew formula expect this archive name. We keep both arm64 and x86_64 slices and verify each signature and version marker. Only arm64 runs in CI. Intel Macs are unsupported as of 3.8.0.
 - Local builds use an ad hoc signature by default. To sign and notarize, set both `MACUP_SIGNING_IDENTITY` (Developer ID Application) and `MACUP_NOTARY_PROFILE` (a notarytool keychain profile). A rejected submission stops packaging.

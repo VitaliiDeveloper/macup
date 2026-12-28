@@ -144,7 +144,7 @@ struct AIStorageInventory {
                         report.rankings[ranking, default: StorageGroup(group: ranking.rawValue, scope: root)].include(item, limit: 10)
                     }
                 }
-                report.roots.append((root, status, knownHost))
+                report.roots.append((root, status, status == .missing ? nil : knownHost))
             }
             return report
         }

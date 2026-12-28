@@ -228,6 +228,8 @@ The separate zsh process starts with an empty value each time. Its line editor (
 
 Each move rechecks scope, exclusions, parent and item identities, file metadata and Trash. App moves also repeat app validation. No permanent deletion fallback is used. Scripts can add `--token` followed by another approved token for each additional item. A repeated token or malformed option rejects the command before any move.
 
+If a move returns `changed` or `app_refused`, check the item again. Run `storage review` or `storage review-app` and confirm the new selection before using its token.
+
 If a name is taken in Trash, even by a broken link, macup tries numbered names such as `Example 2.dmg` or `Studio 2.app`. It never replaces an existing item. The move can stop if the item changes, the name is too long, all names through 10,000 are taken or another process takes the chosen name.
 
 The command, all tokens and your shell environment share the system limit. If the shell reports “argument list too long”, run the command above once per token. Never split a token. Check each outcome before continuing and skip items already moved. Keep the app last.

@@ -151,7 +151,7 @@ def check_ai_inventory():
 
     empty = report()
     assert not empty["incomplete"] and [entry["tool"] for entry in empty["tools"]] == list(layouts)
-    assert all(root["status"] == "missing" for entry in empty["tools"] for root in entry["roots"])
+    assert all(root["status"] == "missing" and "known_host" not in root for entry in empty["tools"] for root in entry["roots"])
     assert not list(ai_home.iterdir())
     for layout in layouts.values():
         for relative in layout.values():

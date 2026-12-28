@@ -3,7 +3,8 @@ extension AIStorageInventory.Report {
         var lines = [tool.title, "  " + i18n.translate("Activity unknown. Inventory only.")]
         if incomplete { lines.append("  " + i18n.translate("Storage scan is incomplete. Some items could not be measured.")) }
         for root in roots {
-            lines.append("  \(JSON.quoted(root.path))  \(i18n.translate(root.status.title))")
+            let host = root.knownHost.map { "  " + i18n.format("Known host %s", $0) } ?? ""
+            lines.append("  \(JSON.quoted(root.path))  \(i18n.translate(root.status.title))\(host)")
         }
         for reason in StorageReport.Skip.allCases where skipped.contains(reason) {
             lines.append("  " + i18n.translate(reason.rawValue))
@@ -27,7 +28,10 @@ extension AIStorageInventory.Report {
     }
 
     var json: String {
-        let sources = roots.map { "{\"path\":\(JSON.quoted($0.path)),\"status\":\"\($0.status.rawValue)\"}" }
+        let sources = roots.map { root in
+            let host = root.knownHost.map { ",\"known_host\":\(JSON.quoted($0))" } ?? ""
+            return "{\"path\":\(JSON.quoted(root.path)),\"status\":\"\(root.status.rawValue)\"\(host)}"
+        }
         let skips = StorageReport.Skip.allCases.filter { skipped.contains($0) }.map { JSON.quoted($0.code) }
         let categories = tool.categories.map { category in
             let total = totals[category]

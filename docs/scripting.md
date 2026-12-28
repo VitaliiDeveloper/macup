@@ -159,8 +159,8 @@ Both skip flags belong to `storage` and contain no paths. A skipped descendant a
 
 | Field per tool | Meaning |
 | --- | --- |
-| `tool`, `activity` | Owner associated with the known storage layout. Activity is `unknown`. |
-| `roots` | Objects with absolute `path` and `status` of `complete`, `missing`, `excluded`, `incomplete` or `unavailable`. |
+| `tool`, `activity` | Tool associated with the known storage layout. Activity is `unknown`. |
+| `roots` | Objects with absolute `path` and `status` of `complete`, `missing`, `excluded`, `incomplete` or `unavailable`. `known_host` identifies an app known to use that path when the tool runs as one of its services. |
 | `incomplete` | One or more measurements for this tool are incomplete or unavailable. Read the root statuses before interpreting zero values. |
 | `skipped` | Reasons without paths, when encountered. Possible values are `packages`, `cloud_items`, `symbolic_links`, `foreign_owners` and `other_volumes`. A descendant skip alone allows exit 0. |
 | `categories` | Objects with `category`, `logical_bytes`, `allocated_bytes` and a `review_reason` that describes why the data may matter. Each counted entry contributes to one category. |

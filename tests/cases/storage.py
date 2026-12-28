@@ -161,6 +161,8 @@ def check_ai_inventory():
     file(".codex/sqlite/local.db")
     file(".cache/codex-runtimes/runtime")
     file(f"{project}/private/secret")
+    file(f"{project}/{suffix}/tool-results/tool.txt")
+    file(f"{project}/{suffix}/workflows/workflow.json")
     file(".claude/projects/not-an-encoded-path/unrelated.jsonl")
     file(".codex/visualizations/invalid/12/28/" + suffix + "/data")
     package = file(".codex/cache/Skipped.app/Contents/secret", 2**30).parents[1]
@@ -180,6 +182,8 @@ def check_ai_inventory():
     inventory = report("--exclude-dir", excluded)
     assert not inventory["incomplete"]
     codex, code, application = inventory["tools"]
+    assert codex["roots"][2] == {"path": str(ai_home / support / "Codex"),
+                                 "status": "complete", "known_host": "ChatGPT.app"}
 
     def categories(entry):
         return {category["category"]: category for category in entry["categories"]}
@@ -192,6 +196,7 @@ def check_ai_inventory():
     assert categories(codex)["caches"]["logical_bytes"] == 2 * fixture_size
     assert categories(code)["caches"]["logical_bytes"] == fixture_size
     assert categories(code)["project_transcripts"]["logical_bytes"] == 13 * fixture_size
+    assert categories(code)["sessions"]["logical_bytes"] == 3 * fixture_size
     assert categories(application)["virtual_machine"]["logical_bytes"] == 2**32
     assert categories(application)["virtual_machine"]["allocated_bytes"] < 2**32
     for entry, layout in zip(inventory["tools"], layouts.values()):
@@ -208,7 +213,7 @@ def check_ai_inventory():
     projects = rankings(code)["claude_projects"]
     assert projects["truncated"] and len(projects["items"]) == 10
     top = projects["items"][0]
-    assert top["path"] == str(ai_home / project) and top["logical_bytes"] == 3 * fixture_size
+    assert top["path"] == str(ai_home / project) and top["logical_bytes"] == 5 * fixture_size
     keys = [(-item["allocated_bytes"], item["path"].encode()) for item in projects["items"]]
     assert keys == sorted(keys)
     assert str(excluded) not in json.dumps(inventory)

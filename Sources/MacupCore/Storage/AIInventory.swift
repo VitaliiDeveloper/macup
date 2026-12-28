@@ -97,7 +97,7 @@ struct AIStorageInventory {
 
     struct Report {
         let tool: Tool
-        var roots: [(path: String, status: StorageWalker.Status)] = []
+        var roots: [(path: String, status: StorageWalker.Status, knownHost: String?)] = []
         var skipped = Set<StorageReport.Skip>()
         var totals = [Category: StorageGroup]()
         var rankings = [Ranking: StorageGroup]()
@@ -121,13 +121,15 @@ struct AIStorageInventory {
 
         return Tool.allCases.map { tool in
             var report = Report(tool: tool)
-            let roots: [(path: String, fixed: Category?)]
+            let roots: [(path: String, fixed: Category?, knownHost: String?)]
             switch tool {
-            case .codex: roots = [(home + "/.codex", nil), (home + "/.cache/codex-runtimes", .caches), (support + "Codex", nil)]
-            case .claudeCode: roots = [(home + "/.claude", nil)]
-            case .claudeDesktop: roots = [(Measure.parent(desktop), nil)]
+            case .codex:
+                roots = [(home + "/.codex", nil, nil), (home + "/.cache/codex-runtimes", .caches, nil),
+                         (support + "Codex", nil, "ChatGPT.app")]
+            case .claudeCode: roots = [(home + "/.claude", nil, nil)]
+            case .claudeDesktop: roots = [(Measure.parent(desktop), nil, nil)]
             }
-            for (root, fixed) in roots {
+            for (root, fixed, knownHost) in roots {
                 let appSupport = Bash.starts(root, support)
                 let status = walker.walk(scope: root, skipped: { report.skipped.insert($0) }) { item, info, _ in
                     let parts = item.path.utf8.dropFirst(root.utf8.count).split(separator: UInt8(ascii: "/"))
@@ -142,7 +144,7 @@ struct AIStorageInventory {
                         report.rankings[ranking, default: StorageGroup(group: ranking.rawValue, scope: root)].include(item, limit: 10)
                     }
                 }
-                report.roots.append((root, status))
+                report.roots.append((root, status, knownHost))
             }
             return report
         }
@@ -181,8 +183,10 @@ struct AIStorageInventory {
             case "projects":
                 if parts.count >= 3, projectFolder(parts[1]) {
                     if parts[2] == "memory", directory || parts.count > 3 { return .memory }
-                    if parts.count >= 4, ClaudeProjects.isSessionID(parts[2]), parts[3] == "subagents",
-                       directory || parts.count > 4 { return .subagents }
+                    if ClaudeProjects.isSessionID(parts[2]), directory || parts.count > 3 {
+                        if parts.count >= 4, parts[3] == "subagents", directory || parts.count > 4 { return .subagents }
+                        return .sessions
+                    }
                     if parts.count == 3, !directory, ClaudeProjects.sessionID(ofTranscript: parts[2]) != nil { return .projectTranscripts }
                 }
             case "file-history": return .fileHistory

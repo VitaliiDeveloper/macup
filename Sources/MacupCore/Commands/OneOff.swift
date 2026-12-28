@@ -77,7 +77,8 @@ public enum OneOff {
     public static func rejected(_ failure: Arguments.Failure, env: Env, translations: String, events: Bool = false, fd: Int32 = 1) -> Int32 {
         let initial: Lang
         switch failure {
-        case .badStorage(let lang), .badExclusion(let lang): initial = StorageCommand.language(lang, env: env)
+        case .badStorage(let lang, let useConfig): initial = StorageCommand.language(lang, env: env, useConfig: useConfig)
+        case .badExclusion(let lang): initial = StorageCommand.language(lang, env: env)
         default: initial = Lang.initial(env: env, config: Config(env: env), shell: Shell(env: env))
         }
         let text: String, status: Int32

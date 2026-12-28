@@ -2,6 +2,7 @@ public enum StorageCommand: Equatable {
     case scan(String, changes: Bool)
     case duplicates(String)
     case apps
+    case ai
     case review(String, files: [String])
     case reviewApp(String, related: [String])
     case trash([String])
@@ -10,7 +11,7 @@ public enum StorageCommand: Equatable {
 extension Arguments {
     private static let commandWords: Set<String> = ["all", "run", "update", "clean", "check", "deep", "apps", "self-update", "selfupdate", "upgrade",
         "uninstall", "schedule", "config", "lang", "language", "reports", "history", "last", "tasks",
-        "help", "version", "storage", "scan", "duplicates", "review", "review-app", "trash"]
+        "help", "version", "storage", "scan", "duplicates", "ai", "review", "review-app", "trash"]
 
     public static func isStorageRequest(_ argv: [String]) -> Bool {
         guard argv.contains("storage") else { return false }
@@ -44,7 +45,7 @@ extension Arguments {
     static func parseStorage(_ argv: [String]) throws -> Arguments {
         var result = Arguments()
         var words = argv[...]
-        var invalid: Failure { .badStorage(result.lang) }
+        var invalid: Failure { .badStorage(result.lang, useConfig: !argv.contains("ai")) }
 
         func next() throws -> String? {
             while let word = words.popFirst() {
@@ -73,6 +74,12 @@ extension Arguments {
         if command == "apps" {
             guard try next() == nil else { throw invalid }
             result.storage = .apps
+        } else if command == "ai" {
+            while let option = try next() {
+                guard option == "--exclude-dir", let path = words.popFirst(), path.hasPrefix("/") else { throw invalid }
+                result.excludedDirectories.append(path)
+            }
+            result.storage = .ai
         } else if command == "trash" {
             guard let first = try next() else { throw invalid }
             var tokens = [try token(first)]

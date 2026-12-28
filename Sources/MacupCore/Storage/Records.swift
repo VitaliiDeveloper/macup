@@ -33,6 +33,9 @@ struct StorageReport {
     enum Skip: String, CaseIterable {
         case packages = "Skipped packages such as apps."
         case cloudItems = "Skipped cloud placeholders or items ending in .icloud."
+        case symbolicLinks = "Skipped symbolic links."
+        case foreignOwners = "Skipped items owned by another user."
+        case otherVolumes = "Skipped other mounted volumes."
     }
 
     let scope: String

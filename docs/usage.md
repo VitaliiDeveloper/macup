@@ -37,6 +37,7 @@ See the [illustrated walkthrough](../README.md#read-your-first-check) before cho
 | `macup storage scan "$HOME/Downloads"` | [Inspect one folder](storage.md) without a check. Add `--changes` to save local totals |
 | `macup storage duplicates "$HOME/Downloads"` | Compare nonempty files. No copy is chosen for you |
 | `macup storage apps` | List installed apps and related data locally |
+| `macup storage ai` | [Inspect local storage](storage.md#inspect-ai-storage) for Codex, Claude Code and Claude Desktop |
 | `macup storage review`, `review-app`, `trash` | [Review a file](storage.md#review-a-file) or [an installed app](storage.md#inspect-installed-apps). Review can write a key. **[Trash moves reviewed items without asking](storage.md#move-only-what-you-reviewed)** |
 | `macup apps` | Check feeds and catalogs for apps outside Homebrew and the App Store, even if `update.apps` is skipped. Installs nothing |
 | `macup all` | **Installs updates and can permanently delete files** up to your configured level |
@@ -59,7 +60,7 @@ These are run options. [Standalone storage commands](storage.md) take a smaller 
 
 | Option | What it does |
 |---|---|
-| `--exclude-dir PATH` | Repeat for existing absolute folders on deep scans, `storage scan`, `duplicates` or file `review`. **Does not protect against cleanup** |
+| `--exclude-dir PATH` | Repeat for existing absolute folders on deep scans, `storage scan`, `duplicates`, `ai` or file `review`. **Does not protect against cleanup** |
 | `--level safe\|standard\|aggressive` | What `clean` and `all` may remove (default: `safe`) |
 | `--deep` | Also list the largest folders, old and big files in Downloads, project build artifacts (`node_modules`, `Pods`, `.build`, Rust and Maven `target`, Gradle `build`, `.next`, `.venv`). On its own (`macup --deep`) it is a deep check |
 | `--skip id,…` | Skip tasks for this run. Groups work: `'clean.*'` |

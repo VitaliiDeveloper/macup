@@ -3,9 +3,9 @@ import Foundation
 
 extension StorageCommand {
     // Standalone commands must not start defaults or any of the ordinary check tools.
-    static func language(_ language: Lang?, env: Env) -> Lang {
+    static func language(_ language: Lang?, env: Env, useConfig: Bool = true) -> Lang {
         if let language { return language }
-        let code = env.langHook ?? Config(env: env).value("language", "")
+        let code = env.langHook ?? (useConfig ? Config(env: env).value("language", "") : "")
         if !code.isEmpty { return Lang(rawValue: code) ?? .en }
         let preferred = Locale.preferredLanguages.first?.prefix(2) ?? "en"
         return Lang(rawValue: String(preferred)) ?? .en
@@ -15,7 +15,7 @@ extension StorageCommand {
         let shell = Shell(env: env)
         let json = arguments.json
         var outcomes = [ReviewedTrash.Outcome]()
-        let i18n = I18n(lang: Self.language(arguments.lang, env: env), translationsJSON: translations)
+        let i18n = I18n(lang: Self.language(arguments.lang, env: env, useConfig: self != .ai), translationsJSON: translations)
         let out = Output(i18n: i18n, colors: .off)
         func errorLine(_ message: String) { Shell.writeText(message + "\n", to: 2) }
         func emitOutcomes() -> Int32 {
@@ -40,6 +40,17 @@ extension StorageCommand {
             errorLine(i18n.translate("macup does not need sudo: run it as yourself."))
             return 1
         }
+        let policy = IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES
+        var previousPolicy: Int32?
+        if self == .ai {
+            let previous = getiopolicy_np(policy, IOPOL_SCOPE_THREAD)
+            guard previous >= 0, setiopolicy_np(policy, IOPOL_SCOPE_THREAD, IOPOL_MATERIALIZE_DATALESS_FILES_OFF) == 0 else {
+                errorLine(i18n.translate("Could not prevent cloud downloads during the AI storage scan."))
+                return 3
+            }
+            previousPolicy = previous
+        }
+        defer { if let previousPolicy { setiopolicy_np(policy, IOPOL_SCOPE_THREAD, previousPolicy) } }
         let exclusions: ScanExclusions
         do { exclusions = try ScanExclusions(paths: arguments.excludedDirectories) }
         catch {
@@ -85,6 +96,13 @@ extension StorageCommand {
                 let report = apps.inventory()
                 out.write((json ? try report.json() : report.text(i18n)) + "\n")
                 return report.incomplete ? 3 : 0
+            case .ai:
+                let reports = AIStorageInventory.scan(home: env.home, exclusions: exclusions)
+                Interrupt.check()
+                let incomplete = reports.contains(where: \.incomplete)
+                out.write((json ? "{\"ai_storage\":{\"incomplete\":\(incomplete),\"tools\":[\(reports.map(\.json).joined(separator: ","))]}}"
+                               : reports.map { $0.text(i18n) }.joined(separator: "\n\n")) + "\n")
+                return incomplete ? 3 : 0
             case .review(let root, let files):
                 selections = try service.reviewFiles(scope: root, paths: files, exclusions: exclusions)
             case .reviewApp(let app, let related):

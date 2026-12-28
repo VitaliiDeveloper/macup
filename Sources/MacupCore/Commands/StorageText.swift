@@ -1,17 +1,24 @@
+enum StorageText {
+    static func size(_ bytes: Int64) -> String {
+        let units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"]
+        var value = Double(bytes)
+        var unit = 0
+        while abs(value) >= 1024 {
+            value /= 1024
+            unit += 1
+        }
+        return Awk.format(unit == 0 ? "%.0f" : "%.1f", value) + " " + units[unit]
+    }
+
+    static func sizes(_ i18n: I18n, _ logical: Int64, _ allocated: Int64) -> String {
+        i18n.format("%s logical, %s allocated", size(logical), size(allocated))
+    }
+}
+
 extension StorageReport {
     func text(_ i18n: I18n) -> String {
-        let units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"]
-        func size(_ bytes: Int64) -> String {
-            var value = Double(bytes)
-            var unit = 0
-            while abs(value) >= 1024 {
-                value /= 1024
-                unit += 1
-            }
-            return Awk.format(unit == 0 ? "%.0f" : "%.1f", value) + " " + units[unit]
-        }
         func sizes(_ logical: Int64, _ allocated: Int64) -> String {
-            i18n.format("%s logical, %s allocated", size(logical), size(allocated))
+            StorageText.sizes(i18n, logical, allocated)
         }
         var lines = [i18n.format("Storage in %s", JSON.quoted(scope))]
         if rootUnavailable && skipped.isEmpty {
@@ -38,7 +45,7 @@ extension StorageReport {
             if group.scope != scope { lines.append("  \(JSON.quoted(group.scope))") }
             if group.baselineMissing { lines.append("  " + i18n.translate("No previous measurement.")) }
             if let delta = group.deltaBytes {
-                let change = (delta > 0 ? "+" : "") + size(delta)
+                let change = (delta > 0 ? "+" : "") + StorageText.size(delta)
                 lines.append("  " + i18n.format("Change in allocated space: %s", change))
             }
             if group.truncated { lines.append("  " + i18n.format("Showing the first %s items. Totals include all matches.", group.items.count)) }

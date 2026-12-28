@@ -155,13 +155,14 @@ enum Summary {
             "{\"section\":\"\(JSON.str(item.section))\",\"kind\":\"\(item.kind)\",\"text\":\"\(JSON.str(item.text))\",\"details\":\(JSON.lines(item.details.joined(separator: "\n")))}"
         }.joined(separator: ",")
         let report = run.reportDone ? JSON.str(run.report.path) : ""
+        let storage = run.arguments.deep ? run.storage.map { ",\"storage\":" + $0.json } ?? "" : ""
         return "{\"schema\":1,\"version\":\"\(Env.version)\",\"mode\":\"\(run.mode)\",\"date\":\"\(Run.date("%Y-%m-%d %H:%M"))\",\"seconds\":\(seconds),"
             + "\"free_kb\":\(freeAfter),\"total_kb\":\(run.diskTotal),\"freed_kb\":\(run.freed),\"could_free_kb\":\(run.potAuto),"
             + "\"could_free_more_kb\":\(run.potMore),\"to_trash_kb\":\(run.potTrash),\"trashed_kb\":\(run.trashed),\"stopped_programs\":\(run.stopped),"
             + "\"updated\":\(JSON.array(run.updated)),\"skipped_open\":\(JSON.array(run.skipped)),\"needs_attention\":\(JSON.array(out.warnings)),"
             // "log" stays for older readers: the command output is at the end of the report now
             + "\"failed_steps\":\(out.errors),\"newer_macup\":\"\(JSON.str(newer))\",\"report\":\"\(report)\",\"log\":\"\(report)\",\"items\":[\(items)],"
-            + "\"outcomes\":\(Cleanup.outcomesJSON(run, full: full)),\"cleanable\":\(Cleanup.json(run))\(full ? run.eventFieldsJSON : run.arguments.apps ? ",\"updates\":" + run.updatesJSON : "")}"
+            + "\"outcomes\":\(Cleanup.outcomesJSON(run, full: full)),\"cleanable\":\(Cleanup.json(run))\(full ? run.eventFieldsJSON : run.arguments.apps ? ",\"updates\":" + run.updatesJSON : "")\(storage)}"
     }
 
     static func terminal(_ run: Run, freeAfter: Int64, percent: Int64, newer: String, took: String) {

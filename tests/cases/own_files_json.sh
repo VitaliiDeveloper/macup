@@ -34,11 +34,70 @@ env HOME="$home" macup_run reports --json </dev/null >"$work/rep.json" 2>/dev/nu
 python3 -I -c 'import json,sys; data=json.load(open(sys.argv[1])); reports=data["reports"]; assert data["schema"]==1 and data["count"]==2 and data["kb"]>0 and data["folder"].endswith("Logs/macup"); assert [entry["mode"] for entry in reports]==["check","all+deep"] and reports[0]["date"]=="2026-11-01 10:00" and reports[0]["file"].endswith(".md") and reports[0]["kb"]>0' "$work/rep.json" \
   && pass "reports --json: valid, with file, date, mode and size" || { fail "reports --json"; cat "$work/rep.json"; }
 env HOME="$home" macup_run reports clean --no-color </dev/null >"$work/rep.out" 2>&1
-[ "$(ls "$LG" | wc -l | tr -d ' ')" = 4 ] && grep -q 'Reports to remove: 2 ' "$work/rep.out" && grep -q 'Nothing removed' "$work/rep.out" && ! grep -q tty "$work/rep.out" \
+[ "$(ls "$LG" | wc -l | tr -d ' ')" = 4 ] && grep -q 'Reports to remove: 3 ' "$work/rep.out" && grep -q 'Nothing removed' "$work/rep.out" && ! grep -q tty "$work/rep.out" \
   && pass "reports clean without a yes removes nothing" || { fail "reports clean: no answer"; cat "$work/rep.out"; }
 env HOME="$home" macup_run reports clean --yes --no-color </dev/null >"$work/rep.out" 2>&1
 [ "$(ls "$LG")" = schedule.log ] && grep -q 'Removed' "$work/rep.out" && pass "reports clean --yes removes the reports and old logs, keeps schedule.log" || { fail "reports clean --yes"; ls "$LG"; cat "$work/rep.out"; }
 env HOME="$home" macup_run reports nonsense </dev/null >/dev/null 2>&1; [ $? = 2 ] && pass "reports: an unknown word is exit status 2" || fail "reports nonsense"
+
+if python3 -I - "$work" <<'PYTHON'
+import os, pty, signal, sys
+from pathlib import Path
+
+signal.alarm(20)
+for change in ("file", "folder", "symlink", "hard-link", "metadata"):
+    home = Path(sys.argv[1]).resolve() / ("reports-" + change)
+    logs = home / "Library/Logs/macup"
+    logs.mkdir(parents=True)
+    report = logs / "macup_report.md"
+    report.write_text("original")
+    linked = change in ("hard-link", "metadata")
+    if linked:
+        os.link(report, logs / "macup_old.log")
+    child, terminal = pty.fork()
+    if child == 0:
+        os.execve("tests/macup_run", ["macup_run", "reports", "clean", "--no-color"],
+                  dict(HOME=str(home), TMPDIR=str(home), PATH="/usr/bin:/bin", MACUP_LANG="en", MACUP_BIN=os.environ["MACUP_BIN"]))
+    try:
+        output = b""
+        while b"[y/N]" not in output:
+            data = os.read(terminal, 4096)
+            assert data, output
+            output += data
+        if change == "folder":
+            saved = logs.rename(home / "saved") / report.name
+            (home / "other").mkdir()
+            logs.symlink_to(home / "other")
+        elif linked:
+            saved = logs / "macup_old.log"
+            if change == "hard-link":
+                os.link(report, home / "extra")
+            else:
+                mode = report.stat().st_mode
+                report.chmod(mode ^ 0o100)
+                report.chmod(mode)
+        else:
+            saved = report.rename(home / "saved")
+            if change == "symlink":
+                report.symlink_to(home / "target")
+        if not linked:
+            report.write_text("replaced")
+        os.write(terminal, b"y\n")
+        while data := os.read(terminal, 4096):
+            output += data
+        assert os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]) == 3, (change, output)
+        assert b'Could not remove report file: "macup_report.md"' in output and b"Removed." not in output
+        assert saved.read_text() == "original"
+        if linked:
+            assert os.path.samefile(report, saved)
+        else:
+            assert report.read_text() == "replaced"
+    finally:
+        os.close(terminal)
+PYTHON
+then pass "reports clean refuses replacements and changed hard links during confirmation"
+else fail "reports clean late changes"
+fi
 
 # --- Ctrl-C: what the commands printed so far is in the report, and the report is named
 home="$work/int"; mkdir -p "$home/.local/bin" "$home/.config/macup"; printf 'language = en\n' >"$home/.config/macup/config"

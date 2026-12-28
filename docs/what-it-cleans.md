@@ -63,11 +63,11 @@ What is cleaned is deleted, unless its row says the Trash. A cache folder under 
 
 | Task | What goes | Why it can go | What stays |
 |---|---|---|---|
-| `clean.reports` | macup's reports older than `keep_reports_days` (30), and the oldest when there are more than `keep_reports` (20) runs; its history and leftover temp files are trimmed | They are macup's own files | reports of the last 30 days, at most 20 runs. This runs with `macup check` too; `skip = clean.reports` stops it |
+| `clean.reports` | Old reports, legacy logs and stale temp files. Trims history and `schedule.log` | [Automatic cleanup](configuration.md#automatic-report-cleanup) runs even with `check`, `apps` and `--only` | Up to `keep_reports` (20) reports within `keep_reports_days` (30). `--skip clean.reports` keeps older files too. New reports and history entries still accumulate |
 
 ## Only when you pick them
 
-These never run with a plain `clean`. Pick them after `macup check`, or turn them on with `--enable` / `enable`. A task turned on runs only at its level: `--enable clean.trash` empties the Trash with `--level aggressive`.
+These tasks are off by default. Pick them after `macup check`, or turn them on with `--enable` / `enable`. Automatic cleanup runs enabled tasks only when the cleanup level includes them. For example, enabling `clean.trash` at `aggressive` can permanently empty the Trash. An explicit [`--pick`](scripting.md#cleanable-items) can do this even at the default `safe` level.
 
 | Task | What goes | Level | Why it can go | What stays |
 |---|---|---|---|---|
@@ -80,7 +80,7 @@ These never run with a plain `clean`. Pick them after `macup check`, or turn the
 | `clean.docker_images` | Docker images no container uses | standard | docker pulls or builds them again | images a container uses |
 | `clean.docker_containers` | Stopped Docker containers | aggressive | They are stopped; files saved inside them are lost | volumes |
 | `clean.brew_autoremove` | Homebrew packages installed only as dependencies that nothing needs any more (`brew autoremove`) | standard | Nothing installed uses them | packages you installed yourself |
-| `clean.trash` | Everything in the Trash | aggressive | You threw it away | without Full Disk Access the Trash cannot be read, and macup says so |
+| `clean.trash` | **Can permanently delete items in the Trash**, including files added after the check | aggressive | Only if you have checked all of it and need nothing back | Protected or inaccessible items can remain. If macup cannot list the Trash, it skips this task |
 
 ## Only after `macup check`, never with `enable`
 

@@ -30,6 +30,105 @@ final class CommandsTests: XCTestCase {
         XCTAssertEqual(files.map { Reports.mode($0) ?? "" }, ["check", "all+deep", "", "", "", "", "", "clean", "", ""])
     }
 
+    private func cleanReports(status: Int32, path: String = "/usr/bin:/bin") throws -> String {
+        let home = PythonPath.realpath(folder)
+        let process = Process(), output = Pipe()
+        process.executableURL = Bundle(for: CommandsTests.self).bundleURL.deletingLastPathComponent().appendingPathComponent("macup")
+        process.arguments = ["reports", "clean", "--yes", "--no-color"]
+        process.environment = ["HOME": home, "TMPDIR": home, "PATH": path, "MACUP_PATH": "keep", "MACUP_LANG": "en"]
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = output
+        try process.run()
+        process.waitUntilExit()
+        let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        XCTAssertEqual(process.terminationStatus, status, text)
+        return text
+    }
+
+    func testReportsCleanDistinguishesEmptyFolderFromEmptyFiles() throws {
+        let logs = folder + "/Library/Logs/macup"
+        XCTAssertEqual(try cleanReports(status: 0), "Nothing to remove.\n")
+        try FileManager.default.createDirectory(atPath: logs, withIntermediateDirectories: true)
+        XCTAssertEqual(try cleanReports(status: 0), "Nothing to remove.\n")
+        let legacy = logs + "/macup_old.log"
+        try Data().write(to: URL(fileURLWithPath: legacy))
+        XCTAssertEqual(try cleanReports(status: 0), "Reports to remove: 1 (0 KB) in ~/Library/Logs/macup\nRemoved.\n")
+        XCTAssertFalse(Files.isRegular(legacy))
+    }
+
+    func testReportsCleanRefusesIncompleteInventoryOrMeasurement() throws {
+        let logs = folder + "/Library/Logs/macup"
+        let report = logs + "/macup_report.md", legacy = logs + "/macup_old.log"
+        try FileManager.default.createDirectory(atPath: logs, withIntermediateDirectories: true)
+        for path in [report, legacy] { try "keep".write(toFile: path, atomically: true, encoding: .utf8) }
+        let failure = "Could not list or measure all report files. Nothing removed.\n"
+        for mode: mode_t in [0o300, 0o400] {
+            XCTAssertEqual(chmod(logs, mode), 0)
+            defer { chmod(logs, 0o700) }
+            XCTAssertEqual(try cleanReports(status: 3), failure)
+        }
+        let directory = try ReviewedTrash.Directory(PythonPath.realpath(logs))
+        let vanished = logs + "/macup_vanished.md"
+        try Data().write(to: URL(fileURLWithPath: vanished))
+        let names = try FileManager.default.contentsOfDirectory(atPath: logs).sorted()
+        try FileManager.default.removeItem(atPath: vanished)
+        XCTAssertThrowsError(try Reports.measure(names, in: directory))
+        XCTAssertEqual(try String(contentsOfFile: report, encoding: .utf8), "keep")
+        XCTAssertEqual(try String(contentsOfFile: legacy, encoding: .utf8), "keep")
+        let saved = folder + "/saved"
+        try FileManager.default.moveItem(atPath: logs, toPath: saved)
+        try FileManager.default.createSymbolicLink(atPath: logs, withDestinationPath: saved)
+        XCTAssertEqual(try cleanReports(status: 3), failure)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: saved).sorted(), ["macup_old.log", "macup_report.md"])
+    }
+
+    func testReportsCleanCountsHardLinkedNamesButOnlyEstimatesSpaceForTheLastLink() throws {
+        let logs = folder + "/Library/Logs/macup"
+        try FileManager.default.createDirectory(atPath: logs, withIntermediateDirectories: true)
+        let report = logs + "/macup_report.md", legacy = logs + "/macup_\told\n.log"
+        let contents = Data(repeating: 42, count: 8192)
+        for keepOutsideLink in [false, true] {
+            try contents.write(to: URL(fileURLWithPath: report))
+            XCTAssertEqual(link(report, legacy), 0)
+            let outside = folder + "/saved"
+            if keepOutsideLink { XCTAssertEqual(link(report, outside), 0) }
+            var info = stat()
+            XCTAssertEqual(lstat(report, &info), 0)
+            XCTAssertGreaterThan(info.st_blocks, 0)
+            let size = Size.hum(keepOutsideLink ? 0 : (info.st_blocks + 1) / 2)
+            XCTAssertEqual(try cleanReports(status: 0, path: folder), "Reports to remove: 2 (\(size)) in ~/Library/Logs/macup\nRemoved.\n")
+            XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: logs).isEmpty)
+            if keepOutsideLink { XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: outside)), contents) }
+        }
+    }
+
+    func testReportsCleanReportsFailedAndPartialRemoval() throws {
+        let home = PythonPath.realpath(folder)
+        let logs = home + "/Library/Logs/macup"
+        let report = logs + "/macup_locked.md", legacy = logs + "/macup_old.log"
+        try FileManager.default.createDirectory(atPath: logs, withIntermediateDirectories: true)
+        for path in [report, legacy, logs + "/schedule.log"] {
+            try "fixture".write(toFile: path, atomically: true, encoding: .utf8)
+        }
+        try FileManager.default.createSymbolicLink(atPath: logs + "/macup_link.md", withDestinationPath: report)
+
+        func checkFailure(_ failed: [String]) throws {
+            let text = try cleanReports(status: 3)
+            XCTAssertTrue(text.hasPrefix("Reports to remove: 2 ("))
+            XCTAssertEqual(text.split(separator: "\n").dropFirst().map(String.init), failed.map { "Could not remove report file: \"\($0)\"" })
+        }
+
+        XCTAssertEqual(chmod(logs, 0o500), 0)
+        defer { chmod(logs, 0o755) }
+        try checkFailure(["macup_locked.md", "macup_old.log"])
+        XCTAssertTrue(Files.isRegular(legacy))
+        XCTAssertEqual(chmod(logs, 0o755), 0)
+        XCTAssertEqual(chflags(report, UInt32(UF_IMMUTABLE)), 0)
+        defer { chflags(report, 0) }
+        try checkFailure(["macup_locked.md"])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: logs).sorted(), ["macup_link.md", "macup_locked.md", "schedule.log"])
+    }
+
     func testBrewPrefixIsBashs() throws {
         let fm = FileManager.default
         try fm.createDirectory(atPath: "\(folder)/brew/Cellar/macup/1.0/bin", withIntermediateDirectories: true)

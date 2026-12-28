@@ -66,10 +66,8 @@ for arch in arm64 x86_64; do
   codesign -v "$work/$arch" || die "the $arch slice is not signed"
   # install.sh and uninstall recognise macup by these two lines (Env.marker): a literal the compiler must not drop
   LC_ALL=C grep -a -A1 -x '# macup' "$work/$arch" | grep -x "MACUP_VERSION=\"$version\"" >/dev/null || die "the $arch slice has no marker"
-  if arch "-$arch" /usr/bin/true 2>/dev/null; then
-    [ "$(arch "-$arch" "$work/$arch" version)" = "macup $version" ] || die "the $arch slice does not run"
-  else echo "release: the $arch slice not run: this Mac cannot (no Rosetta)"; fi
 done
+[ "$("$work/arm64" version)" = "macup $version" ] || die "the arm64 slice does not run"
 [ "$("$binary" version)" = "macup $version" ] || die "the packed binary does not run"
 echo "$out/$name"
 echo "$out/$name.sha256"

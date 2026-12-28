@@ -24,8 +24,8 @@ Building needs Xcode 16 or later, or its Command Line Tools.
 
 ## Architecture
 
-- **Swift, one universal binary** (arm64 and x86_64) for macOS 13 and later, with no dependencies beyond the system. It runs the tools it updates and measures (`brew`, `npm`, `du`, `find`, …) as programs, found through `PATH`.
-- **Swift package:** `Sources/macup` is the command line; `Sources/MacupCore` holds everything else, one folder per area (`Foundation`, `Run`, `Checks`, `Updates`, `Tools`, `Cleaners`, `Cleanup`, `Leftovers`, `AIChats`, `Processes`, `Commands`). The translations live in `src/i18n/translations.json`; `build.sh` embeds them in the binary.
+- **Swift on Apple silicon** (M1 or newer) with macOS 13 or later. macup has no dependencies beyond the system. It runs the tools it updates and measures (`brew`, `npm`, `du`, `find`, …) as programs, found through `PATH`.
+- **Swift package:** `Sources/macup` is the command line; `Sources/MacupCore` holds everything else, one folder per area (`Foundation`, `Run`, `Checks`, `Updates`, `Tools`, `Cleaners`, `Cleanup`, `Leftovers`, `AIChats`, `Processes`, `Storage`, `Commands`). The translations live in `src/i18n/translations.json`; `build.sh` embeds them in the binary.
 - **Task registry:** every step has an id (`check.*`, `update.*`, `clean.*`) in one table, `Tasks.all` in `Foundation/Tasks.swift`. `--skip`, `--only`, `skip` and `enable` all use these ids. Each id has one row in [checks.md](checks.md), [updates.md](updates.md) or [what-it-cleans.md](what-it-cleans.md); `DocsTablesTests` fails when a task has no row or a row has no task.
 - **Cleaners as data:** cache folders are rows in `Cleanup/CacheTables.swift`. A new cache is usually one line.
 - **Two-phase cleanup:** cleaners first register candidates with a size and level, then the chosen ones run. Every path is checked against an allow-list again right before it is deleted.
@@ -41,11 +41,28 @@ Building needs Xcode 16 or later, or its Command Line Tools.
 
 - ShellCheck on Ubuntu.
 - The build, XCTest and the release archive on macOS 26; `tools/release.sh` runs on every pull request.
-- The suite, an install from the checkout and smoke runs on macOS 15 and 26 for Apple silicon and macOS 15 for Intel.
+- The suite, an install from the checkout and smoke runs on Apple silicon with macOS 15 and 26. CI does not cover macOS 13 or 14.
+
+### Check a disposable profile
+
+After the smoke tests, the hosted macOS suite checks the runner's home and logs only group names, exit codes, item counts and timings. It also runs `storage apps --json` on the default Applications folders. The inventory must be complete and include at least one real app bundle. The check compares file metadata in macup's settings, state, cache and log folders before and after the inventory. It logs only the app command's exit code, `incomplete` flag and counts. If the inventory is incomplete, it also logs `incomplete_path` from the disposable runner. CI does not establish whether the runner has Full Disk Access.
+
+Before publication, run these commands in two disposable macOS environments, one with and one without Full Disk Access for the terminal. Use fresh accounts with sample files, no personal data and no scheduled task. Leave the existing permissions alone. Keep the output private.
+
+```sh
+.build/release/macup check --only check.disk --deep --skip clean.reports --json
+.build/release/macup storage scan "$HOME" --changes --json
+.build/release/macup storage scan "$HOME" --changes --json
+```
+
+These commands leave the files being measured alone. The check writes a report and history. Keep `--skip clean.reports` to prevent automatic pruning. Complete scans save [local totals](storage.md#compare-two-scans). Record each exit code and `storage.incomplete`. Expect 0 and `false` for complete results. Two complete scans should give a `children` delta in allocated bytes. A partial result (3 and `true`) must leave the baseline unchanged and show no deltas.
 
 ## Releases
 
+**Merge the version bump into `main` only when ready to publish immediately.** Until the release assets are available, new installs through the online `install.sh` and `macup self-update` on older standalone 3.x copies fail because both request the version named on `main`. Existing copies keep working. Homebrew uses the version in the tap and is unaffected.
+
 - `tools/release.sh OUTDIR [VERSION]` builds the universal binary, strips and signs it, and packs `macup-<version>-macos-universal.tar.gz` with its SHA-256. CI runs it on every pull request, and `.github/workflows/release.yml` runs it on a `v*` tag and attests and uploads the archive.
+- The bootstrap, 3.x self-updaters and the Homebrew formula expect this archive name. We keep both arm64 and x86_64 slices and verify each signature and version marker. Only arm64 runs in CI. Intel Macs are unsupported as of 3.8.0.
 - Local builds use an ad hoc signature by default. To sign and notarize, set both `MACUP_SIGNING_IDENTITY` (Developer ID Application) and `MACUP_NOTARY_PROFILE` (a notarytool keychain profile). A rejected submission stops packaging.
 - The release job uses the GitHub environment `release`, restricted to protected `v*` tags. It enables Apple signing when the environment variable `MACUP_SIGNING_IDENTITY` is set. Configure `MACUP_NOTARY_KEY_ID` and `MACUP_NOTARY_ISSUER` as variables and `MACUP_CERTIFICATE_BASE64` (PKCS#12), `MACUP_CERTIFICATE_PASSWORD` and `MACUP_NOTARY_KEY_BASE64` (App Store Connect team API private key) as environment secrets. Use a dedicated Developer ID Application certificate and its SHA-1 fingerprint as the identity. Set the identity last. Pull requests use ad hoc signing.
 - After CI passes on main, push `vX.Y.Z` for the version in the binary, bootstrap and changelog. Actions builds, signs, waits for Apple, checks the team and notarization, attests the archive and publishes the matching changelog section. To exercise signing without publishing, push `vX.Y.Z-check` instead. This still submits the build to Apple. A check tag cannot fall back to a local binary. If a job fails before uploading release assets, re-run it on the original tag. If a draft already contains an archive, the workflow refuses to replace it. Verify the draft archive against its draft checksum file and the workflow attestation for the tagged commit, then publish the verified draft. Stop if files are missing or verification fails. Never move a published tag or replace published assets.
@@ -62,7 +79,7 @@ Building needs Xcode 16 or later, or its Command Line Tools.
 - Verify a release archive with `gh attestation verify ARCHIVE --repo VitaliiDeveloper/macup` for releases built with attestations.
 - The [tap workflow](https://github.com/VitaliiDeveloper/homebrew-macup/actions/workflows/update.yml) independently detects new stable releases twice an hour. It verifies the tag-bound attestation, Apple signature and archive checksum, tests both upgrade and installation, then updates the tap. Its manual trigger also tests the current release. No tap credentials are stored in macup.
 - For manual recovery, `tools/bump-formula.sh X.Y.Z [TAP_DIR]` points the Homebrew tap's `Formula/macup.rb` at that archive (URL and SHA-256, once the asset exists), shows the diff and prints the commit and push commands; `--commit` commits in the tap, nothing is ever pushed. The tap defaults to `~/Documents/Work-Projects/homebrew-macup`.
-- `tools/screenshots.sh` makes the screenshots in `docs/images` from the binary in the checkout, run against a made-up Mac (fake home, sizes and free space), so nothing of your own Mac shows up.
+- `tools/screenshots.sh` rebuilds macup and writes `check.svg`, `summary.svg` and `menu.svg` in `docs/images` using a fake home and simulated sizes. The README’s `guide-*.svg` files are separately wrapped excerpts. Check their text against sanitized terminal captures with `tools/screenshots/ansi2svg.py` and verify readability at phone width.
 
 Release notes are in [CHANGELOG.md](../CHANGELOG.md); the history of the port from bash is in [swift-port-plan.md](swift-port-plan.md).
 

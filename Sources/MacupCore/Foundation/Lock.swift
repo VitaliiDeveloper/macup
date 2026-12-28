@@ -45,18 +45,32 @@ public struct RunLock {
     /// Takes the lock in `stateDir`/lock; a lock whose pid no longer runs was left by a run that was killed and is taken over.
     public static func acquire(stateDir: String, pid: pid_t = getpid(), about: About? = nil) -> Result {
         let dir = stateDir + "/lock"
+        Interrupt.check()
         if mkdir(dir, 0o777) != 0 {
             var other = holder(dir)
             // the run that made the folder writes its pid a moment later (2.9 and 3.4 too)
             for _ in 0..<20 where other.isEmpty && young(dir) {
                 usleep(50_000)
+                Interrupt.check()
                 other = holder(dir)
             }
             if !other.isEmpty, alive(other) { return .busy(pid: other) }
             if other.isEmpty, young(dir) { return .busy(pid: "?") }
             // one takeover at a time, and only of the lock judged stale: another run that saw it may have replaced it by now
-            let take = open(stateDir + "/lock.take", O_CREAT | O_RDWR | O_EXLOCK | O_CLOEXEC, 0o644)
-            defer { if take >= 0 { close(take) } }
+            let busy = Result.busy(pid: other.isEmpty ? "?" : other)
+            let take = open(stateDir + "/lock.take", O_CREAT | O_RDWR | O_CLOEXEC, 0o644)
+            guard take >= 0 else { return busy }
+            defer { close(take) }
+            var delay: useconds_t = 250
+            while flock(take, LOCK_EX | LOCK_NB) != 0 {
+                guard errno == EWOULDBLOCK || errno == EINTR else { return busy }
+                usleep(delay)
+                delay = min(50_000, delay * 2)
+                Interrupt.check()
+                let now = holder(dir)
+                if !now.isEmpty, now != other { return .busy(pid: now) }
+            }
+            Interrupt.check()
             if access(dir, F_OK) == 0 {
                 let now = holder(dir)
                 guard now == other, !(now.isEmpty && young(dir)) else { return .busy(pid: now.isEmpty ? "?" : now) }

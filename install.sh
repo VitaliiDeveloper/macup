@@ -53,6 +53,9 @@ case "$lang" in en|uk|ru) ;; ua) lang=uk ;; *) lang=en ;; esac
 
 text(){ # message id
   case "$lang:$1" in
+  uk:intel)   echo "Увага! З версії 3.8 macup більше не підтримує Mac із процесором Intel." ;;
+  ru:intel)   echo "Внимание! С версии 3.8 macup больше не поддерживает Mac с процессором Intel." ;;
+  *:intel)    echo "Warning: macup 3.8 and later do not support Intel Macs." ;;
   uk:dl)      echo "Завантажую macup з github.com/$REPO" ;;
   ru:dl)      echo "Скачиваю macup с github.com/$REPO" ;;
   *:dl)       echo "Downloading macup from github.com/$REPO" ;;
@@ -113,9 +116,21 @@ text(){ # message id
   uk:mas)     echo "Поставити mas, щоб оновлювати програми з App Store? [y/N]: " ;;
   ru:mas)     echo "Установить mas, чтобы обновлять приложения из App Store? [y/N]: " ;;
   *:mas)      echo "Install mas so App Store apps get updated too? [y/N]: " ;;
-  uk:run)     echo "Запустити першу перевірку зараз? Вона нічого не змінює, а наприкінці дасть вибрати, що почистити. [Y/n]: " ;;
-  ru:run)     echo "Запустить первую проверку сейчас? Она ничего не меняет, а в конце даст выбрать, что почистить. [Y/n]: " ;;
-  *:run)      echo "Run a first check now? It changes nothing, then lets you pick what to clean. [Y/n]: " ;;
+  uk:run)     echo "macup check може зберігати звіти й історію, видаляти старі звіти та записи
+історії, перевіряти оновлення й запускати налаштовані MCP-сервери Claude.
+Щоб пропустити перевірку, введи n і натисни Return.
+Якщо просто натиснути Return або ввести no, перевірка почнеться.
+Запустити першу перевірку зараз? [Y/n]: " ;;
+  ru:run)     echo "macup check может сохранять отчёты и историю, удалять старые отчёты и записи
+истории, проверять обновления и запускать настроенные MCP-серверы Claude.
+Чтобы пропустить проверку, введите n и нажмите Return.
+Если просто нажать Return или ввести no, проверка начнётся.
+Запустить первую проверку сейчас? [Y/n]: " ;;
+  *:run)      echo "macup check can save reports and history, remove old reports and history
+entries, check for updates and start configured Claude MCP servers.
+Type n and press Return to skip.
+Pressing Return alone or typing no starts the check.
+Run a first check now? [Y/n]: " ;;
   uk:finish)  echo "Готово. Далі:" ;;
   ru:finish)  echo "Готово. Дальше:" ;;
   *:finish)   echo "Done. Next:" ;;
@@ -155,6 +170,10 @@ if [ "$ASK_LANG" = 1 ]; then
 fi
 
 # ---------------------------------------------------------------- install
+# Under Rosetta, uname -m can say x86_64 on an Apple silicon Mac.
+if cpu_brand=$(sysctl -n machdep.cpu.brand_string 2>/dev/null) && [[ "$cpu_brand" = "Intel(R) "* ]]; then
+  text intel >&2
+fi
 mkdir -p "$BIN_DIR" || die "mkdir $BIN_DIR"
 BIN_DIR=$(cd "$BIN_DIR" && pwd) || die "$BIN_DIR"; TARGET="$BIN_DIR/macup"
 # next to the target, so installing is a rename: a macup that is running keeps its old file
@@ -263,9 +282,9 @@ fi
 echo
 say "$(text finish)"
 [ -n "$NEED_RELOAD" ] && echo "    $(text reload)"
-printf '    %-14s %s# %s%s\n' "macup" "$dim" "$(text menu)" "$reset"
-printf '    %-14s %s# %s%s\n' "macup check" "$dim" "$(text check)" "$reset"
-printf '    %-14s %s# %s%s\n' "macup help" "$dim" "$(text help)" "$reset"
+printf '    %s%s%s\n        %s\n' "$dim" "$(text menu)" "$reset" "macup"
+printf '    %s%s%s\n        %s\n' "$dim" "$(text check)" "$reset" "macup check --skip check.mcp,clean.reports"
+printf '    %s%s%s\n        %s\n' "$dim" "$(text help)" "$reset" "macup help"
 
 if [ "$INTERACTIVE" = 1 ]; then
   echo

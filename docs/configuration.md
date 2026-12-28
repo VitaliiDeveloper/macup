@@ -6,7 +6,7 @@
 
 ```ini
 language = en                 # en, uk, ru (first run: your macOS language)
-skip =                        # tasks to never run; groups work: update.*, clean.*, check.*
+skip =                        # tasks to skip, including groups such as update.*, clean.*, check.*
 enable =                      # opt-in tasks, e.g. clean.stale_node_modules, clean.stale_artifacts, clean.trash
 clean_level = safe            # what clean/all may remove: safe, standard, aggressive
 device_support_days = 90      # delete DeviceSupport folders older than this
@@ -49,9 +49,23 @@ What is inside goes. macOS keeps the empty folder and its `.com.apple.containerm
 |---|---|
 | `~/.local/bin/macup` | The binary |
 | `~/.config/macup/config` | Settings |
-| `~/Library/Logs/macup/` | One report per run (`.md`, with what the commands printed at the end), kept for `keep_reports_days` and at most `keep_reports` runs; `macup reports clean` removes them. `schedule.log`: the scheduled check's output, its last 200 lines |
-| `~/Library/Application Support/macup/history.csv` | Run history for `macup history`, its last 500 runs |
+| `~/Library/Logs/macup/` | One report per maintenance run (`.md`, including command output). `keep_reports_days` and `keep_reports` control automatic removal. **`macup reports clean` permanently deletes reports and old report logs.** Check the folder for private files left behind. The separate `schedule.log` holds scheduled output |
+| `~/Library/Application Support/macup/history.csv` | Run history for `macup history` |
+| `~/Library/Application Support/macup/storage-changes-v1.json` | [Change comparisons](storage.md#compare-two-scans) only. Up to 500 hashed identifiers and allocated byte counts |
+| `~/Library/Application Support/macup/review-v1.key` | Private key created by [review](storage.md#review-a-file). Keep it secret. Removing it invalidates existing tokens |
 | `~/Library/Caches/macup/` | The Homebrew cask catalog and the apps' update feeds, for the apps check |
 | `~/Library/LaunchAgents/com.vitaliideveloper.macup.plist` | The schedule, only after `macup schedule weekly` or `daily` |
 
-`macup uninstall` removes all of them.
+If review reports `key_unavailable`, an interrupted older version may have left a short `review-v1.key`. Stop all macup runs. Only if you can verify that the path has no symbolic links and the key is your private, regular file with one hard link and fewer than 32 bytes, rename it to an unused backup name in the same folder. Keep the backup private. Review each selection again to create a new key and new tokens. If unsure, leave the file in place and get help.
+
+## Automatic report cleanup
+
+At the start of `check`, `apps`, `update`, `clean` and `all`, macup permanently removes old reports and legacy report logs and clears stale temporary files from interrupted runs. This also happens with `--only` and on scheduled checks. When `schedule.log` exceeds 400 lines, macup keeps the last 200. When history exceeds 1,000 lines, it keeps the last 500 before adding the current run.
+
+Automatic report removal and log or history trimming skip symbolic links anywhere below your home folder and files with more than one hard link. New reports and history entries can still be written through linked folders.
+
+Add `clean.reports` to `skip` to keep those files and lines. For example, `skip = check.mcp, clean.reports` also skips server probes. `skip = clean.*` skips the whole cleanup group. For one run, use `--skip clean.reports` or `--skip 'clean.*'`. **New reports, history entries and scheduled output can still accumulate.** The separate [reports clean command](usage.md#reports-and-history) can still delete reports.
+
+`macup apps` requests the app update check even with `skip = update.apps` or `skip = update.*`. It respects report cleanup skips.
+
+**Uninstalling macup removes its settings and local state**, including comparisons and the review key. It cannot undo changes or restore files from the Trash. See [removal](install.md).

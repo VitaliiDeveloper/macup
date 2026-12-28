@@ -4,7 +4,8 @@
 
 ## Requirements
 
-- **macOS 13 Ventura or later**, on Apple silicon or Intel: macup is one universal binary. The tests run on macOS 15 and 26 on Apple silicon; macOS 13 and 14 and Intel Macs are built for but not tested.
+- **Apple silicon (M1 or newer) and macOS 13 Ventura or later.** Starting with macup 3.8.0, Intel Macs are unsupported. The download stays universal for compatibility with existing installers and updaters.
+- Automated tests run on Apple silicon with macOS 15 and 26. They do not cover macOS 13 or 14.
 - **macOS 12 or older:** the installer and `self-update` install or keep macup 2.9.2, the last version that runs there; the Homebrew formula requires macOS 13. The installer refuses other systems.
 - `curl`, which ships with macOS, for the installer and `self-update`.
 - Optional: `git`, also from the Command Line Tools. Stale build folders are offered only when git can tell that it tracks no file in them. Claude Code worktrees are offered only with git.
@@ -12,11 +13,15 @@
 
 ## Installer (recommended)
 
+**This downloads and runs a script.** [Read the installer](../install.sh) first. It can replace old copies and edit your shell startup file. To [skip server probes](../README.md#macup), type `n` at the first check prompt and press Return. Typing `no` or pressing Return alone starts the check.
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/VitaliiDeveloper/macup/main/install.sh | bash
 ```
 
-It asks for a language and your project folders, offers to install `mas`, then offers a first check. What it changes:
+In Terminal, the installer can ask for your language and project folders. It offers to install `mas` for App Store updates only if Homebrew is available and `mas` is missing. It then offers a first check.
+
+The installer makes these changes.
 
 - installs `~/.local/bin/macup`: the binary of the latest release (`macup-<version>-macos-universal.tar.gz` on the GitHub release), checked against its published SHA-256 and run once before it replaces anything, so a copy you already have keeps working if the download fails;
 - removes older copies from `/usr/local/bin`, `/opt/homebrew/bin` and `~/.npm-global/bin`;
@@ -57,9 +62,13 @@ This needs Xcode 16 or later, or its Command Line Tools. `./install.sh` in a che
 
 ## Update or remove
 
+**This downloads and replaces the executable if a newer version is available.**
+
 ```bash
 macup self-update
 ```
+
+**This removes the CLI and its local files, including storage comparisons and the review key.** Save any reports you need first. Existing tokens will stop working. Press Return at confirmation to cancel. For other apps, see [storage inventory](storage.md#inspect-installed-apps).
 
 ```bash
 macup uninstall

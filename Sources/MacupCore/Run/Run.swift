@@ -32,6 +32,7 @@ public final class Run {
     public var outcomes: [Cleanup.ItemOutcome] = []
     /// --events: the lines another program reads while the run goes; nil without it.
     public var events: Events?
+    var storage: StorageReport?
     public var parts: [String] = []
     public var health: [Health] = []
     public var updateItems: [UpdateItem] = []
@@ -81,7 +82,7 @@ public final class Run {
     }
 
 
-    public func task(_ id: String) -> Bool { selection.runs(id) }
+    public func task(_ id: String) -> Bool { (arguments.apps && id == "update.apps") || selection.runs(id) }
     public func taskAllowed(_ id: String) -> Bool { selection.allowed(id) }
     public var updates: Bool { !arguments.dry && arguments.doUpdate }
     public var cleans: Bool { !arguments.dry && arguments.doClean }

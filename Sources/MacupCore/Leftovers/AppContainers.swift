@@ -84,13 +84,17 @@ extension Leftovers {
 
     /// A container has an app while its id or a parent id (see appFor) is installed; a Team ID in front
     /// (S8EX82NJP6.com.macpaw.CleanMyMac-mas.HealthMonitor) is no part of the app's id.
-    static func owned(_ name: String, _ ids: Set<String>) -> Bool {
+    static func ownerIDs(_ name: String) -> [String] {
         var names = [name]
         let parts = name.split(separator: ".", maxSplits: 1)
         if parts.count == 2, parts[0].count == 10, parts[0].unicodeScalars.allSatisfy({ ("A"..."Z").contains($0) || ("0"..."9").contains($0) }) {
             names.append(String(parts[1]))
         }
-        return names.contains { parents(lc($0)).contains(where: ids.contains) }
+        return names.flatMap { parents(lc($0)) }
+    }
+
+    static func owned(_ name: String, _ ids: Set<String>) -> Bool {
+        ownerIDs(name).contains(where: ids.contains)
     }
 
     /// Judged again once, before the first picked container moves; nil when macup cannot tell.

@@ -22,8 +22,7 @@ enum Reports {
 
     static func run(_ context: OneOff.Context) -> Int32 {
         let env = context.env, i18n = context.i18n, out = context.out
-        let dir = env.logDir, mds = Names.glob(dir, "macup_*.md")
-        let kb = du(ownFiles(dir), context.shell)
+        let dir = env.logDir
         switch context.arguments.repArg {
         case "": break
         case "open":
@@ -31,19 +30,16 @@ enum Reports {
             _ = OneOff.runTool(["open", dir], context.shell)
             return 0
         case "clean":
-            guard kb > 0 else { out.write(i18n.translate("Nothing to remove.") + "\n"); return 0 }
-            out.write(i18n.format("Reports to remove: %s (%s) in %s", mds.count, Size.hum(kb), env.paths.tildify(dir)) + "\n")
-            if !context.arguments.yes {
-                let answer = Terminal.available ? Terminal.ask(i18n.translate("Remove them? [y/N] ")) : ""
-                guard Terminal.isYes(answer) else { out.write(i18n.translate("Nothing removed.") + "\n"); return 0 }
+            do { return try clean(context) }
+            catch {
+                out.write(i18n.translate("Could not list or measure all report files. Nothing removed.") + "\n")
+                return 3
             }
-            for file in ownFiles(dir) { unlink(file) }
-            out.write(i18n.translate("Removed.") + "\n")
-            return 0
         default:
             out.write("macup reports [clean|open] [--yes] [--json]\n")
             return 2
         }
+        let mds = Names.glob(dir, "macup_*.md"), kb = du(ownFiles(dir), context.shell)
         if context.arguments.json {
             let reports = mds.map { file in
                 entryJSON(file: file, mode: self.mode(file), kb: du([file, String(file.dropLast(3)) + ".log"], context.shell))
@@ -58,6 +54,75 @@ enum Reports {
         out.write(i18n.format("Kept: %s days, at most %s runs (keep_reports_days, keep_reports in %s)", days, runs, env.paths.tildify(env.conf)) + "\n")
         out.write(i18n.translate("Remove them all: macup reports clean · open the folder: macup reports open") + "\n")
         return 0
+    }
+
+    private static func clean(_ context: OneOff.Context) throws -> Int32 {
+        let env = context.env, i18n = context.i18n, out = context.out
+        let dir = env.logDir
+        let folder: ReviewedTrash.Directory
+        do { folder = try Report.directory(dir, env: env) }
+        catch ReviewedTrash.Failure.unavailable where errno == ENOENT {
+            out.write(i18n.translate("Nothing to remove.") + "\n")
+            return 0
+        }
+        let names = try AppFiles(device: folder.info.st_dev).names(folder)
+        let (files, count, kb) = try measure(names, in: folder)
+        guard try Report.directory(dir, env: env).chain == folder.chain else { throw ReviewedTrash.Failure.unavailable }
+        guard !files.isEmpty else { out.write(i18n.translate("Nothing to remove.") + "\n"); return 0 }
+
+        out.write(i18n.format("Reports to remove: %s (%s) in %s", count, Size.hum(kb), env.paths.tildify(dir)) + "\n")
+        if !context.arguments.yes {
+            let answer = Terminal.available ? Terminal.ask(i18n.translate("Remove them? [y/N] ")) : ""
+            guard Terminal.isYes(answer) else { out.write(i18n.translate("Nothing removed.") + "\n"); return 0 }
+        }
+        var failed = false
+        for file in files {
+            var info = file.info
+            var stamp: ReviewedTrash.Stamp? = ReviewedTrash.Stamp(info)
+            for (index, name) in file.names.enumerated() {
+                guard let expected = stamp, Report.remove(name, matching: expected, in: folder, env: env) else {
+                    failed = true
+                    out.write(i18n.format("Could not remove report file: %s", JSON.quoted(name)) + "\n")
+                    continue
+                }
+                guard index + 1 < file.names.count else { continue }
+                // Removing a hard link changes only the link count and ctime on the remaining names.
+                info.st_nlink -= 1
+                let next = folder.stamp(file.names[index + 1])
+                stamp = ReviewedTrash.Stamp(info).matchesMove(next) ? next : nil
+            }
+        }
+        if failed { return 3 }
+        out.write(i18n.translate("Removed.") + "\n")
+        return 0
+    }
+
+    static func measure(_ names: [String], in folder: ReviewedTrash.Directory) throws -> (files: [(info: stat, names: [String])], count: Int, kb: Int64) {
+        var files: [(info: stat, names: [String])] = []
+        var indices: [ReviewedTrash.Identity: Int] = [:]
+        var count = 0, kb: Int64 = 0
+        for name in names where Report.isReport(name) {
+            var info = stat()
+            guard fstatat(folder.descriptor, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { throw ReviewedTrash.Failure.unavailable }
+            guard info.st_mode & S_IFMT == S_IFREG else { continue }
+            guard info.st_nlink > 0, info.st_blocks >= 0, info.st_blocks < Int64.max else { throw ReviewedTrash.Failure.unavailable }
+            let identity = ReviewedTrash.Identity(info)
+            let index = indices[identity] ?? files.count
+            if index == files.count {
+                indices[identity] = index
+                files.append((info, []))
+            }
+            files[index].names.append(name)
+            count += 1
+        }
+        for (info, names) in files {
+            let stamp = ReviewedTrash.Stamp(info)
+            guard names.count <= info.st_nlink, names.allSatisfy({ folder.stamp($0) == stamp }) else { throw ReviewedTrash.Failure.unavailable }
+            guard names.count == info.st_nlink else { continue }
+            guard let total = Size.addingKB(kb, (info.st_blocks + 1) / 2) else { throw ReviewedTrash.Failure.unavailable }
+            kb = total
+        }
+        return (files, count, kb)
     }
 
     private static func ownFiles(_ dir: String) -> [String] {

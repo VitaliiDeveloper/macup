@@ -51,10 +51,33 @@ public struct SafePaths {
         return operation(parent, name)
     }
 
-    func remove(_ path: String, shell: Shell, stderr: Shell.Out) -> Bool {
+    func remove(_ path: String, shell: Shell, stderr: Shell.Out, onPartial: (() -> Void)? = nil) -> Bool {
         withParent(path) { parent, name in
-            guard let process = shell.spawn(["rm", "-rf", "./" + name], stderr: stderr, directory: parent) else { return false }
-            return Shell.wait(process) == 0
+            let target = "./" + name
+            // With -f, rm reports success even if the target vanished after the last check.
+            guard let onPartial else {
+                guard let process = shell.spawn(["rm", "-r", target], stdin: .null, stderr: stderr, directory: parent) else { return false }
+                return Shell.wait(process) == 0
+            }
+            // A recursive rm can fail after unlinking descendants. Drain -v without saving their names in memory or the log.
+            var output: [Int32] = [0, 0]
+            guard pipe(&output) == 0 else { return false }
+            defer { close(output[0]) }
+            let process = shell.spawn(["rm", "-rv", target], stdin: .null, stdout: .fd(output[1]), stderr: stderr, directory: parent)
+            close(output[1])
+            guard let process else { return false }
+            let prefix = (target + "/").utf8
+            var buffer = [UInt8](repeating: 0, count: 16_384)
+            var reported = false
+            while true {
+                let count = read(output[0], &buffer, buffer.count)
+                if count < 0 && errno == EINTR { continue }
+                guard count > 0 else { break }
+                if !reported && buffer.prefix(count).starts(with: prefix) { reported = true }
+            }
+            if Shell.wait(process) == 0 { return true }
+            if reported { onPartial() }
+            return false
         }
     }
 
@@ -171,11 +194,15 @@ public struct SafePaths {
     }
 
     public func projectRoots() -> [String] {
+        configuredProjectRoots().filter(Run.isDirectory)
+    }
+
+    func configuredProjectRoots() -> [String] {
         let paths = Paths(home: home)
         return projectDirs.split(separator: ",", omittingEmptySubsequences: false).compactMap { entry -> String? in
             var folder = paths.expand(entry.trimmingCharacters(in: .whitespacesAndNewlines))
             if Bash.ends(folder, "/") { folder.unicodeScalars.removeLast() }
-            guard !folder.isEmpty, !folder.utf8.elementsEqual(home.utf8), !Bash.starts(home + "/", folder + "/"), Run.isDirectory(folder) else { return nil }
+            guard !folder.isEmpty, !folder.utf8.elementsEqual(home.utf8), !Bash.starts(home + "/", folder + "/") else { return nil }
             return folder
         }
     }

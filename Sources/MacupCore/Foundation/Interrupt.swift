@@ -67,12 +67,14 @@ public enum Interrupt {
     /// The run has said everything: a signal from now on changes nothing.
     static func disarm() { action = nil }
 
-    /// A check changes nothing, so a signal need not wait for the tool that is running: it is stopped at once, with what it
-    /// started. Off again from the first item a clean takes.
-    static func stopToolsOnSignal(_ on: Bool) {
+    /// Stop read-only tools and their children on a signal. Return the previous setting so a repair can restore it.
+    @discardableResult
+    static func stopToolsOnSignal(_ on: Bool) -> Bool {
         toolsLock.lock()
+        let previous = stopsTools
         stopsTools = on
         toolsLock.unlock()
+        return previous
     }
 
     /// Shell.spawn: a tool of the run (the main thread's; `ps` for stopTools runs on another one).

@@ -104,6 +104,7 @@ If a folder loses all its entries before macup can list them, emptying that fold
 macup storage scan "$HOME/Downloads" --json
 macup storage duplicates "$HOME/Downloads" --json
 macup storage apps --json
+macup storage ai --json
 ```
 
 Check the exit status and stderr even with `--json`. Standalone syntax errors can leave stdout empty (2). A review refusal can return `{"selections":[]}` (2 for invalid paths or paths outside the scope, otherwise 3). On interruption (130), Trash reports completed outcomes. Other storage commands may return no object.
@@ -151,6 +152,21 @@ Example scan excerpt with the home shortened to `/fixture`. This shows one group
 | `baseline_missing`, `delta_bytes` | First comparable sample has `baseline_missing: true`. Later samples report a signed allocation change, including zero. If both fields are absent, do not infer a comparison |
 
 Both skip flags belong to `storage` and contain no paths. A skipped descendant alone does not set `incomplete`. Check that field separately, including when a package or cloud placeholder blocks the requested root.
+
+### AI storage inventory
+
+`storage ai --json` returns one `ai_storage` object with `incomplete` and a `tools` array. The array always includes `codex`, `claude_code` and `claude_desktop`, in that order.
+
+| Field per tool | Meaning |
+| --- | --- |
+| `tool`, `activity` | Owner associated with the known storage layout. Activity is `unknown`. |
+| `roots` | Objects with absolute `path` and `status` of `complete`, `missing`, `excluded`, `incomplete` or `unavailable`. |
+| `incomplete` | One or more measurements for this tool are incomplete or unavailable. Read the root statuses before interpreting zero values. |
+| `skipped` | Reasons without paths, when encountered. Possible values are `packages`, `cloud_items`, `symbolic_links`, `foreign_owners` and `other_volumes`. A descendant skip alone allows exit 0. |
+| `categories` | Objects with `category`, `logical_bytes`, `allocated_bytes` and a `review_reason` that describes why the data may matter. Each counted entry contributes to one category. |
+| `rankings` | Items grouped by `kind` (`codex_sessions`, `visualization_ids`, `claude_projects` or `desktop_records`). Each list contains up to 10 storage items ranked by allocated bytes, `truncated` indicates more matches, and visualization items also have an `id`. |
+
+The byte fields and `modified` use the same units as other storage reports. Ranking items are already included in the category totals. See the [inventory scope and limits](storage.md#inspect-ai-storage) for how data types and skips affect these amounts. Treat exact paths and identifiers as private.
 
 ### App inventory and reviewed moves
 

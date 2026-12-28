@@ -42,7 +42,7 @@ macup storage scan "$HOME/Downloads" --exclude-dir "$HOME/Downloads/Private"
 
 - Repeat `--exclude-dir` for more existing, accessible directories. Duplicates are OK. Excluding the scan root or its parent gives an empty successful scan. A sibling named Private2 stays in scope.
 - Use quoted absolute paths with the actual spelling on disk, including case and Unicode. Avoid links, extra slashes, `.` and `..`. Use `/private/tmp` instead of the `/tmp` symlink. An alias can fail even if Finder opens it. An invalid exclusion stops the command before scanning.
-- The same option works with `duplicates`, personal `review` and a [deep check](#add-a-scan-to-a-check). **Repeat your exclusions on each request.** They do not hide paths from other checks, app inventory or cleanup. Use [task filters](usage.md#options) separately. A maintenance run accepts exclusions only with a deep check, never with an update, cleanup or pick.
+- The same option works with `duplicates`, `ai`, personal `review` and a [deep check](#add-a-scan-to-a-check). **Repeat your exclusions on each request.** They do not hide paths from other checks, app inventory or cleanup. Use [task filters](usage.md#options) separately. A maintenance run accepts exclusions only with a deep check, never with an update, cleanup or pick.
 
 The scanner stays on the selected local volume. It skips symbolic links, other mounted volumes, special files, cloud placeholders flagged as dataless and names ending in lowercase `.icloud`. Locally downloaded cloud files can still appear. Changes to synced files may reach other devices.
 
@@ -53,6 +53,27 @@ Text and [JSON](scripting.md#storage-results) flag skipped packages and cloud it
 **Folder not found or not accessible?** Check the exact spelling, capitalization and permissions. Use a local folder with no symbolic links in its path. If macup cannot open the folder, it exits with code 3 and omits totals in text.
 
 **Check for partial results.** macOS may ask for folder access. Denied access inside the folder, a changed tree or a timeout can leave some sizes unknown (exit 3). Measured entries can still appear. An incomplete list cannot establish that a folder is empty. Close writers and retry if appropriate. Press Control–C to interrupt (130). Ordinary storage scans have no overall time limit. A pending read can delay cancellation. There is no snapshot.
+
+## Inspect AI storage
+
+```bash
+macup storage ai
+macup storage ai --json
+```
+
+The inventory uses local file system metadata and works with the AI tools closed or absent. It reads no file contents, launches no external tools, and creates no reports, history, baselines or review tokens. For text, use `--lang en|uk|ru` or `MACUP_LANG` to override the system language.
+
+| Tool | Default locations and data |
+| --- | --- |
+| Codex | `~/.codex` for sessions, archives, visualizations, generated images, SQLite databases (including WAL and SHM files), caches and other data. Includes the Codex runtime cache in `~/.cache/codex-runtimes` and the app data in `~/Library/Application Support/Codex`. |
+| Claude Code | `~/.claude` for project and subagent transcripts, edit backups, session records, debug logs, plugins and their caches, shell snapshots, project memory and other data. |
+| Claude Desktop | `~/Library/Application Support/Claude` for the Cowork VM in `vm_bundles`, Desktop records in `claude-code-sessions`, app caches and other data. VM sizes include local packages inside the VM directory. The inventory never opens or mounts the VM disk. |
+
+These are default layouts. Custom homes and paths outside these locations are outside the scan. Codex session files are recognized by rollout names. Visualization folders are recognized by their date path and ID. Claude Code project folders keep their encoded name on disk. Claude Desktop ranks local records by file size. Each list shows up to ten entries by allocated bytes with the path as a tie-breaker. The lists are views of the measured data, so use category totals when adding sizes.
+
+App ownership is inferred from the listed locations. Activity is unknown. Review notes point out data that can matter to an app, a project or a session. The amounts describe disk use. APFS clones and links can share allocation. A hard-linked file counts once across the inventory under the first measured name.
+
+The scan stays on the home volume and skips links, items owned by other users, cloud placeholders, special files and packages outside the VM directory. Use `--exclude-dir` to omit additional folders. Missing roots and explicit exclusions allow exit 0. An inaccessible or unsafe root, denied access during traversal or a changing directory can leave a partial report (exit 3). The inventory is a live measurement. Press Control–C to stop (exit 130). A pending file system call can delay interruption.
 
 ## Compare two scans
 

@@ -166,6 +166,23 @@ final class StorageWalkerTests: XCTestCase {
         XCTAssertTrue(scan.scan(scope: package).incomplete)
     }
 
+    func testInventoryRootDistinguishesAbsenceFromForeignOwnership() throws {
+        try directory("data")
+        try file("data/content")
+        var scanner = try walker()
+        let homeDepth = root.split(separator: "/").count
+        scanner.inventory = .init(homeDepth: homeDepth, owner: geteuid(), countHardLink: { _ in true },
+                                  includePackage: { _ in false })
+        XCTAssertEqual(scanner.walk(scope: root + "/missing/data") { _, _, _ in XCTFail() }, .missing)
+
+        var reasons = Set<StorageReport.Skip>()
+        scanner.inventory = .init(homeDepth: homeDepth, owner: geteuid() &+ 1, countHardLink: { _ in true },
+                                  includePackage: { _ in false })
+        let foreign = scanner.walk(scope: root + "/data", skipped: { reasons.insert($0) }) { _, _, _ in XCTFail() }
+        XCTAssertEqual(foreign, .unavailable)
+        XCTAssertEqual(reasons, [.foreignOwners])
+    }
+
     func testInvalidAndUnreadableRootsWithActiveExclusions() throws {
         try directory("excluded")
         try directory("physical/inside")

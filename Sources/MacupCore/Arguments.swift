@@ -41,7 +41,7 @@ public struct Arguments: Equatable {
     public enum Failure: Error, Equatable {
         case badLevel
         case badLang
-        case badStorage(Lang?)
+        case badStorage(Lang?, useConfig: Bool = true)
         case badExclusion(Lang?)
         case unknownCommand(String, lang: Lang?)
     }

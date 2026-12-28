@@ -3,17 +3,25 @@ import Foundation
 import UniformTypeIdentifiers
 
 struct StorageWalker {
-    enum Status {
-        case complete, excluded, incomplete, unavailable
+    enum Status: String {
+        case complete, missing, excluded, incomplete, unavailable
 
         var incomplete: Bool { self == .incomplete || self == .unavailable }
     }
 
     enum Descent { case descend, skip, measure }
 
+    struct Inventory {
+        let homeDepth: Int
+        let owner: uid_t
+        let countHardLink: (stat) -> Bool
+        let includePackage: (String) -> Bool
+    }
+
     let exclusions: ScanExclusions
     var expectedRoot: ReviewedTrash.Stamp?
     var seconds: Int = 0
+    var inventory: Inventory?
     // Filters need directory ages before descent and every linked name before deduplication.
     var beforeContents: ((StorageItem, stat, Int) -> Void)?
 
@@ -90,14 +98,30 @@ struct StorageWalker {
         guard fstat(root, &rootInfo) == 0 else { return unavailable() }
         if exclusions.excludes(rootInfo) { return .excluded }
         var path = "/"
-        for component in components {
+        var homeDevice: dev_t?
+        for (index, component) in components.enumerated() {
             let name = String(decoding: component, as: UTF8.self)
             guard !stopped() else { return status }
             guard Self.matches(root, path) else { return fail(scope) }
             if exclusions.excludes(name, in: rootInfo, prefix: path == "/" ? path : path + "/") { return .excluded }
-            guard fstatat(root, name, &rootInfo, AT_SYMLINK_NOFOLLOW) == 0,
-                  rootInfo.st_mode & S_IFMT == S_IFDIR else { return unavailable() }
+            let parentDevice = rootInfo.st_dev
+            guard fstatat(root, name, &rootInfo, AT_SYMLINK_NOFOLLOW) == 0 else {
+                if homeDevice != nil, errno == ENOENT, Self.matches(root, path) { return .missing }
+                return unavailable()
+            }
             if exclusions.excludes(rootInfo) { return .excluded }
+            if let inventory {
+                if let homeDevice, rootInfo.st_dev != homeDevice {
+                    skipped(.otherVolumes)
+                    return unavailable()
+                }
+                if rootInfo.st_mode & S_IFMT == S_IFLNK { skipped(.symbolicLinks) }
+                if index + 1 >= inventory.homeDepth, rootInfo.st_uid != inventory.owner {
+                    skipped(.foreignOwners)
+                    return unavailable()
+                }
+            }
+            guard rootInfo.st_mode & S_IFMT == S_IFDIR else { return unavailable() }
             path = path == "/" ? path + name : path + "/" + name
             guard Self.available(name, rootInfo) else {
                 skipped(.cloudItems)
@@ -106,8 +130,17 @@ struct StorageWalker {
             guard let child = opened(root, name, path, rootInfo, O_SEARCH) else { return unavailable() }
             close(root)
             root = child
+            let atHome = index + 1 == inventory?.homeDepth
+            if inventory != nil, atHome || rootInfo.st_dev != parentDevice {
+                var volume = statfs()
+                guard fstatfs(root, &volume) == 0, volume.f_flags & UInt32(MNT_LOCAL) != 0 else {
+                    skipped(.otherVolumes)
+                    return unavailable()
+                }
+            }
+            if atHome { homeDevice = rootInfo.st_dev }
             guard let package = Self.package(name, root) else { return unavailable() }
-            if package {
+            if package && inventory?.includePackage(path) != true {
                 skipped(.packages)
                 return unavailable()
             }
@@ -133,7 +166,7 @@ struct StorageWalker {
                 return .skip
             }
             guard bound(child, to: path) else { return .skip }
-            if package {
+            if package && inventory?.includePackage(path) != true {
                 if deep { return .measure }
                 skipped(.packages)
                 return .skip
@@ -180,13 +213,20 @@ struct StorageWalker {
                     fail(prefix + name)
                     continue
                 }
-                guard info.st_dev == rootInfo.st_dev else { continue }
+                guard info.st_dev == rootInfo.st_dev else {
+                    if inventory != nil { skipped(.otherVolumes) }
+                    continue
+                }
                 guard Self.available(name, info) else {
                     skipped(.cloudItems)
                     continue
                 }
                 guard info.st_ino == entry.pointee.d_ino else {
                     fail(prefix + name)
+                    continue
+                }
+                if let inventory, info.st_uid != inventory.owner {
+                    skipped(.foreignOwners)
                     continue
                 }
                 let child = prefix + name
@@ -208,6 +248,8 @@ struct StorageWalker {
                     if info.st_nlink > 1 {
                         if deep {
                             links.append(LinkedFile(device: info.st_dev, inode: info.st_ino, logicalBytes: info.st_size, allocatedBytes: info.st_blocks * 512))
+                        } else if let inventory {
+                            guard inventory.countHardLink(info) else { continue }
                         } else if !hardLinks.insert(info.st_ino).inserted { continue }
                     }
                     item = StorageItem(path: child, logicalBytes: info.st_size, allocatedBytes: info.st_blocks * 512,
@@ -221,6 +263,9 @@ struct StorageWalker {
                         continue
                     }
                     item = result
+                case S_IFLNK:
+                    if inventory != nil { skipped(.symbolicLinks) }
+                    continue
                 default: continue
                 }
                 guard bound(descriptor, to: path) else { return nil }
@@ -250,6 +295,7 @@ struct StorageWalker {
 
         let total = measure(root, ".", path, rootInfo, 0, rootAction == .descend)
         if rootAction == .measure, let total { visit(total, rootInfo, 0, links[...]) }
+        if inventory != nil, rootAction == .descend, let total { visit(total, rootInfo, 0, []) }
         return status
     }
 
@@ -266,6 +312,7 @@ struct StorageWalker {
         guard descriptor >= 0 else { return nil }
         var info = stat()
         guard fstat(descriptor, &info) == 0, info.st_ino == expected.st_ino,
+              inventory == nil || info.st_uid == expected.st_uid,
               !exclusions.excludes(info), Self.available(name, info, on: expected.st_dev),
               Self.matches(descriptor, path) else {
             close(descriptor)

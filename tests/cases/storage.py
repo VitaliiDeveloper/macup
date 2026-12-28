@@ -89,6 +89,156 @@ def events(*args, status=0):
     return lines[-1]
 
 
+def check_ai_inventory():
+    ai_home = work / "ai-home"
+    ai_home.mkdir()
+    # Invoke with no tools available. Leave TMPDIR and the configured roots unused.
+    ai_env = dict(env, HOME=str(ai_home), PATH="/nonexistent")
+    command = [env["MACUP_BIN"], "storage", "ai"]
+
+    def invoke(*args, status=0):
+        result = subprocess.run([*command, *args], env=ai_env, stdin=subprocess.DEVNULL,
+                                capture_output=True, text=True, timeout=20)
+        assert result.returncode == status, (args, result.stderr)
+        assert "private fixture contents" not in result.stdout + result.stderr
+        return result.stdout
+
+    def report(*args, status=0):
+        return json.loads(invoke("--json", *args, status=status))["ai_storage"]
+
+    suffix = "10000000-0000-4000-8000-000000000001"
+    project = ".claude/projects/-fixture-A"
+    support = "Library/Application Support/"
+    desktop = support + "Claude/"
+    layouts = {
+        "codex": {
+            "sessions": f".codex/sessions/2026/12/28/rollout-2026-12-28T00-00-00-{suffix}.jsonl",
+            "archives": f".codex/archived_sessions/rollout-2026-12-27T00-00-00-{suffix}.jsonl",
+            "visualizations": f".codex/visualizations/2026/12/28/{suffix}/view.html",
+            "images": ".codex/generated_images/image.png",
+            "caches": support + "Codex/Default/Partitions/browser/Code Cache/blob",
+            "other": ".codex/config.toml",
+        },
+        "claude_code": {
+            "project_transcripts": f"{project}/{suffix}.jsonl",
+            "subagent_transcripts": f"{project}/{suffix}/subagents/agent-123.jsonl",
+            "file_history": f".claude/file-history/{suffix}/edit",
+            "sessions": ".claude/sessions/99.json",
+            "debug": ".claude/debug/log.txt",
+            "plugins": ".claude/plugins/cache/plugin/release/file",
+            "caches": ".claude/cache/blob",
+            "shell_snapshots": ".claude/shell-snapshots/snapshot.sh",
+            "memory": f"{project}/memory/MEMORY.md",
+            "other": ".claude/.credentials.json",
+        },
+        "claude_desktop": {
+            "virtual_machine": desktop + "vm_bundles/runtime.app/disk.img",
+            "session_records": desktop + f"claude-code-sessions/account/org/local_{suffix}.json",
+            "caches": desktop + "Cache/blob",
+            "other": desktop + "Preferences",
+        },
+    }
+
+    def file(relative, size=None):
+        path = ai_home / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if size is None:
+            path.write_bytes(b"private fixture contents")
+        else:
+            with path.open("wb") as stream:
+                stream.truncate(size)
+        return path
+
+    empty = report()
+    assert not empty["incomplete"] and [entry["tool"] for entry in empty["tools"]] == list(layouts)
+    assert all(root["status"] == "missing" for entry in empty["tools"] for root in entry["roots"])
+    assert not list(ai_home.iterdir())
+    for layout in layouts.values():
+        for relative in layout.values():
+            file(relative, 2**32 if relative.endswith("disk.img") else None)
+    for ending in ("", "-wal", "-shm"):
+        file(".codex/state_5.sqlite" + ending)
+    file(".codex/sqlite/local.db")
+    file(".cache/codex-runtimes/runtime")
+    file(f"{project}/private/secret")
+    file(".claude/projects/not-an-encoded-path/unrelated.jsonl")
+    file(".codex/visualizations/invalid/12/28/" + suffix + "/data")
+    package = file(".codex/cache/Skipped.app/Contents/secret", 2**30).parents[1]
+    vm_package = (ai_home / layouts["claude_desktop"]["virtual_machine"]).parent
+    for folder in (package, vm_package):
+        finder_flag = (bytes(8) + b"\x20" + bytes(23)).hex()
+        subprocess.run(["/usr/bin/xattr", "-wx", "com.apple.FinderInfo", finder_flag, folder],
+                       check=True, capture_output=True)
+    file(".claude/cache/download.icloud", 2**30)
+    (ai_home / ".claude/cache/alias").symlink_to(temp)
+    os.link(ai_home / layouts["codex"]["images"], ai_home / ".claude/cache/linked-image")
+    for index in range(12):
+        file(f".claude/projects/-fixture-{index:02d}/{suffix}.jsonl")
+
+    excluded = ai_home / project / "private"
+    initial = {path: (path.lstat().st_mtime_ns, path.lstat().st_size) for path in ai_home.rglob("*")}
+    inventory = report("--exclude-dir", excluded)
+    assert not inventory["incomplete"]
+    codex, code, application = inventory["tools"]
+
+    def categories(entry):
+        return {category["category"]: category for category in entry["categories"]}
+
+    def rankings(entry):
+        return {rank["kind"]: rank for rank in entry["rankings"]}
+
+    fixture_size = len(b"private fixture contents")
+    assert categories(codex)["databases"]["logical_bytes"] == 4 * fixture_size
+    assert categories(codex)["caches"]["logical_bytes"] == 2 * fixture_size
+    assert categories(code)["caches"]["logical_bytes"] == fixture_size
+    assert categories(code)["project_transcripts"]["logical_bytes"] == 13 * fixture_size
+    assert categories(application)["virtual_machine"]["logical_bytes"] == 2**32
+    assert categories(application)["virtual_machine"]["allocated_bytes"] < 2**32
+    for entry, layout in zip(inventory["tools"], layouts.values()):
+        assert entry["activity"] == "unknown"
+        for category in layout.keys() - {"caches", "project_transcripts", "virtual_machine"}:
+            assert categories(entry)[category]["logical_bytes"] >= fixture_size
+        assert all(category["review_reason"] for category in entry["categories"])
+    assert set(code["skipped"]) == {"cloud_items", "symbolic_links"}
+    assert codex["skipped"] == ["packages"]
+    assert rankings(codex)["visualization_ids"]["items"][0]["id"] == suffix
+    assert len(rankings(codex)["visualization_ids"]["items"]) == 1
+    assert len(rankings(codex)["codex_sessions"]["items"]) == 2
+    assert len(rankings(application)["desktop_records"]["items"]) == 1
+    projects = rankings(code)["claude_projects"]
+    assert projects["truncated"] and len(projects["items"]) == 10
+    top = projects["items"][0]
+    assert top["path"] == str(ai_home / project) and top["logical_bytes"] == 3 * fixture_size
+    keys = [(-item["allocated_bytes"], item["path"].encode()) for item in projects["items"]]
+    assert keys == sorted(keys)
+    assert str(excluded) not in json.dumps(inventory)
+    assert report("--exclude-dir", str(ai_home / ".claude"))["tools"][1]["roots"][0]["status"] == "excluded"
+    for language, label in (("en", "Activity unknown"), ("uk", "Активність невідома"), ("ru", "Активность неизвестна")):
+        assert label in invoke("--lang", language)
+    for arguments in (("--events",), ("--changes",), ("--only", "check.disk"), ("--exclude-dir", "/missing"), ("apps",)):
+        assert not invoke(*arguments, status=2)
+    assert initial == {path: (path.lstat().st_mtime_ns, path.lstat().st_size) for path in ai_home.rglob("*")}
+
+    denied = file(".codex/cache/denied/secret").parent
+    denied.chmod(0o100)
+    try:
+        partial = report(status=3)
+        assert partial["incomplete"] and partial["tools"][0]["roots"][0]["status"] == "incomplete"
+        assert partial["tools"][0]["incomplete"] and not partial["tools"][1]["incomplete"]
+    finally:
+        denied.chmod(0o700)
+
+    # A linked root must be distinguished from an absent root.
+    (ai_home / ".cache/codex-runtimes").rename(ai_home / ".cache/real")
+    (ai_home / ".cache/codex-runtimes").symlink_to(ai_home / ".cache/real")
+    linked = report(status=3)["tools"][0]
+    assert linked["roots"][1]["status"] == "unavailable" and "symbolic_links" in linked["skipped"]
+    print("PASS AI inventory categories, rankings, exclusions, read-only scope and partial results")
+
+
+check_ai_inventory()
+
+
 private = downloads / "private"
 sibling = downloads / "private2"
 private.mkdir()

@@ -21,7 +21,7 @@ if valid.count == raw.count {
     argv = Array(CommandLine.arguments.dropFirst())
     let storage = Arguments.isStorageRequest(argv)
     if storage || valid.contains("--exclude-dir") {
-        exit(OneOff.rejected(storage ? .badStorage(nil) : .badExclusion(nil), env: env, translations: Translations.json,
+        exit(OneOff.rejected(storage ? .badStorage(nil, useConfig: !valid.contains("ai")) : .badExclusion(nil), env: env, translations: Translations.json,
                              events: !storage && valid.contains("--events")))
     }
 }

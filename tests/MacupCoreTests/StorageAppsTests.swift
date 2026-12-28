@@ -95,6 +95,27 @@ final class StorageAppsTests: AIChatsTestCase {
         XCTAssertTrue(exists(home + "/.Trash/com.example.one/nested/data"))
     }
 
+    func testBundleAttributeChangeRequiresFreshReview() throws {
+        try checkAttributeChange(on: app, reason: "changed")
+    }
+
+    func testExecutableAttributeChangeRequiresFreshReview() throws {
+        try checkAttributeChange(on: app + "/Contents/MacOS/Example", reason: "app_refused")
+    }
+
+    private func checkAttributeChange(on path: String, reason: String) throws {
+        let selection = try apps.review(app: app)[0]
+        XCTAssertEqual(setxattr(path, "com.example.macup", "x", 1, 0, XATTR_NOFOLLOW), 0)
+        let outcome = consume(selection)
+        XCTAssertEqual(outcome.result, "refused")
+        XCTAssertEqual(outcome.reason, reason)
+        XCTAssertTrue(exists(app))
+        let fresh = try apps.review(app: app)[0]
+        XCTAssertEqual(consume(fresh).result, "trashed")
+        XCTAssertFalse(exists(app))
+        XCTAssertTrue(exists(home + "/.Trash/One App.app"))
+    }
+
     func testNumberedDestinationsPreserveTheBundleAndRelatedData() throws {
         let trash = home + "/.Trash/"
         let selections = try apps.review(app: app, related: [cache, settings])

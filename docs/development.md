@@ -69,12 +69,17 @@ These commands leave the files being measured alone. The check writes a report a
 - Without a signing identity in Actions, sign locally from the tested main commit using the two local variables above. Stage only the signed executable in a draft before pushing the annotated tag. The workflow checks the digest, Developer ID team and Apple notarization before running the executable. It packages the executable with the tagged license and removes the staging file before publication. The GitHub attestation covers archive packaging. Compilation and signing in this mode happen on the release Mac.
 
   ```bash
+  notes=$(mktemp)
+  awk -v version="$version" '/^## / { if (printing) exit; printing=($2==version); next } printing' CHANGELOG.md > "$notes"
+  test -s "$notes" || exit 1
   tools/release.sh dist "$version"
   tar -xzf "dist/macup-$version-macos-universal.tar.gz" -C dist macup
   gh release create "v$version" --draft --target "$(git rev-parse HEAD)" --title "macup $version" --notes-file "$notes" dist/macup
   git tag -a "v$version" -m "macup $version" -m "Macup-SHA256: $(shasum -a 256 dist/macup | cut -d' ' -f1)"
   git push origin "refs/tags/v$version"
   ```
+
+  The workflow keeps the draft notes. Keep `dist/macup` until publication is verified. If the workflow deletes the staged executable and fails before uploading any release assets, confirm the release is still a draft and the executable matches the tag’s `Macup-SHA256` trailer. Upload the same file with `gh release upload "v$version" dist/macup` and rerun the workflow on the original tag. Never rebuild for that tag. If an archive is already present, follow the draft verification steps above.
 
 - Verify a release archive with `gh attestation verify ARCHIVE --repo VitaliiDeveloper/macup` for releases built with attestations.
 - The [tap workflow](https://github.com/VitaliiDeveloper/homebrew-macup/actions/workflows/update.yml) independently detects new stable releases twice an hour. It verifies the tag-bound attestation, Apple signature and archive checksum, tests both upgrade and installation, then updates the tap. Its manual trigger also tests the current release. No tap credentials are stored in macup.

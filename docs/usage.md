@@ -48,7 +48,7 @@ See the [illustrated walkthrough](../README.md#read-your-first-check) before cho
 | `macup reports` | List local reports and sizes. `macup reports open` creates the folder if needed and opens Finder. **`macup reports clean` permanently removes reports** after confirmation. Return cancels, `--yes` bypasses confirmation. History stays separate |
 | `macup tasks` | Every task id and whether it is on |
 | `macup config` | Create [settings](configuration.md) if missing and open your editor in Terminal |
-| `macup lang [en\|uk\|ru]` | Save the language in settings, for example `macup lang uk`. Use `--lang uk` for one run |
+| `macup lang [en\|uk\|ru]` | Save the language in settings, for example `macup lang uk`. Use `--lang uk` for one run. `storage ai` ignores the saved language. Use `--lang` or `MACUP_LANG` for that command |
 | `macup schedule [weekly\|daily\|off]` | Optional: run `macup check` on a schedule, with a notification. Without a word it shows the current state |
 | `macup self-update` | Download and replace macup with a newer GitHub release. Homebrew users get instructions instead |
 | `macup uninstall` | **Removes macup and its settings, reports, history, review key and schedule.** [Read before confirming](install.md#update-or-remove) |

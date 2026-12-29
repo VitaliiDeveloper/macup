@@ -103,6 +103,14 @@
     "uk": "Створено %s",
     "ru": "Создан %s"
   },
+  "Opening the offline guide bundled with macup.": {
+    "uk": "Відкриваю офлайн-довідку з цієї версії macup.",
+    "ru": "Открываю офлайн-справку из этой версии macup."
+  },
+  "Cannot open the offline guide. Run macup help for commands.": {
+    "uk": "Не вдалося відкрити офлайн-довідку. Список команд покаже macup help.",
+    "ru": "Не удалось открыть офлайн-справку. Список команд покажет macup help."
+  },
   "No reports yet. Run: macup check": {
     "uk": "Звітів ще немає. Запусти: macup check",
     "ru": "Отчётов пока нет. Запустите: macup check"

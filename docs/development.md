@@ -16,11 +16,11 @@ swift test
 tests/run.sh
 ```
 
-- `./build.sh` builds the binary (`swift build`, after writing `Sources/macup/Generated/Translations.swift`); `./build.sh --check` also fails if `macup.sha256` does not match the committed `macup`.
+- `./build.sh` embeds translations and the offline guide in `Sources/macup/Generated/` before running `swift build`. `./build.sh --check` checks both generated sources and the committed bootstrap checksum.
 - `swift test` runs the unit tests.
 - `tests/run.sh` runs the suite on `.build/debug/macup`, or on `MACUP_BIN`.
 
-Building needs Xcode 16 or later, or its Command Line Tools.
+Building needs Xcode 16 or later or its Command Line Tools and Python 3.11 or later. The first build and changes to the guide need internet access for Zensical and its assets. Unchanged builds reuse the compressed guide in `.build/`.
 
 ## Documentation site
 
@@ -34,6 +34,8 @@ open .build/docs/index.html
 ```
 
 The link check covers local files and heading anchors in the README, changelog, Markdown guides and generated HTML. Keep generated files out of Git.
+
+`tools/embed-docs.py` packages the same HTML, assets and search index in the executable. To test the fallback, run `./build.sh`, disconnect from the network and run `.build/debug/macup docs`. Each distinct guide has its own folder under `~/Library/Caches/macup/`. The command restores missing or changed files there. A later online launch opens the live site.
 
 ### Publish to Cloudflare Pages
 

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Run `macup docs` to open the [web guide](https://macup.pages.dev/) in your default browser. If macOS cannot open it, macup prints the URL and returns the launcher's exit code.
+- Run `macup docs` to open the [web guide](https://macup.pages.dev/) in your default browser. If the site is unreachable, macup opens its bundled copy with offline search and command copying. If the browser fails to launch, macup prints the URL or local path and returns the launcher's exit code.
 
 ## 3.8.0 — 2026-12-28
 

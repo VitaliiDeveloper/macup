@@ -69,5 +69,15 @@ for arch in arm64 x86_64; do
 done
 [ "$("$work/arm64" version)" = "macup $version" ] || die "the arm64 slice does not run"
 [ "$("$binary" version)" = "macup $version" ] || die "the packed binary does not run"
+mkdir "$work/guide"
+cat >"$work/guide/open" <<'LAUNCHER'
+#!/bin/sh
+if [ "$1" = -a ]; then shift 2; fi
+[ "$#" = 1 ] && [ -s "$1" ] && [ -s "${1%/*}/search.js" ] && [ -s "${1%/*}/interactions.js" ] || exit 1
+: >"$HOME/opened"
+LAUNCHER
+chmod +x "$work/guide/open"
+env -i HOME="$work/guide" PATH="$work/guide" MACUP_PATH=keep MACUP_LANG=en "$binary" docs >/dev/null && [ -f "$work/guide/opened" ] \
+  || die "the packed binary cannot open the bundled guide offline"
 echo "$out/$name"
 echo "$out/$name.sha256"

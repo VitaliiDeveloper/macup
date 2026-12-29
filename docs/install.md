@@ -76,7 +76,7 @@ git clone https://github.com/VitaliiDeveloper/macup.git
 cd macup && ./build.sh && ./install.sh
 ```
 
-This needs Xcode 16 or later, or its Command Line Tools. `./install.sh` in a checkout installs the binary you just built.
+Building from source needs Xcode 16 or later or its Command Line Tools, Python 3.11 or later and internet access to build the bundled guide. `./install.sh` in a checkout installs the binary you just built. Prebuilt releases include the guide and require no Python installation for it.
 
 ## Update or remove
 

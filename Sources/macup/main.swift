@@ -38,7 +38,7 @@ let arguments = parsed(argv)
 if let storage = arguments.storage { exit(storage.run(arguments, env: env, translations: Translations.json)) }
 if let command = arguments.command {
     Schedule.repair(env, translations: Translations.json)
-    exit(OneOff.run(command, arguments, env: env, translations: Translations.json))
+    exit(OneOff.run(command, arguments, env: env, translations: Translations.json, guide: OfflineGuide.archive))
 }
 // no command word and no run: the menu on a terminal, the help anywhere else
 if arguments.action == nil, !arguments.deep {

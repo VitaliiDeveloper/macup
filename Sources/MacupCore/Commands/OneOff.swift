@@ -40,7 +40,7 @@ public enum OneOff {
     }
 
     /// Runs a one-off command; returns the exit status. `translations` is src/i18n/translations.json.
-    public static func run(_ command: Arguments.Command, _ arguments: Arguments, env: Env, translations: String) -> Int32 {
+    public static func run(_ command: Arguments.Command, _ arguments: Arguments, env: Env, translations: String, guide: String) -> Int32 {
         env.apply()
         let context = Context(arguments, env: env, translations: translations)
         let out = context.out
@@ -50,6 +50,8 @@ public enum OneOff {
             out.write("macup \(Env.version)\n")
         case .help:
             out.write(Help.text(lang: context.lang, colors: context.colors, conf: env.paths.tildify(env.conf)))
+        case .docs:
+            return Docs.open(context, guide: guide)
         case .tasks:
             out.write(TasksCommand.text(context, json: arguments.json))
         case .history:

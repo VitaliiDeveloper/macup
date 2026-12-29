@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Run `macup docs` to open the [web guide](https://macup.pages.dev/) in your default browser. If the site is unreachable, macup opens its bundled copy with offline search and command copying. If the browser fails to launch, macup prints the URL or local path and returns the launcher's exit code.
+
 ## 3.8.0 — 2026-12-28
 
 - macup now supports only Apple silicon Macs (M1 or newer). The minimum stays at macOS 13 Ventura. The release archive stays universal for existing installers and updaters.

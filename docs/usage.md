@@ -15,9 +15,12 @@ This checks update feeds and saves a report. It skips Claude server probes and o
 | Command | What you get |
 | --- | --- |
 | `macup` | [Interactive menu](#use-the-menu). Type `q` to quit |
+| `macup docs` | Open the [web guide](https://macup.pages.dev/) or the built-in copy when offline. On releases through 3.8.0, use the link |
 | `macup storage scan "$HOME/Downloads"` | [Largest files and folders](storage.md), without a report |
 | `macup last` | [Latest report](#reports-and-history) summary |
 | `macup tasks` | Task IDs and status |
+
+`macup docs` waits up to two seconds for the site. If it cannot reach the guide, it opens the copy included with your version in your default browser. Search and command copying work offline, even on the first launch. External links still need a connection.
 
 ## Updates and cleanup
 

@@ -11,7 +11,7 @@ public enum StorageCommand: Equatable {
 extension Arguments {
     private static let commandWords: Set<String> = ["all", "run", "update", "clean", "check", "deep", "apps", "self-update", "selfupdate", "upgrade",
         "uninstall", "schedule", "config", "lang", "language", "reports", "history", "last", "tasks",
-        "help", "version", "storage", "scan", "duplicates", "ai", "review", "review-app", "trash"]
+        "docs", "help", "version", "storage", "scan", "duplicates", "ai", "review", "review-app", "trash"]
 
     public static func isStorageRequest(_ argv: [String]) -> Bool {
         guard argv.contains("storage") else { return false }
@@ -29,7 +29,7 @@ extension Arguments {
             // After a consumed storage value, apps could be a misplaced storage subcommand.
             case "apps": if consumedStorage { return true }
             case "check", "deep", "clean", "update", "all", "run",
-                 "last", "history", "tasks", "help", "version": break
+                 "last", "history", "tasks", "docs", "help", "version": break
             case "reports", "--reports":
                 if words.first == "clean" || words.first == "open" { return true }
             case "--config": return true

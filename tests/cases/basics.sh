@@ -22,6 +22,32 @@ env HOME="$home" macup_run bogus </dev/null >/dev/null 2>&1; [ $? = 1 ] && pass 
 env HOME="$home" macup_run --deep --no-color --only check.system </dev/null 2>/dev/null | head -1 | grep -q 'check+deep' && pass "--deep alone is a check" || fail "--deep alone"
 env HOME="$home" macup_run help --lang ru </dev/null | head -1 | grep -q 'уход за Маком' && pass "help --lang ru" || fail "help --lang ru"
 
+docs_home="$work/docs"
+answering "$docs_home/.local/bin" open
+printf '#!/bin/sh\ncat "$HOME/response"\n' >"$docs_home/.local/bin/curl"
+chmod +x "$docs_home/.local/bin/curl"
+fake_first "$docs_home/.local/bin" curl HOME="$docs_home" || return 1
+fake_first "$docs_home/.local/bin" open HOME="$docs_home" || return 1
+printf '<link rel="canonical" href="https://macup.pages.dev/index.html">\n' >"$docs_home/response"
+env HOME="$docs_home" macup_run docs </dev/null && [ "$(cat "$docs_home/calls.log")" = "open https://macup.pages.dev/" ] \
+  && pass "docs opens the web guide" || fail "docs did not open the web guide"
+mkdir -p "$docs_home/.fake/open"
+printf '7\n' >"$docs_home/.fake/open/https:__macup.pages.dev_.rc"
+env HOME="$docs_home" macup_run docs </dev/null 2>"$docs_home/error"; rc=$?
+[ "$rc" = 7 ] && grep -Fxq 'https://macup.pages.dev/' "$docs_home/error" \
+  && pass "docs preserves the open error and prints the URL" || fail "docs hid the open failure"
+rm "$docs_home/response"
+env HOME="$docs_home" macup_run docs </dev/null >"$docs_home/out"; rc=$?
+offline_launch=$(tail -1 "$docs_home/calls.log")
+guide="$docs_home/${offline_launch#*"$docs_home"/}"
+[ "$rc" = 0 ] && [[ "$guide" == "$docs_home/Library/Caches/macup/"*/index.html ]] && [ -s "$guide" ] \
+  && grep -q 'macup docs' "${guide%/*}/usage.html" && [ -s "${guide%/*}/search.js" ] && [ -s "${guide%/*}/interactions.js" ] \
+  && pass "docs works offline on first use" || fail "missing offline guide"
+printf '<html>Sign in to Wi-Fi</html>\n' >"$docs_home/response"
+: >"$docs_home/calls.log"
+env HOME="$docs_home" macup_run docs </dev/null >/dev/null && [ "$(cat "$docs_home/calls.log")" = "$offline_launch" ] \
+  && pass "docs reuses the local guide behind a captive portal" || fail "docs opened a captive portal"
+
 # --- a non-interactive check deletes nothing, in every language, without errors
 for lang in en uk ru; do   # the full set of checks once; the translations with the quick ones
   if [ $lang = en ]; then sk='update.*,check.macos_updates'; else sk="$quick_skip"; fi

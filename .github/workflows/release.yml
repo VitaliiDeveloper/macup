@@ -35,6 +35,13 @@ jobs:
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$GITHUB_REF_NAME is not on main"; exit 1; }
           passed=$(gh run list --workflow ci.yml --branch main --event push --commit "$GITHUB_SHA" --status success --json databaseId --jq length)
           [ "$passed" -gt 0 ] || { echo "::error::CI has not passed on main for $GITHUB_SHA; re-run this workflow once it has"; exit 1; }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: vars.MACUP_SIGNING_IDENTITY != ''
+        with:
+          python-version: '3.13'
+      - name: Build the embedded guide before configuring signing
+        if: vars.MACUP_SIGNING_IDENTITY != ''
+        run: python3 tools/embed-docs.py "$RUNNER_TEMP/OfflineGuide.swift"
       - name: Configure Developer ID and notarization
         if: vars.MACUP_SIGNING_IDENTITY != ''
         env:

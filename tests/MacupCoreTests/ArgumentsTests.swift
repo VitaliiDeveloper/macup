@@ -164,4 +164,28 @@ final class ArgumentsTests: XCTestCase {
     func testGeneratedSourcesAreCurrent() {
         XCTAssertEqual(Translations.json, Checkout.read("src/i18n/translations.json"), "run ./build.sh")
     }
+
+    func testOfflineGuideRestoresMissingAndChangedFilesWithoutFollowingLinks() throws {
+        let environment = try env()
+        let manager = FileManager.default
+        try manager.createDirectory(atPath: environment.home, withIntermediateDirectories: true)
+        defer { try? manager.removeItem(atPath: environment.home) }
+        let index = try Docs.localGuide(OfflineGuide.archive, env: environment)
+        let directory = URL(fileURLWithPath: index).deletingLastPathComponent()
+        let search = directory.appendingPathComponent("search.js")
+        let original = try Data(contentsOf: search)
+        try manager.removeItem(atPath: index)
+        try Data("broken".utf8).write(to: search)
+        XCTAssertEqual(try Docs.localGuide(OfflineGuide.archive, env: environment), index)
+        XCTAssertTrue(try String(contentsOfFile: index, encoding: .utf8).contains("macup"))
+        XCTAssertEqual(try Data(contentsOf: search), original)
+
+        let outside = URL(fileURLWithPath: environment.home).appendingPathComponent("outside")
+        try manager.createDirectory(at: outside, withIntermediateDirectories: false)
+        let assets = directory.appendingPathComponent("assets")
+        try manager.removeItem(at: assets)
+        try manager.createSymbolicLink(at: assets, withDestinationURL: outside)
+        XCTAssertThrowsError(try Docs.localGuide(OfflineGuide.archive, env: environment))
+        XCTAssertEqual(try manager.contentsOfDirectory(atPath: outside.path), [])
+    }
 }

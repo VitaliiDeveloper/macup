@@ -1,31 +1,36 @@
 # Installation
 
-[← README](../README.md) · [Usage](usage.md) · [Configuration](configuration.md)
+[Get started](index.md) · [Usage](usage.md) · [Configuration](configuration.md)
 
 ## Requirements
 
 - **Apple silicon (M1 or newer) and macOS 13 Ventura or later.** Starting with macup 3.8.0, Intel Macs are unsupported. The download stays universal for compatibility with existing installers and updaters.
 - Automated tests run on Apple silicon with macOS 15 and 26. They do not cover macOS 13 or 14.
-- **macOS 12 or older:** the installer and `self-update` install or keep macup 2.9.2, the last version that runs there; the Homebrew formula requires macOS 13. The installer refuses other systems.
+- **macOS 12 or older:** the installer and 2.9's `self-update` install or keep macup 2.9.2, the last version that runs there. The Homebrew formula requires macOS 13. The installer requires macOS.
 - `curl`, which ships with macOS, for the installer and `self-update`.
 - Optional: `git`, also from the Command Line Tools. Stale build folders are offered only when git can tell that it tracks no file in them. Claude Code worktrees are offered only with git.
 - Optional: the tools macup updates (Homebrew, `mas`, Claude Code, npm, …). Missing ones are skipped.
 
 ## Installer (recommended)
 
-**This downloads and runs a script.** [Read the installer](../install.sh) first. It can replace old copies and edit your shell startup file. To [skip server probes](../README.md#macup), type `n` at the first check prompt and press Return. Typing `no` or pressing Return alone starts the check.
+**This downloads and runs a script.** [Read the installer](https://github.com/VitaliiDeveloper/macup/blob/main/install.sh) first. It can replace old copies and edit your shell startup file. If you already use Homebrew, you can [install with brew](#homebrew) instead. Choose one method.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/VitaliiDeveloper/macup/main/install.sh | bash
 ```
 
-In Terminal, the installer can ask for your language and project folders. It offers to install `mas` for App Store updates only if Homebrew is available and `mas` is missing. It then offers a first check.
+In Terminal, follow the prompts that appear.
+
+1. Choose English, Ukrainian or Russian. You can change this later with `macup lang`.
+2. Enter the folders that contain your projects, such as `~/Code`. macup looks there for build folders and pinned tool versions. [Change project folders](configuration.md#choose-your-settings) if you move your work.
+3. If you have Homebrew and no `mas`, the installer offers to install it for App Store updates. It’s optional.
+4. **Type `n` and press Return at the first-check prompt.** Typing `no` or pressing Return alone starts a plain check, which can launch Claude’s configured servers and delete old reports. [Verify the installation](#verify-the-installation) first.
 
 The installer makes these changes.
 
 - installs `~/.local/bin/macup`: the binary of the latest release (`macup-<version>-macos-universal.tar.gz` on the GitHub release), checked against its published SHA-256 and run once before it replaces anything, so a copy you already have keeps working if the download fails;
-- removes older copies from `/usr/local/bin`, `/opt/homebrew/bin` and `~/.npm-global/bin`;
-- creates `~/.config/macup/config`, or keeps yours on reinstall;
+- removes recognized older standalone copies from `/usr/local/bin`, `/opt/homebrew/bin` and `~/.npm-global/bin`. If a schedule used a removed copy, the installer points it at the new one;
+- creates the settings file if needed, saves the chosen language and updates project folders when supplied. Other settings are carried over on reinstall;
 - adds `~/.local/bin` to `PATH` in `~/.zshrc` (`$ZDOTDIR/.zshrc` when that folder exists) when it is not there yet. When your shell is bash, also in the first of `~/.bash_profile`, `~/.bash_login` and `~/.profile` that you have, or a new `~/.bash_profile` (with another shell, in an existing `~/.bash_profile` or `~/.bash_login` too).
 
 **Unattended:**
@@ -34,7 +39,7 @@ The installer makes these changes.
 curl -fsSL https://raw.githubusercontent.com/VitaliiDeveloper/macup/main/install.sh | bash -s -- --yes --lang en --projects "~/Code"
 ```
 
-Installer options: `--lang en|uk|ru`, `--projects "~/Code, ~/Work"`, `--prefix DIR`, `--yes`.
+`--yes` skips the prompts, the optional `mas` install and the first check. Use `--prefix DIR` to choose another installation directory.
 
 ## Homebrew
 
@@ -43,6 +48,19 @@ brew install vitaliideveloper/macup/macup
 ```
 
 It installs the same release binary. There are no installer questions here. The language follows macOS. Use `macup lang` to change it and `macup config` to set your project folders.
+
+## Verify the installation
+
+Open a new Terminal window with Command–N. Run these commands as yourself.
+
+```bash
+command -v macup
+macup version
+```
+
+The first line should print the path to macup. The second should print its version. If you see `command not found` after using the installer, try `~/.local/bin/macup version`. If that works, check that your shell loads `~/.local/bin` in `PATH`. With Homebrew, check `brew list --versions macup` and that your shell can find Homebrew’s bin directory.
+
+Next, [inspect a folder](storage.md) or [run your first check](first-check.md).
 
 ## Release signatures
 
@@ -76,7 +94,7 @@ macup uninstall
 
 `self-update` installs the latest release from GitHub when it is newer: the binary attached to that release, checked against its published SHA-256 and required to report that version. It then takes the old file's place by a rename, so a macup that is running at that moment is not disturbed. For a Homebrew install it tells you to run `brew upgrade macup`.
 
-`uninstall` lists everything it will remove and asks once (`--yes` skips the question): the binary, settings, history, reports, the schedule and the installer's `PATH` line. It keeps the `PATH` line if other programs live in that folder. For a Homebrew install it runs `brew uninstall macup`. macup reports each folder or program copy it cannot remove, including folders behind symlinks such as `~/.config`. If any of these removals or `brew uninstall macup` fails, it exits with status 3 and skips the success message.
+`uninstall` lists the files it will remove, including the binary, settings, history, reports, schedule and the installer's `PATH` line. It asks once, unless you pass `--yes`. It keeps the `PATH` line if other programs live in that folder. For a Homebrew install it runs `brew uninstall macup` and tries to remove the macup tap if present. macup reports each folder or program copy it cannot remove, including folders behind symlinks such as `~/.config`. If any of these removals or `brew uninstall macup` fails, it exits with status 3 and skips the success message.
 
 ## From 2.9 to 3.0
 

@@ -1,0 +1,253 @@
+:root {
+  --md-text-font: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --md-code-font: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --md-code-copy-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'><rect x='1' y='7' width='16' height='16' rx='3.5'/><path d='M7 7V4.5A3.5 3.5 0 0 1 10.5 1h9A3.5 3.5 0 0 1 23 4.5v9a3.5 3.5 0 0 1-3.5 3.5H17'/></svg>");
+}
+
+body[data-md-color-scheme="default"] {
+  --md-primary-fg-color: #262a54;
+  --md-accent-fg-color: #5240c0;
+  --md-typeset-a-color: #443ab0;
+  --md-default-fg-color: #222638;
+  --md-default-fg-color--light: #50566e;
+  --md-code-bg-color: #f0f2fa;
+  --md-code-fg-color: #282657;
+  --heading: #141831;
+  --table-header: #f5f6fb;
+  --inspect: #006856;
+  --change: #a13615;
+}
+
+body[data-md-color-scheme="slate"] {
+  --md-default-bg-color: #141622;
+  --md-default-fg-color: #e2e5f3;
+  --md-default-fg-color--light: #b6bbd1;
+  --md-accent-fg-color: #c3b9ff;
+  --md-typeset-a-color: #b4baff;
+  --md-code-bg-color: #232638;
+  --md-code-fg-color: #e0deff;
+  --heading: #f5f6ff;
+  --table-header: #202335;
+  --inspect: #70e3c4;
+  --change: #ffa783;
+}
+
+.md-header {
+  background: var(--md-default-bg-color);
+  color: var(--md-default-fg-color);
+  box-shadow: 0 1px var(--md-default-fg-color--lightest);
+}
+
+.md-nav__source,
+.md-header__source:not(:has(*)) {
+  display: none;
+}
+
+.md-header .md-search {
+  margin-inline-end: .6rem;
+}
+
+.md-header__topic:first-child {
+  font-size: 1.12rem;
+  font-weight: 750;
+  letter-spacing: -.045em;
+}
+
+.md-typeset h1, .md-typeset h2, .md-typeset h3 {
+  color: var(--heading);
+  font-weight: 680;
+  letter-spacing: -.032em;
+}
+
+.md-typeset h1 {
+  margin-bottom: .6em;
+  font-size: clamp(1.42rem, 3vw, 1.8rem);
+}
+
+.md-typeset h2 {
+  margin-top: 1.65em;
+}
+
+.md-typeset a {
+  text-decoration: underline;
+  text-underline-offset: .15em;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+}
+
+.md-typeset pre > code,
+.md-typeset table:not([class]) {
+  border-radius: .45rem;
+}
+
+.md-typeset pre > code {
+  padding: .8rem 2rem .8rem .9rem;
+}
+
+.md-code__nav {
+  top: min(50%, 1.4rem);
+  transform: translateY(-50%);
+}
+
+.md-code__button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.3rem;
+  height: 1.3rem;
+  color: var(--md-default-fg-color--light);
+}
+
+.md-code__button[data-md-type="copy"]::after {
+  width: .9rem;
+  height: .9rem;
+}
+
+.table-command {
+  display: inline-flex;
+  align-items: center;
+  gap: .15rem;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.table-command code {
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.md-typeset table:not([class]):has(th:nth-child(4)) {
+  min-width: 34rem;
+}
+
+.md-typeset table:has(th:nth-child(4)) td:first-child code {
+  white-space: nowrap;
+}
+
+.md-typeset table:not([class]) th {
+  background: var(--table-header);
+  color: var(--md-code-fg-color);
+}
+
+.md-typeset :is(#commands-and-menu, #get-started-with-macup, #your-first-check) ~ .highlight {
+  --md-code-bg-color: #1c2038;
+  --md-code-bg-color--lighter: transparent;
+  --md-code-bg-color--light: transparent;
+  --md-code-fg-color: #f6f7ff;
+  --md-code-hl-string-color: #82e4cd;
+  --md-code-hl-variable-color: #c4baff;
+  --md-default-fg-color--light: var(--md-code-fg-color);
+  --md-accent-fg-color: #82e4cd;
+  border-radius: .45rem;
+  box-shadow: 0 0 0 1px #848ee25c;
+}
+
+.md-typeset :is(#commands-and-menu, #get-started-with-macup, #your-first-check) ~ .highlight pre > code {
+  font-size: .73rem;
+  font-weight: 550;
+  border-left: .2rem solid #9285fa;
+}
+
+.md-typeset:has(#commands-and-menu, #get-started-with-macup) {
+  .md-typeset__table {
+    display: block;
+  }
+  table:not([class]) {
+    display: table;
+    width: 100%;
+    font-size: .71rem;
+  }
+  table:not([class]) :is(td, th) {
+    padding: .48rem .7rem;
+  }
+  td:first-child code {
+    font-weight: 600;
+  }
+  :is(#everyday-commands, #updates-and-cleanup) + * {
+    th:first-child {
+      width: 49%;
+      @media (max-width: 32em) {
+        width: 56%;
+      }
+    }
+    .table-command {
+      display: flex;
+      justify-content: space-between;
+    }
+  }
+  #everyday-commands + * td:first-child code {
+    color: var(--inspect);
+    background: color-mix(in srgb, currentColor 9%, transparent);
+  }
+  td strong code {
+    color: var(--change);
+    background: color-mix(in srgb, currentColor 10%, transparent);
+  }
+  details {
+    font-size: inherit;
+    border-color: var(--md-default-fg-color--lightest);
+    box-shadow: none;
+  }
+  details > summary {
+    margin: 0 -.8rem;
+    padding: .6rem 2.4rem .6rem 1.5rem;
+    border-radius: .4rem;
+    outline-offset: -.15rem;
+    transition: color 150ms;
+  }
+  summary:is(:hover, :focus-visible) {
+    color: var(--md-accent-fg-color);
+  }
+  summary::before {
+    display: none;
+  }
+  summary::after {
+    top: 50%;
+    right: .8rem;
+    margin-top: -.5rem;
+  }
+  summary + * {
+    margin-top: 0;
+  }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  .md-code__button::after {
+    transition: transform 140ms ease-out;
+  }
+  .md-code__button:active::after {
+    transform: scale(.84);
+  }
+
+  @supports selector(details::details-content) {
+    .md-typeset details {
+      display: grid;
+      grid-template-rows: max-content 0fr;
+      overflow: clip;
+      transition: grid-template-rows 240ms ease;
+    }
+    .md-typeset details[open] {
+      grid-template-rows: max-content 1fr;
+    }
+    .md-typeset details::details-content {
+      min-height: 0;
+      min-width: 0;
+    }
+    /* WebKit needs the content to stay rendered until the grid has collapsed. */
+    .md-typeset details:has(> [inert])::details-content {
+      content-visibility: visible;
+    }
+  }
+}
+
+@media (max-width: 32em) {
+  .md-typeset :is(#commands-and-menu, #get-started-with-macup, #your-first-check) ~ .highlight pre > code {
+    font-size: .64rem;
+  }
+  .md-typeset pre > code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .md-typeset table:not([class]) :is(th, td) {
+    padding: .55rem;
+  }
+}

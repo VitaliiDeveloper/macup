@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="288" viewBox="0 0 600 216" role="img" aria-labelledby="title description">
+  <title id="title">macup check in Terminal</title>
+  <desc id="description">Sample output, shortened. Xcode DerivedData uses 15.2 GB and the SwiftPM cache uses 1.9 GB. With cleanup skipped, macup estimates it could free 17.1 GB.</desc>
+  <defs>
+    <linearGradient id="sky" x2="1" y2="1">
+      <stop stop-color="#93ddfb"/>
+      <stop offset=".48" stop-color="#7b88fa"/>
+      <stop offset="1" stop-color="#48329e"/>
+    </linearGradient>
+    <linearGradient id="fold" x2=".2" y2="1">
+      <stop stop-color="#c1dfff"/>
+      <stop offset=".5" stop-color="#8579ed"/>
+      <stop offset="1" stop-color="#492aaf"/>
+    </linearGradient>
+    <clipPath id="frame"><rect width="600" height="216" rx="14"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="600" height="216" fill="url(#sky)"/>
+    <path d="M-25 210Q73 -120 353 26T627 4V230H-25Z" fill="#5454ce"/>
+    <path d="M-20 1C76 272 168 -165 610 103V220H-20Z" fill="url(#fold)"/>
+    <path d="M-20 124C180 381 512 69 627 63V227H-20Z" fill="#4536af"/>
+    <path d="M53 230Q252 100 461 177T653 87V230Z" fill="#8787ff"/>
+    <rect x="51" y="23" width="498" height="182" rx="13" fill="#242253" opacity=".22"/>
+    <rect x="55" y="19" width="490" height="178" rx="10" fill="#181923" stroke="#131324"/>
+    <path d="M55 46V29Q55 19 65 19H535Q545 19 545 29V46Z" fill="#2c2d3b"/>
+    <circle cx="71" cy="33" r="4.6" fill="#ff6058"/>
+    <circle cx="86" cy="33" r="4.6" fill="#ffbd44"/>
+    <circle cx="101" cy="33" r="4.6" fill="#28ca42"/>
+    <text x="300" y="37" fill="#d3d5e0" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5">Terminal</text>
+    <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15" fill="#e6e9f4">
+      <text x="73" y="72" font-weight="bold"><tspan fill="#c995f9">❯ </tspan>macup check --skip check.mcp,clean.reports</text>
+      <text x="73" y="101" font-weight="bold" fill="#6ad9ee">▸ What can be cleaned</text>
+      <text x="73" y="123">1 <tspan x="101" fill="#6ee7a4">safe</tspan> <tspan x="245" text-anchor="end">15.2 GB</tspan> <tspan x="272">Xcode DerivedData</tspan></text>
+      <text x="73" y="144">2 <tspan x="101" fill="#6ee7a4">safe</tspan> <tspan x="245" text-anchor="end">1.9 GB</tspan> <tspan x="272">SwiftPM cache</tspan></text>
+      <text x="73" y="177">Could free: <tspan font-weight="bold" fill="#ffffff">~17.1 GB</tspan></text>
+    </g>
+  </g>
+</svg>

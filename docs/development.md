@@ -1,6 +1,6 @@
 # Development
 
-[← README](../README.md) · [Release notes](../CHANGELOG.md) · [Port from bash](swift-port-plan.md)
+[Get started](index.md) · [Release notes](https://github.com/VitaliiDeveloper/macup/blob/main/CHANGELOG.md) · [Port from bash](https://github.com/VitaliiDeveloper/macup/blob/main/docs/swift-port-plan.md)
 
 ## Build and test
 
@@ -21,6 +21,34 @@ tests/run.sh
 - `tests/run.sh` runs the suite on `.build/debug/macup`, or on `MACUP_BIN`.
 
 Building needs Xcode 16 or later, or its Command Line Tools.
+
+## Documentation site
+
+Edit the Markdown in `docs/`. [Get started](index.md) is the home page. Keep relative links to other guides so they work on GitHub and in the built site. Add new guides to `mkdocs.yml`.
+
+Run the same checks as GitHub and Cloudflare Pages from the repository root. The script uses Python 3.13 in CI and installs Zensical in a virtual environment under `.build/`.
+
+```bash
+bash tools/build-docs.sh
+open .build/docs/index.html
+```
+
+The link check covers local files and heading anchors in the README, changelog, Markdown guides and generated HTML. Keep generated files out of Git.
+
+### Publish to Cloudflare Pages
+
+GitHub Actions checks documentation pull requests to `main`. Cloudflare Pages builds the site directly from GitHub. Use the preview link on the pull request to check the site before merging. A matching push to `main` updates [macup.pages.dev](https://macup.pages.dev/).
+
+In **Workers & Pages → macup → Settings → Build**, keep the repository root as the working directory and use these settings.
+
+| Setting | Value |
+| --- | --- |
+| Production branch | `main` with automatic deployments enabled |
+| Build command | `bash tools/build-docs.sh` |
+| Build output directory | `.build/docs` |
+| Include paths | `docs/*`, `overrides/*`, `mkdocs.yml`, `tools/build-docs.sh`, `tests/docs.py`, `README.md`, `CHANGELOG.md` |
+
+Cloudflare [build watch paths](https://developers.cloudflare.com/pages/configuration/build-watch-paths/) use a single trailing `*` to include nested files. The GitHub workflow also checks changes to itself and to `install.sh` and `LICENSE`, which the README links to. Changes to those three files alone do not trigger a Pages build.
 
 ## Architecture
 
@@ -84,9 +112,9 @@ These commands leave the files being measured alone. The check writes a report a
 - Verify a release archive with `gh attestation verify ARCHIVE --repo VitaliiDeveloper/macup` for releases built with attestations.
 - The [tap workflow](https://github.com/VitaliiDeveloper/homebrew-macup/actions/workflows/update.yml) independently detects new stable releases twice an hour. It verifies the tag-bound attestation, Apple signature and archive checksum, tests both upgrade and installation, then updates the tap. Its manual trigger also tests the current release. No tap credentials are stored in macup.
 - For manual recovery, `tools/bump-formula.sh X.Y.Z [TAP_DIR]` points the Homebrew tap's `Formula/macup.rb` at that archive (URL and SHA-256, once the asset exists), shows the diff and prints the commit and push commands; `--commit` commits in the tap, nothing is ever pushed. The tap defaults to `~/Documents/Work-Projects/homebrew-macup`.
-- `tools/screenshots.sh` rebuilds macup and writes `check.svg`, `summary.svg` and `menu.svg` in `docs/images` using a fake home and simulated sizes. The README’s `guide-*.svg` files are separately wrapped excerpts. Check their text against sanitized terminal captures with `tools/screenshots/ansi2svg.py` and verify readability at phone width.
+- `tools/screenshots.sh` rebuilds macup and writes `check.svg`, `summary.svg` and `menu.svg` in `docs/images` using a fake home and simulated sizes. The README’s `preview.svg` and the [walkthrough’s](first-check.md) `guide-*.svg` files are separate excerpts. Check their text against sanitized terminal captures with `tools/screenshots/ansi2svg.py` and verify readability at phone width.
 
-Release notes are in [CHANGELOG.md](../CHANGELOG.md); the history of the port from bash is in [swift-port-plan.md](swift-port-plan.md).
+Release notes are in [CHANGELOG.md](https://github.com/VitaliiDeveloper/macup/blob/main/CHANGELOG.md); the history of the port from bash is in [swift-port-plan.md](https://github.com/VitaliiDeveloper/macup/blob/main/docs/swift-port-plan.md).
 
 ### One-time Apple setup
 

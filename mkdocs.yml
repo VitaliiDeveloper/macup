@@ -1,0 +1,70 @@
+site_name: macup
+site_url: https://macup.pages.dev/
+repo_url: https://github.com/VitaliiDeveloper/macup
+site_description: Inspect disk usage, check your Mac and update developer tools from Terminal.
+site_dir: .build/docs
+exclude_docs: swift-port-plan.md
+theme:
+  name: material
+  custom_dir: overrides
+  font: false
+  logo: images/terminal.svg
+  favicon: images/terminal.svg
+  palette:
+    - media: "(prefers-color-scheme)"
+      toggle:
+        icon: lucide/monitor
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: lucide/sun
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      toggle:
+        icon: lucide/moon
+        name: Use system appearance
+  features:
+    - navigation.sections
+    - navigation.expand
+    - navigation.footer
+    - content.code.copy
+plugins:
+  - search
+  - offline
+  - privacy:
+      assets_include: ["*iframe-worker*"]
+extra:
+  homepage: index.html
+markdown_extensions:
+  - md_in_html
+  - pymdownx.superfences
+  - toc:
+      toc_depth: 3
+validation:
+  links:
+    anchors: warn
+extra_css:
+  - styles.css
+extra_javascript:
+  - interactions.js
+nav:
+  - Start here:
+      - Quick start: index.md
+      - Installation: install.md
+      - Your first check: first-check.md
+      - Safety: safety.md
+  - Using macup:
+      - Commands and menu: usage.md
+      - Inspect storage: storage.md
+      - Configuration: configuration.md
+  - Task reference:
+      - Health checks: checks.md
+      - Updates: updates.md
+      - Cleanup: what-it-cleans.md
+  - For developers:
+      - Scripting and JSON: scripting.md
+      - Live events: events.md
+      - Development: development.md

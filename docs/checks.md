@@ -1,16 +1,18 @@
 # What macup checks
 
-[← README](../README.md) · [What it updates](updates.md) · [What it cleans](what-it-cleans.md) · [Safety](safety.md)
+[Get started](index.md) · [What it updates](updates.md) · [What it cleans](what-it-cleans.md) · [Safety](safety.md)
 
-`macup check` runs every check below. See [what runs during a check](safety.md), including network and MCP probes. A warning does not change the exit status; a script reads it from `--json` (`needs_attention`). Each check has an id: turn one off with `skip = check.docker` in the config or `--skip check.docker` for one run.
+Start with [your first check](first-check.md). Read **Needs attention** in the summary, then use the tables below to see what triggered a warning. A warning alone leaves the exit status unchanged. Scripts can read `needs_attention` from `--json`.
+
+Run `macup tasks` to see which checks are enabled. To turn one off, add its ID to `skip` in [settings](configuration.md) or use `--skip check.docker` for one run. Review [network access, server probes and report cleanup](safety.md#before-a-check) before running a plain check.
 
 ## The Mac
 
 | Task | Looks at | Why it matters | Warns when |
 |---|---|---|---|
 | `check.system` | macOS version, model, uptime | Some updates take effect only after a restart | the Mac has run for 14 days or more without a restart |
-| `check.disk` | Free space, disk health (SMART), local Time Machine snapshots, big swap files | A nearly full disk slows the Mac and stops updates and builds; a failing disk loses data | less than 20% is free (less than 10%: critically low), or SMART does not say the disk is fine ("back up now") |
-| `check.memory` | Memory pressure, swap, Claude Code sessions open in the Claude app for a day or more | Little free memory and a big swap make the Mac slow | less than 15% of memory is free, or swap is over 6 GB. Claude Code sessions are counted, never stopped |
+| `check.disk` | Free space, disk health (SMART), local Time Machine snapshots, big swap files | A nearly full disk slows the Mac and stops updates and builds; a failing disk loses data | less than 20% is free (less than 10% is critically low), or SMART reports a value other than `Verified` or `Not Supported` ("back up now") |
+| `check.memory` | Memory pressure, swap, Claude Code sessions open in the Claude app for a day or more | Little free memory and a big swap make the Mac slow | less than 15% of memory is free, or swap is over 6 GiB. The session count is informational |
 | `check.cpu` | Load average, the top 3 processes by CPU and by memory, thermal throttling | Shows what keeps the Mac busy or hot | the load is above 1.5 × the number of cores, or the Mac is throttling right now |
 | `check.battery` | Charge, cycle count, maximum capacity, condition | A worn battery runs out sooner and may need service | the condition is not Normal, or capacity is under 80%. A Mac without a battery skips this |
 
@@ -27,7 +29,7 @@
 |---|---|---|---|
 | `check.startup` | Launch agents and daemons that are not Apple's | A deleted app's background program keeps starting at every login | one belongs to an app or program that is gone, or its file is empty. It can be [picked after the check](what-it-cleans.md#leftovers-of-deleted-apps) |
 | `check.mcp` | Claude Code MCP servers (`claude mcp list`) | A broken server fails quietly inside a Claude Code session | a server fails to connect or needs a login, or there is no answer in 2 minutes. Your MCP servers start briefly for the test |
-| `check.brew_doctor` | `brew doctor` | Homebrew's own warnings about a setup that breaks installs | `brew doctor` has warnings (they are in the report) |
+| `check.brew_doctor` | `brew doctor` | Homebrew's own warnings about a setup that breaks installs | `brew doctor` reports warnings, fails or times out. Its output is in the report |
 | `check.xcode` | Xcode or the Command Line Tools, simulator runtimes and their size | Builds fail without working developer tools | the developer tools are missing or broken (the fix: `xcode-select --install`) |
 | `check.devtools` | Versions of Swift, CocoaPods, Flutter, Node, Ruby, Python, Codex, the Claude app | Versions at a glance | never |
 | `check.commands` | Scripts and links in `~/.local/bin`, `~/.npm-global/bin`, `/opt/homebrew/bin`, `/usr/local/bin`; folders in `PATH` | A script whose interpreter is gone stays on `PATH` and fails only when you run it | a script's interpreter (`node`, `python`) is gone, or a link is broken. The fix is printed, never run. Folders in `PATH`, in your home folder, that do not exist are only said |
@@ -49,14 +51,16 @@ What a check shows about the tools macup updates: [What `macup check` shows](upd
 
 | Task | Looks at | Why it matters | Warns when |
 |---|---|---|---|
-| `check.sizes` | Sizes of things macup never deletes ([the list](#measured-never-deleted)) | Big folders you clear yourself, with where to do it | Xcode Archives are over 5 GB, core dumps in `/cores` over 100 MB, or the Trash over 2 GB (while `clean.trash` is off) |
+| `check.sizes` | Sizes of large items ([the list](#measured-never-deleted)) | Big folders you may want to review, with where to do it | Xcode Archives are over 5 GiB, core dumps in `/cores` are at least 100 MiB, or the Trash is over 2 GiB (while `clean.trash` is off) |
 | `check.ai_memory` | What Claude Code and Codex keep ([the list](#ai-memory)) | Old chats and memory that points at things that are gone | never: report only |
-| `check.creative` | Render and preview caches of Final Cut Pro (with its proxies and optimized media), Premiere/After Effects, DaVinci Resolve, Lightroom Classic and Camera Raw; the CapCut cache; HyperFrames caches | They can be large; each app clears its own, and macup names the menu item, or for HyperFrames `npx hyperframes clean --global --dry-run` | never: caches of 100 MB or more are listed |
-| `check.trends` | This run compared with the last one: free space, swap, battery | Shows whether something keeps filling the disk | free space fell by more than 20 GB since the last run, swap growth not counted. It suggests `macup check --deep` |
+| `check.creative` | Render and preview caches of Final Cut Pro (with its proxies and optimized media), Premiere/After Effects, DaVinci Resolve, Lightroom Classic and Camera Raw; the CapCut cache; HyperFrames caches | They can be large; each app clears its own, and macup names the menu item, or for HyperFrames `npx hyperframes clean --global --dry-run` | never: caches of 100 MiB or more are listed |
+| `check.trends` | This run compared with the last one: free space, swap, battery | Shows whether something keeps filling the disk | free space fell by more than 20 GiB since the last run after accounting for swap growth. It suggests `macup check --deep` |
 
 ### Measured, never deleted
 
-Xcode Archives, simulator devices, Flutter pub-cache, Codex chats, Codex generated images and logs, Claude's Cowork virtual machine, AI models, Android SDK and emulators, iPhone and iPad backups, Docker Desktop's disk image, Docker volumes, virtual machines (Colima, Lima, Podman, minikube, Parallels, VMware), core dumps. The Trash is measured too, unless `clean.trash` is on: then it is [emptied at `aggressive`](what-it-cleans.md#only-when-you-pick-them).
+Xcode Archives, Flutter pub-cache, Codex chats, Codex generated images and logs, Claude's Cowork virtual machine, AI models, Android SDK and emulators, iPhone and iPad backups, Docker Desktop's disk image, Docker volumes, virtual machines (Colima, Lima, Podman, minikube, Parallels, VMware), core dumps.
+
+The check also measures app caches and simulator devices. [Cleanup can remove unavailable simulators](what-it-cleans.md#cleanup-levels), and opt-in tasks can remove unused devices or erase their apps and data. The check reports the Trash size while `clean.trash` is off. [Enabling it lets aggressive cleanup empty the Trash](what-it-cleans.md#off-by-default).
 
 ### AI memory
 

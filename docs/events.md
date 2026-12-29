@@ -1,6 +1,8 @@
 # Live events: `--events`
 
-With `--json --events`, a check and a clean print one JSON object per line while they run, so another program (a menu bar app, a GUI) can show the run as it goes. Schema 1 stays: every field here is added to it, nothing changes its meaning, and without `--events` the output is what it was.
+[Get started](index.md) · [Scripting and JSON](scripting.md) · [Usage](usage.md)
+
+`--events` implies `--json`. Maintenance runs print one JSON object per line so another program can show progress. The final `result` extends the schema 1 maintenance result with progress and outcome fields.
 
 ## The commands
 
@@ -16,13 +18,13 @@ With `--json --events`, a check and a clean print one JSON object per line while
 
 ## Example with a bundled executable
 
-**Even with `--only`, both check and clean can permanently delete old reports and trim history and `schedule.log`.** This happens before the selected tasks run. The cleanup estimate excludes these removals. To keep the old entries, add `--skip clean.reports` to each check and clean command below. Completed runs can still write a new report and history entry.
+**Even with `--only`, both check and clean can permanently delete old reports and trim history and `schedule.log`.** This happens before the selected tasks run. The cleanup estimate excludes these removals. The examples use `--skip clean.reports` to keep the old entries. Completed runs can still write a new report and history entry.
 
 Here `macup` stands for the [bundled binary](scripting.md#invoking-a-bundled-executable). Limit the check to the SwiftPM cache. A small or missing cache may give no selection. The second command adds local storage measurements to that same check.
 
 ```bash
-MACUP_BY=app macup check --only clean.spm --json --events </dev/null
-MACUP_BY=app macup check --only clean.spm --deep --json --events </dev/null
+MACUP_BY=app macup check --only clean.spm --skip clean.reports --json --events </dev/null
+MACUP_BY=app macup check --only clean.spm --skip clean.reports --deep --json --events </dev/null
 ```
 
 Example fields from the first and last lines of a deep run that skipped a cloud placeholder in the sample home `/fixture`. These excerpts omit intermediate events, other groups and unrelated fields.
@@ -39,7 +41,7 @@ Read [`storage`](scripting.md#storage-results) only on `result`. No event type w
 After approval, set `key` to the nonempty key from `cleanable` and keep the same task filters. Check the terminal event, exit status, individual outcomes and history. An unmatched key gives `gone` and exit 3. `freed_kb` excludes `trashed_kb`.
 
 ```bash
-MACUP_BY=app macup clean --only clean.spm --pick "${key:?Select a key first}" --json --events </dev/null
+MACUP_BY=app macup clean --only clean.spm --skip clean.reports --pick "${key:?Select a key first}" --json --events </dev/null
 MACUP_BY=app macup history --json </dev/null
 ```
 
@@ -55,7 +57,7 @@ MACUP_BY=app macup history --json </dev/null
 | `found` | it is measured | the same object as in `cleanable` of the result |
 | `item` | a clean takes an item | `key`, `state`: `started`, or `done` with the fields of `outcomes` |
 | `result` | last line of a run that ended | everything `--json` prints and the fields below |
-| `stopped` | last line after SIGTERM | `free_kb`, `outcomes` so far; exit status 130 |
+| `stopped` | last line after cancellation (SIGINT or SIGTERM) | `free_kb`, `outcomes` so far, and exit status 130 from the process |
 | `refused` | only line when macup declines a request | `code`: `busy`, `sudo`, `unknown_task`, `no_temp` or `bad_argument` (a command line macup rejects); `message`; `run` with `busy` (`pid` is 0 when the holder has not written its pid yet; `mode`, `by` and `started` are empty when it wrote no `run` file); exit status 1 or 2 |
 
 If macup handles SIGTERM during startup, for example while waiting for the run lock, `stopped` can be the only line. Its `free_kb` is 0 and `outcomes` is empty. Allow a terminal event without a preceding `start`.
@@ -80,9 +82,9 @@ Before retrying, inspect `macup history --json`, compare the mode and contents o
 |---|---|
 | `health` | `id`, `part`, `state` (`ok`, `warn`, `fail`, `unknown`) and the values of that id |
 | `updates.items` | `source` (`macos`, `app_store`, `app`), `name`, `from`, `to`, `path`; with `app` also `via`, the source that knew the version: `sparkle`, `electron`, `github` or `cask` |
-| `updates.sources` | for each source `state`: `ok`, `offline`, `unavailable`, or `off` when the check was told to leave it out. Empty in a check without any updates |
+| `updates.sources` | objects with `source` and `state`. The state is `ok`, `offline`, `unavailable`, or `off` when the check leaves the source out. Empty for a run without an `updates` part |
 | `updates.not_compared` | names of apps whose newest version could not be found out: from the App Store, and those that update themselves |
-| `updates.apps` | every app in the apps folders: `name`, `path`, `id`, `version`, `origin` (`app_store`, `homebrew`, `apple`, `own`). Those of `own` also have `state` (`outdated`, `current`, `unknown`), with `to` and `via`, or the `reason` of an `unknown`, [below](#details). Empty when the run did not look at them |
+| `updates.apps` | apps found in the Applications folders, up to two folders below each root. Entries have `name`, `path`, `id`, `version` and `origin` (`app_store`, `homebrew`, `apple`, `own`). Apps of origin `own` also have `state`: `outdated` adds `to` and `via`, `current` adds `via`, and `unknown` adds a [`reason`](#details). Empty when the run did not look at them |
 | `unseen` | macup could not list the Trash (`trash`), or `tmutil latestbackup` returned no `YYYY-MM-DD` text on stdout (`time_machine`). Missing Full Disk Access is one possible cause. |
 | `cleanable[].name` | the app it belongs to; empty for logs, thumbnails and the Trash |
 | `outcomes[].kb`, `.action` | what that item freed, or moved to the Trash |
@@ -101,7 +103,7 @@ A group can return `failed` and `kb: 0` even if an earlier file in the group rea
 
 ## Details
 
-- **App Store versions without `mas`:** Apple's public lookup by bundle id, in the store of the Mac's region (the US one when the region is unknown), and only with `--events`. It does not know every app (on 2026-12-03 it answered for WhatsApp and not for `com.apple.iWork.Pages`), so an app without an answer goes to `not_compared`. It is never called up to date.
+- **App Store versions without `mas`:** With `--events` and `curl`, macup uses Apple's public lookup by bundle ID for the Mac's region (the US store when the region is unknown). Apps the service cannot identify go into `not_compared`. If the first request fails, the source reports `offline` and lookup stops.
 - **Why an app is `unknown`:** `no_version` (the app does not say its own), `feed_not_https`, `feed_unavailable`, `feed_unsupported`, `no_feed_version` (nothing for this Mac), `older_feed` and `older_source` (the feed or the catalog is behind the app), `not_in_catalog`, `several_casks`, `no_catalog_version` (the catalog says `latest` instead of a number), `other_numbering` (the catalog's version begins with another number: another major version, or a package numbered on its own), `no_catalog`. When several sources failed, it is the reason of the first one asked.
 - **Who holds the lock:** a file `run` next to `lock/pid` with the mode, the start and `MACUP_BY`; `refused` with `busy` carries it as `run`. When an older macup holds the lock, its fields are empty strings.
 - **Leftovers that need an administrator** are offered only in an interactive terminal, so `--json` never lists them and no password is asked.
@@ -114,7 +116,7 @@ A group can return `failed` and `kb: 0` even if an earlier file in the group rea
 - `crashes` is always `ok`; its `names` are the apps that crashed 3 or more times in the last 7 days.
 - `startup_orphans.names` has each app once, however many launch agents it left.
 - If either `tmutil` call times out or exits 124, `time_machine` is `unknown` with no values and stays out of `unseen`. Otherwise, a nonzero exit from `tmutil destinationinfo` or missing `Name` on stdout gives `warn` with no values. Once a destination is reported, macup takes the last `YYYY-MM-DD` pattern on stdout from `tmutil latestbackup`, even on a nonzero exit. It checks only the format, so `2026-99-99` matches. With no match, the state is `unknown` with no values and `unseen` includes `time_machine`.
-- `disk` is `unknown` with no values when `df` gives no free or total size (`df` has no time limit).
+- `disk` is `unknown` with no values when `df` times out or gives no free or total size. Its time limit is at most 60 seconds.
 - `battery` is left out when `pmset -g batt` fails or shows no internal battery (a Mac without one). It is `unknown` with no values when `system_profiler` gets no answer within its time limit; when it answers without a cycle count or a maximum capacity, that value is left out.
 - `newer_macup` is empty when macup runs from inside an app bundle: that app updates it.
 - **Cleanup keys do not freeze file lists.** The SwiftPM cache (`clean.spm`) and Trash (`clean.trash`) use folder paths. New or replacement files in those folders can be deleted under the same key. AI tool leftovers (`clean.ai_tools`) also use group keys that can stay the same as files come and go.

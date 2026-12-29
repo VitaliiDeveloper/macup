@@ -1,14 +1,14 @@
 # Safety
 
-[← README](../README.md) · [What it cleans](what-it-cleans.md) · [Usage](usage.md)
+[Get started](index.md) · [What it cleans](what-it-cleans.md) · [Usage](usage.md)
 
 ## Before a check
 
 A check waits for your selection before running cleanup tasks on your projects or apps.
 
-**Before any prompt, even `check` and `apps` can permanently delete old reports and trim history and `schedule.log`.** Use `--skip clean.reports` to preserve them. `--only` alone still allows [automatic cleanup](configuration.md#automatic-report-cleanup). New reports and history entries are still written.
+**Before any cleanup prompt, even `check` and `apps` can permanently delete old reports and trim history and `schedule.log`.** Use `--skip clean.reports` to preserve them. `--only` alone still allows [automatic cleanup](configuration.md#automatic-report-cleanup). macup still attempts to write a new report and history entry.
 
-Checks can update local caches, query update services including app feeds, and briefly start configured Claude MCP servers. This also applies to scheduled checks. Set `skip = check.mcp` to exclude server checks. On startup, commands outside `storage` can migrate a legacy LaunchAgent.
+Checks can update local caches, query update services including app feeds, and start configured Claude MCP servers. This also applies to scheduled checks. Add `check.mcp` to `skip` to exclude server checks. On startup, commands outside `storage` can migrate a legacy LaunchAgent.
 
 **`clean` and `all` can permanently delete files without asking.** Both default to `safe` unless you change `--level` or `clean_level`. A single interactive choice can take effect as soon as you press Return. **`clean --pick` skips confirmation** even for aggressive and opt-in items. Check each action first. The summary counts direct deletions as freed. Shared blocks can make the actual gain smaller. Trashing leaves data on disk until the Trash is emptied. Stopping a program can lose unsaved work.
 
@@ -79,10 +79,10 @@ Claude Code worktrees (`<repo>/.claude/worktrees/<name>`) count as projects of t
 
 Run macup as yourself. Maintenance runs refuse `sudo`. Help, version and uninstall are exceptions to that startup check.
 
-1. **App Store updates** need your Mac password (`mas` requires it), and macup asks for it before installing them. It makes sudo forget the password right after them, so the updaters that run next cannot use it. A cask's own installer may also ask; that password is forgotten after `brew upgrade` too.
+1. **App Store updates** need administrator access through `mas`. If sudo needs a password, macup asks before installing updates and expires that sudo authorization afterward. A Homebrew cask installer may ask as well. macup expires authorization acquired during `brew upgrade`.
 2. **Picked system leftovers of deleted apps** ask for it once, show the exact commands first, and sudo forgets it right after.
 
-Scheduled and `--quiet` runs never ask.
+macup skips its own password prompts on scheduled and `--quiet` runs.
 
 ## Fixes are printed, never run
 

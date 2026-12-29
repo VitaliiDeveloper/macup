@@ -1,6 +1,6 @@
 # For scripts and other programs
 
-[← README](../README.md) · [Usage](usage.md) · [Live events](events.md)
+[Get started](index.md) · [Usage](usage.md) · [Live events](events.md)
 
 A program that shows macup's results its own way (a menu bar app, a GUI) needs no terminal output to parse.
 
@@ -12,7 +12,7 @@ A program that shows macup's results its own way (a menu bar app, a GUI) needs n
 
 **If nobody selected anything, skip the command.** Omitting `--pick` entirely can run ordinary cleanup. An empty value selects nothing. A trailing `--pick` also selects nothing on its own. If another option follows `--pick` directly, macup takes that option as a key.
 
-Both commands can [delete old reports and trim logs](configuration.md#automatic-report-cleanup) even with `--only`. Pass `--skip clean.reports` to both to keep previous entries. Each completed run still writes a report and appends to history.
+Both commands can [delete old reports and trim logs](configuration.md#automatic-report-cleanup) even with `--only`. Pass `--skip clean.reports` to both to keep previous entries. Completed runs still attempt to write a report and append to history.
 
 Add `--events` to either command to get [one JSON object per line](events.md) as the run progresses. If the stream ends without a terminal event, [check the previous run before retrying](events.md#when-the-stream-ends-early).
 
@@ -36,12 +36,12 @@ Leave self-update, self-uninstall and schedule installation to the owner of the 
 | `macup check --deep --json` | Adds [storage](#storage-results) to the check result |
 | `macup storage … --json` | One [standalone reply](#storage-results). No event stream |
 | `macup clean --pick key,… --json` | Acts on [current candidates](#cleanable-items) matching the keys, including opt-in and aggressive ones. Skips updates. Checks can run if you include them in `--only`. Returns the same object with [`outcomes`](#what-a-pick-returns) |
-| `macup all --json`, `update`, `clean` | **Can install updates or permanently delete files.** The same object after the run with an empty `cleanable` |
-| `macup apps --json` | The object of a check with nothing to clean, and `updates`: which apps that update themselves are behind (`items`, with `via`), which could not be compared (`not_compared`) and every app with its state (`apps`). The fields: [events.md](events.md#new-fields-of-the-result) |
+| `macup all --json`, `macup update --json`, `macup clean --json` | **Can install updates or permanently delete files.** The same object after the run with an empty `cleanable` |
+| `macup apps --json` | A check result with empty `cleanable` and an `updates` object. It lists outdated apps (`items`), apps it could not compare (`not_compared`) and an inventory (`apps`). [Update fields](events.md#new-fields-of-the-result) |
 | `macup tasks --json` | Every task: `id`, `group`, `default`, `on`, `text`; and the path of the config. With `--only`, `clean.reports` can show `on: false` while old reports still expire. Use `--skip clean.reports` to stop automatic cleanup |
-| `macup history --json` | The runs of `history.csv` as objects, with `trashed_kb`, `by` (`app`, `schedule`, `terminal`) and `report` |
+| `macup history --json` | A `runs` array with one object per record in `history.csv`, including `trashed_kb`, `by` (`app`, `schedule`, `terminal`) and `report` |
 | `macup reports --json` | `folder`, `count`, `kb`, and `reports`: each with `file`, `date`, `mode` and `kb` |
-| `macup check --json --events`, `macup clean --pick key,… --json --events` | One object per line as the run goes: `start`, `part`, `health`, `update`, `measuring`, `found`, `item`. Possible [terminal events](events.md#events-one-json-object-per-line) are `result` (the object below with `health`, `updates`, `unseen` and more detailed `outcomes`), `stopped` after SIGTERM (exit status 130) and `refused` when the run never began. The stream can end before a terminal event arrives. |
+| `macup check --json --events`, `macup clean --pick key,… --json --events` | One object per line as the run goes: `start`, `part`, `health`, `update`, `measuring`, `found`, `item`. Possible [terminal events](events.md#events-one-json-object-per-line) are `result` (the object below with `health`, `updates`, `unseen` and more detailed `outcomes`), `stopped` on cancellation (exit status 130) and `refused` before the run's tasks begin. The stream can end before a terminal event arrives. |
 
 ## The check object
 
@@ -49,14 +49,17 @@ Size fields ending in `_kb` count 1,024-byte units. The [storage fields](#storag
 
 | Field | What it holds |
 |---|---|
-| `free_kb`, `total_kb` | Disk space after the run |
+| `schema`, `version`, `mode`, `date`, `seconds` | Schema version, macup version, run mode, local end time (`YYYY-MM-DD HH:MM`) and elapsed whole seconds |
+| `free_kb`, `total_kb` | Free disk space measured after the tasks run and total capacity measured at startup |
 | `freed_kb`, `trashed_kb`, `stopped_programs` | What the run freed, moved to the Trash, stopped |
-| `could_free_kb`, `could_free_more_kb`, `to_trash_kb` | What a plain clean could delete; what more a higher level or a pick could; what a plain clean would move to the Trash. Busy items are left out |
+| `could_free_kb`, `could_free_more_kb`, `to_trash_kb` | Estimated size for cleanup at the selected level, extra items available at a higher level or by picking, and data cleanup at the selected level would move to the Trash. These are estimates, with known busy items left out of check results |
 | `updated`, `skipped_open` | What was updated; apps skipped because they were open |
-| `needs_attention` | Warnings from the health checks |
+| `needs_attention` | Warnings and failure messages from the run |
 | `failed_steps` | Number of failed steps, including incomplete deep scans and report or history writes |
-| `report` | The report's path, empty on write failure; `log` is the same path (the command output is at the end of the report) |
-| `items` | Every line of the run with its `section`, `kind` (`ok`, `info`, `warn`, `fail`), `text` and `details` |
+| `newer_macup` | Newer macup version, or an empty string if none was found or checked |
+| `report`, `log` | The same report path in both fields, empty on report write failure. The report includes the recorded command output |
+| `items` | Structured task messages with `section`, `kind` (`ok`, `info`, `warn`, `fail`), `text` and `details` |
+| `outcomes` | Results of attempted cleanup actions and unmatched picks. Plain JSON entries have `key` and `result`. [Events](events.md#new-fields-of-the-result) add detail |
 | `cleanable` | Every item that can be cleaned, [below](#cleanable-items) |
 
 ### Cleanable items
@@ -65,9 +68,9 @@ Size fields ending in `_kb` count 1,024-byte units. The [storage fields](#storag
 |---|---|
 | `key` | Pass it to `--pick` |
 | `task`, `level`, `kb`, `text` | Which task, which level, how big, what it is |
-| `opt_in` | Cleaned only when picked or enabled |
-| `in_clean` | A plain `macup clean` takes it |
-| `hidden` | Under 1 MB, so the terminal list leaves it out; it can still be picked |
+| `opt_in` | Outside automatic cleanup with the current settings. Some tasks can be enabled and others [require an individual pick](what-it-cleans.md#only-after-macup-check-never-with-enable) |
+| `in_clean` | The item qualifies for automatic cleanup at the selected level. Check `busy` separately |
+| `hidden` | The terminal list leaves the item out, typically because it measures less than 1 MiB. Its key can still be picked |
 | `busy` | In use right now: the cleanup skips it |
 | `action` | `delete`; `trash`: moved to the Trash, freed when you empty it; or `stop`: a program left running is stopped |
 

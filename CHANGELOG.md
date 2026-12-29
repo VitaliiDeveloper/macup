@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 3.8.1 — 2026-12-29
 
 - Run `macup docs` to open the [web guide](https://macup.pages.dev/) in your default browser. If the site is unreachable, macup opens its bundled copy with offline search and command copying. If the browser fails to launch, macup prints the URL or local path and returns the launcher's exit code.
+- See a sample check in the [quick start](https://macup.pages.dev/) and copy individual commands from the [command guide](https://macup.pages.dev/usage).
+- `macup storage ai --json` omits `known_host` for missing data folders.
 
 ## 3.8.0 — 2026-12-28
 

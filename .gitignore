@@ -4,3 +4,4 @@ review-*.diff
 /.build/
 /.swiftpm/
 /Sources/macup/Generated/
+/docs/superpowers/

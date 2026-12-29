@@ -26,11 +26,10 @@ Building needs Xcode 16 or later, or its Command Line Tools.
 
 Edit the Markdown in `docs/`. [Get started](index.md) is the home page. Keep relative links to other guides so they work on GitHub and in the built site. Add new guides to `mkdocs.yml`.
 
-From the repository root, build the Zensical site with [uv](https://docs.astral.sh/uv/). Only the documentation build needs these packages.
+Run the same checks as GitHub and Cloudflare Pages from the repository root. The script uses Python 3.13 in CI and installs Zensical in a virtual environment under `.build/`.
 
 ```bash
-uvx --python 3.13 zensical@0.1.8 build --strict
-uv run --python 3.13 tests/docs.py
+bash tools/build-docs.sh
 open .build/docs/index.html
 ```
 
@@ -38,9 +37,18 @@ The link check covers local files and heading anchors in the README, changelog, 
 
 ### Publish to Cloudflare Pages
 
-The Documentation workflow (`.github/workflows/docs.yml`) checks changes to the documentation, theme overrides, site configuration, link checker and workflow. Pull requests to `main` stop after validation. A push to `main` publishes the checked files from `.build/docs/` to [macup.pages.dev](https://macup.pages.dev/). A rerun stops before publishing if those inputs have since changed on `main`.
+GitHub Actions checks documentation pull requests to `main`. Cloudflare Pages builds the site directly from GitHub. Use the preview link on the pull request to check the site before merging. A matching push to `main` updates [macup.pages.dev](https://macup.pages.dev/).
 
-The `cloudflare-pages` GitHub environment allows only the `main` branch. It needs the `CLOUDFLARE_ACCOUNT_ID` variable and a `CLOUDFLARE_API_TOKEN` secret with [Cloudflare Pages Edit access](https://developers.cloudflare.com/pages/configuration/api/#get-an-api-token) for that account. Only the publish step receives the token. If authentication fails, correct the environment settings and rerun the failed deployment for the latest documentation change.
+In **Workers & Pages → macup → Settings → Build**, keep the repository root as the working directory and use these settings.
+
+| Setting | Value |
+| --- | --- |
+| Production branch | `main` with automatic deployments enabled |
+| Build command | `bash tools/build-docs.sh` |
+| Build output directory | `.build/docs` |
+| Include paths | `docs/*`, `overrides/*`, `mkdocs.yml`, `tools/build-docs.sh`, `tests/docs.py`, `README.md`, `CHANGELOG.md` |
+
+Keep the [build watch paths](https://developers.cloudflare.com/pages/configuration/build-watch-paths/) in sync with the inputs in `.github/workflows/docs.yml`. Cloudflare uses a single trailing `*` to include nested files. The workflow also checks changes to itself.
 
 ## Architecture
 

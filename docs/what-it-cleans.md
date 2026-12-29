@@ -1,14 +1,20 @@
 # What macup cleans
 
-[← README](../README.md) · [What it updates](updates.md) · [Checks](checks.md) · [Safety](safety.md) · [Usage](usage.md) · [Configuration](configuration.md)
+[Get started](index.md) · [What it updates](updates.md) · [Checks](checks.md) · [Safety](safety.md) · [Usage](usage.md) · [Configuration](configuration.md)
 
 Run `macup tasks` for every task id and whether it is on. Turn one off with `skip = clean.docker` in the config or `--skip clean.docker` for one run.
 
-What is cleaned is deleted, unless its row says the Trash. A cache folder under 5 MB is not offered.
+What is cleaned is deleted, unless its row says the Trash. Disk-space thresholds vary by task. Many cache cleaners require at least 5 MiB per folder or app cache group.
 
 ## Cleanup levels
 
-`clean` and `all` stop at `safe` unless you set `--level` or `clean_level`.
+`clean` and `all` can act **without a selection prompt**. They stop at `safe` unless you set `--level` or `clean_level`. Each level includes the previous ones.
+
+- **safe** clears rebuildable data and old files such as logs. Deletion can be permanent.
+- **standard** adds larger downloads such as Gradle caches. Allow time and network access for the next build.
+- **aggressive** adds data such as browser caches. Apps may sign you out.
+
+For a single item, [check the numbered list](first-check.md#choose-what-to-clean) instead of choosing a whole level. Some tasks are [off by default](#off-by-default). Others [require an individual choice](#only-after-macup-check-never-with-enable).
 
 ### 🟢 safe: rebuilds itself (the default)
 
@@ -50,7 +56,7 @@ What is cleaned is deleted, unless its row says the Trash. A cache folder under 
 | `clean.cargo` | Cargo registry and git downloads | cargo downloads them again | everything, while `cargo` or `rustc` runs |
 | `clean.jetbrains` | JetBrains IDE caches | The IDE indexes again | a cache the IDE has open |
 | `clean.docker` | Docker build cache and dangling images | The next build makes them again | volumes, images in use; nothing is cleaned unless Docker runs |
-| `clean.old_versions` | Older patch versions in nvm, fnm, Volta, rbenv, pyenv, mise and asdf | Only the newest patch of each version is needed | the newest patch of each version, [pinned versions](safety.md#pinned-versions), versions in use |
+| `clean.old_versions` | Older versions in nvm, fnm, Volta, rbenv, pyenv, mise and asdf | Version managers can reinstall them if needed | the newest version in each major or major.minor series, [pinned versions](safety.md#pinned-versions), versions in use |
 | `clean.playwright` | Playwright browsers no installed Playwright uses; older Puppeteer and Cypress builds | Every install of Playwright is listed in `~/Library/Caches/ms-playwright/.links`, with the builds it uses; the tool downloads the build a project asks for | the builds a live install uses; every Playwright build, while an install cannot be read (a disk that is not connected, a folder macOS asks before opening); the newest Puppeteer and Cypress build |
 
 ### 🔴 aggressive: apps may sign you out
@@ -59,22 +65,22 @@ What is cleaned is deleted, unless its row says the Trash. A cache folder under 
 |---|---|---|---|
 | `clean.browsers` | Browser caches: Chrome, Arc, Edge, Brave, Firefox, Opera, Vivaldi and other Chromium or Firefox-based browsers | The browser downloads pages again; some sites may sign you out | profiles, passwords and history are never touched; Safari's cache; everything, while the browser runs |
 
-## Every run
+## Automatic report cleanup
 
 | Task | What goes | Why it can go | What stays |
 |---|---|---|---|
 | `clean.reports` | Old reports, legacy logs and stale temp files. Trims history and `schedule.log` | [Automatic cleanup](configuration.md#automatic-report-cleanup) runs even with `check`, `apps` and `--only` | Up to `keep_reports` (20) reports within `keep_reports_days` (30). `--skip clean.reports` keeps older files too. New reports and history entries still accumulate |
 
-## Only when you pick them
+## Off by default
 
 These tasks are off by default. Pick them after `macup check`, or turn them on with `--enable` / `enable`. Automatic cleanup runs enabled tasks only when the cleanup level includes them. For example, enabling `clean.trash` at `aggressive` can permanently empty the Trash. An explicit [`--pick`](scripting.md#cleanable-items) can do this even at the default `safe` level.
 
 | Task | What goes | Level | Why it can go | What stays |
 |---|---|---|---|---|
 | `clean.sim_runtimes` | Simulator runtimes you no longer need | standard | Xcode downloads them again (Settings → Components) | a runtime a running simulator uses |
-| `clean.sim_erase` | The apps and data of a simulator (100 MB or more) | aggressive | The simulator stays and starts empty | running simulators |
-| `clean.sim_unused` | Simulators unused for `simulator_days` (30) | standard | Add them again in Xcode → Devices and Simulators | running simulators |
-| `clean.app_caches` | Other folders of 100 MB or more in `~/Library/Caches` | aggressive | Apps make their caches again; some may sign you out | macOS's own: `com.apple.*`, `CloudKit`, `FamilyCircle`, `familycircled`, `GameKit`, `GeoServices`, `PassKit` |
+| `clean.sim_erase` | The apps and data of a simulator (100 MiB or more) | aggressive | The simulator stays and starts empty | the list only includes simulators that were shut down when checked |
+| `clean.sim_unused` | Simulators unused for `simulator_days` (30) | standard | Add them again in Xcode → Devices and Simulators | the list only includes simulators that were shut down when checked |
+| `clean.app_caches` | Other folders of 100 MiB or more in `~/Library/Caches` | aggressive | Apps rebuild their caches and may sign you out | `com.apple.*`, `CloudKit`, `FamilyCircle`, `familycircled`, `GameKit`, `GeoServices`, `PassKit`, Adobe Camera Raw caches, `.ShipIt` folders and detected Python virtual environments |
 | `clean.stale_node_modules` | `node_modules` in projects untouched for `stale_project_days` (90) | standard | `npm install` brings them back | [the rules](safety.md#build-folders-in-projects) |
 | `clean.stale_artifacts` | Build folders in such projects: `Pods`, `.build`, `.dart_tool`, `.next`, Rust and Maven `target`, Gradle `build` | standard | The next build makes them again | [the rules](safety.md#build-folders-in-projects) |
 | `clean.docker_images` | Docker images no container uses | standard | docker pulls or builds them again | images a container uses |
@@ -84,7 +90,7 @@ These tasks are off by default. Pick them after `macup check`, or turn them on w
 
 ## Only after `macup check`, never with `enable`
 
-Each of these is taken only by its own number (leftovers, containers and worktrees also by a range of one, `2-2`). They go to the Trash, so you can put them back; programs left running are stopped.
+Choose each item by its number in Terminal or by its key with [`--pick`](scripting.md#cleanable-items). Leftovers, containers and worktrees also accept a range of one (`2-2`) in Terminal. Picked files go to the Trash, and picked programs are stopped.
 
 | Task | What goes | Why it can go | How it goes |
 |---|---|---|---|
@@ -96,7 +102,7 @@ Each of these is taken only by its own number (leftovers, containers and worktre
 | `clean.ai_chats_gone` | [Claude Code chats](#claude-code-chats) of folders that are gone (deleted worktrees, temporary folders, deleted projects), and session folders left without their chat | The folder the chat belongs to is gone | to the Trash; memory stays |
 | `clean.ai_chats_old` | [Claude Code chats](#claude-code-chats) older than `ai_chat_days` (14) that are archived in Claude.app or were never opened in it | Claude.app no longer shows them | to the Trash; memory stays |
 | `clean.ai_worktrees` | [Claude Code worktrees](#claude-code-worktrees-cleanai_worktrees) that are merged, clean and idle for 7 days | Their work is already in another branch | to the Trash; the branch stays |
-| `clean.stray_processes` | [Programs left running](#programs-left-running-cleanstray_processes) after what started them quit | Neither macOS nor an app looks after them | stopped, with everything they started |
+| `clean.stray_processes` | [Programs left running](#programs-left-running-cleanstray_processes) after what started them quit | Neither macOS nor an app looks after them | stopped along with their detected child processes |
 
 ### Leftovers of deleted apps
 
@@ -148,8 +154,8 @@ It is listed when its parent is gone, launchd adopted it, it has run for an hour
 - something that started one of these, an app or another user's process;
 - something in a terminal that is still open, or the program macup itself runs in.
 
-When you pick it, it is asked to quit and stopped after 5 seconds if it does not, with every process it started (named in the list, five names at most). The pid and start time it was listed with must still match, and each started process is stopped only while it has the start time the process table gives right before. When launchd's jobs cannot be read (`launchctl list`, `launchctl print gui/<uid>` and `launchctl print system`), or a row of the process table cannot, nothing in doubt is listed.
+When you pick it, macup asks it and its detected descendants to quit, then tries to stop those still running after 5 seconds. The list shows up to five descendant names. macup rechecks process IDs and start times before signaling. A descendant created after the final scan can keep running. When launchd's jobs cannot be read (`launchctl list`, `launchctl print gui/<uid>` and `launchctl print system`), or a row of the process table cannot, nothing in doubt is listed.
 
 ## Reported, never changed
 
-What macup only measures or reports is in [Checks](checks.md): [AI memory](checks.md#ai-memory) and [what is measured, never deleted](checks.md#measured-never-deleted).
+See [AI memory](checks.md#ai-memory) and [other measured data](checks.md#measured-never-deleted) in the checks reference.

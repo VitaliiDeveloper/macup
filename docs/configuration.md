@@ -1,8 +1,23 @@
 # Configuration
 
-[← README](../README.md) · [Usage](usage.md) · [What it cleans](what-it-cleans.md)
+[Get started](index.md) · [Usage](usage.md) · [What it cleans](what-it-cleans.md)
 
-`macup config` opens `~/.config/macup/config` in `$VISUAL` or `$EDITOR` (default: `nano`). Defaults:
+## Choose your settings
+
+Run `macup tasks` to see which tasks are enabled. A command-line option such as `--skip check.mcp` applies to one run. For a lasting change, run `macup config`. It opens `~/.config/macup/config` in `$VISUAL` or `$EDITOR` (default `nano`).
+
+If you keep projects in `~/Code` and `~/Work` and want to keep older reports and skip Claude server probes, edit the existing lines. Keep any other entries you still need.
+
+```ini
+project_dirs = ~/Code, ~/Work
+skip = check.mcp, clean.reports
+```
+
+In nano, press Control–O, Return, then Control–X to save and exit. Check the result with `macup tasks`. With automatic report cleanup off, [reports and history](#automatic-report-cleanup) can keep growing.
+
+To change the language, use `macup lang` and choose English, Ukrainian or Russian. For just one run, use a flag such as `macup --lang uk help`.
+
+## Defaults
 
 ```ini
 language = en                 # en, uk, ru (first run: your macOS language)
@@ -17,11 +32,11 @@ stale_project_days = 90       # a project is stale after this many days without 
 project_dirs = ~/Developer, ~/Projects, ~/Code, ~/dev, ~/src, ~/repos, ~/work
 dev_container_prefixes =      # bundle ids of your dev builds, e.g. dev.myapp
 keep_reports_days = 30        # delete macup reports older than this
-keep_reports = 20             # and never keep more than this many runs (one report file per run)
+keep_reports = 20             # keep up to this many eligible run reports
 step_timeout_minutes = 60     # stop an update or cleanup command that runs longer (App Store installs: four times as long)
 ```
 
-`project_dirs` is used by `--deep`, by stale `node_modules` and build folders, and to find version pins.
+`project_dirs` lists the parent folders of your projects, separated by commas. macup uses them in `--deep`, to find stale `node_modules` and other build folders, and to find version pins. macup skips your home folder itself.
 
 Environment variables: `MACUP_LANG` (language), `NO_COLOR` (plain output), `XDG_CONFIG_HOME` (config location).
 
@@ -47,20 +62,20 @@ What is inside goes. macOS keeps the empty folder and its `.com.apple.containerm
 
 | Path | Contents |
 |---|---|
-| `~/.local/bin/macup` | The binary |
+| `~/.local/bin/macup` | The installer’s default executable. Use `command -v macup` to find a Homebrew or custom installation |
 | `~/.config/macup/config` | Settings |
 | `~/Library/Logs/macup/` | One report per maintenance run (`.md`, including command output). `keep_reports_days` and `keep_reports` control automatic removal. **`macup reports clean` permanently deletes reports and old report logs.** Check the folder for private files left behind. The separate `schedule.log` holds scheduled output |
 | `~/Library/Application Support/macup/history.csv` | Run history for `macup history` |
 | `~/Library/Application Support/macup/storage-changes-v1.json` | [Change comparisons](storage.md#compare-two-scans) only. Up to 500 hashed identifiers and allocated byte counts |
 | `~/Library/Application Support/macup/review-v1.key` | Private key created by [review](storage.md#review-a-file). Keep it secret. Removing it invalidates existing tokens |
 | `~/Library/Caches/macup/` | The Homebrew cask catalog and the apps' update feeds, for the apps check |
-| `~/Library/LaunchAgents/com.vitaliideveloper.macup.plist` | The schedule, only after `macup schedule weekly` or `daily` |
+| `~/Library/LaunchAgents/com.vitaliideveloper.macup.plist` | The schedule, only after `macup schedule weekly` or `macup schedule daily` |
 
 If review reports `key_unavailable`, an interrupted older version may have left a short `review-v1.key`. Stop all macup runs. Only if you can verify that the path has no symbolic links and the key is your private, regular file with one hard link and fewer than 32 bytes, rename it to an unused backup name in the same folder. Keep the backup private. Review each selection again to create a new key and new tokens. If unsure, leave the file in place and get help.
 
 ## Automatic report cleanup
 
-At the start of `check`, `apps`, `update`, `clean` and `all`, macup permanently removes old reports and legacy report logs and clears stale temporary files from interrupted runs. This also happens with `--only` and on scheduled checks. When `schedule.log` exceeds 400 lines, macup keeps the last 200. When history exceeds 1,000 lines, it keeps the last 500 before adding the current run.
+At the start of `check`, `apps`, `update`, `clean` and `all`, macup can permanently remove old reports and legacy report logs and clear stale temporary files from interrupted runs. This also happens with `--only` and on scheduled checks. When `schedule.log` exceeds 400 lines, macup keeps the last 200. When history exceeds 1,000 lines, it keeps the last 500 before adding the current run.
 
 Automatic report removal and log or history trimming skip symbolic links anywhere below your home folder and files with more than one hard link. New reports and history entries can still be written through linked folders.
 

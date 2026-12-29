@@ -2,6 +2,7 @@ publish.sh
 .DS_Store
 review-*.diff
 /.build/
+/.wrangler/
 /.swiftpm/
 /Sources/macup/Generated/
 /docs/superpowers/

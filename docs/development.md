@@ -1,6 +1,6 @@
 # Development
 
-[← README](../README.md) · [Release notes](../CHANGELOG.md) · [Port from bash](swift-port-plan.md)
+[Get started](index.md) · [Release notes](https://github.com/VitaliiDeveloper/macup/blob/main/CHANGELOG.md) · [Port from bash](https://github.com/VitaliiDeveloper/macup/blob/main/docs/swift-port-plan.md)
 
 ## Build and test
 
@@ -21,6 +21,26 @@ tests/run.sh
 - `tests/run.sh` runs the suite on `.build/debug/macup`, or on `MACUP_BIN`.
 
 Building needs Xcode 16 or later, or its Command Line Tools.
+
+## Documentation site
+
+Edit the Markdown in `docs/`. [Get started](index.md) is the home page. Keep relative links to other guides so they work on GitHub and in the built site. Add new guides to `mkdocs.yml`.
+
+From the repository root, build the Zensical site with [uv](https://docs.astral.sh/uv/). Only the documentation build needs these packages.
+
+```bash
+uvx --python 3.13 zensical@0.1.8 build --strict
+uv run --python 3.13 tests/docs.py
+open .build/docs/index.html
+```
+
+The link check covers local files and heading anchors in the README, changelog, Markdown guides and generated HTML. Keep generated files out of Git.
+
+### Publish to Cloudflare Pages
+
+The Documentation workflow (`.github/workflows/docs.yml`) checks changes to the documentation, theme overrides, site configuration, link checker and workflow. Pull requests to `main` stop after validation. A push to `main` publishes the checked files from `.build/docs/` to [macup.pages.dev](https://macup.pages.dev/). A rerun stops before publishing if those inputs have since changed on `main`.
+
+The `cloudflare-pages` GitHub environment allows only the `main` branch. It needs the `CLOUDFLARE_ACCOUNT_ID` variable and a `CLOUDFLARE_API_TOKEN` secret with [Cloudflare Pages Edit access](https://developers.cloudflare.com/pages/configuration/api/#get-an-api-token) for that account. Only the publish step receives the token. If authentication fails, correct the environment settings and rerun the failed deployment for the latest documentation change.
 
 ## Architecture
 
@@ -84,9 +104,9 @@ These commands leave the files being measured alone. The check writes a report a
 - Verify a release archive with `gh attestation verify ARCHIVE --repo VitaliiDeveloper/macup` for releases built with attestations.
 - The [tap workflow](https://github.com/VitaliiDeveloper/homebrew-macup/actions/workflows/update.yml) independently detects new stable releases twice an hour. It verifies the tag-bound attestation, Apple signature and archive checksum, tests both upgrade and installation, then updates the tap. Its manual trigger also tests the current release. No tap credentials are stored in macup.
 - For manual recovery, `tools/bump-formula.sh X.Y.Z [TAP_DIR]` points the Homebrew tap's `Formula/macup.rb` at that archive (URL and SHA-256, once the asset exists), shows the diff and prints the commit and push commands; `--commit` commits in the tap, nothing is ever pushed. The tap defaults to `~/Documents/Work-Projects/homebrew-macup`.
-- `tools/screenshots.sh` rebuilds macup and writes `check.svg`, `summary.svg` and `menu.svg` in `docs/images` using a fake home and simulated sizes. The README’s `guide-*.svg` files are separately wrapped excerpts. Check their text against sanitized terminal captures with `tools/screenshots/ansi2svg.py` and verify readability at phone width.
+- `tools/screenshots.sh` rebuilds macup and writes `check.svg`, `summary.svg` and `menu.svg` in `docs/images` using a fake home and simulated sizes. The README’s `preview.svg` and the [walkthrough’s](first-check.md) `guide-*.svg` files are separate excerpts. Check their text against sanitized terminal captures with `tools/screenshots/ansi2svg.py` and verify readability at phone width.
 
-Release notes are in [CHANGELOG.md](../CHANGELOG.md); the history of the port from bash is in [swift-port-plan.md](swift-port-plan.md).
+Release notes are in [CHANGELOG.md](https://github.com/VitaliiDeveloper/macup/blob/main/CHANGELOG.md); the history of the port from bash is in [swift-port-plan.md](https://github.com/VitaliiDeveloper/macup/blob/main/docs/swift-port-plan.md).
 
 ### One-time Apple setup
 

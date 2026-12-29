@@ -1,10 +1,12 @@
 # What macup updates
 
-[← README](../README.md) · [What it cleans](what-it-cleans.md) · [Checks](checks.md) · [Safety](safety.md)
+[Get started](index.md) · [What it cleans](what-it-cleans.md) · [Checks](checks.md) · [Safety](safety.md)
 
-`macup update` and `macup all` update every tool below that you have. Tools you don't have are skipped. Each task has an id: turn one off with `skip = update.brew` in the config or `--skip update.brew` for one run. `update.gem` is the only one that is off until you turn it on.
+To see [available updates](#what-macup-check-shows) before installing anything, [run a check](first-check.md). For apps outside Homebrew and the App Store, `macup apps --skip clean.reports` checks update feeds and catalogs. Use [`macup storage apps`](storage.md#inspect-installed-apps) for a local inventory of installed apps and related data paths.
 
-A command that runs longer than `step_timeout_minutes` (60) is stopped, and the run goes on; an App Store install gets four times as long.
+**`macup update` installs updates.** `macup all` also runs cleanup and can permanently delete files. Review [what runs automatically](safety.md#before-a-check) first. Both skip missing tools. To skip Homebrew updates, add `update.brew` to `skip` in the config or use `--skip update.brew` for one run. `update.gem` is off by default.
+
+Update steps have a time limit of `step_timeout_minutes` (60 minutes by default). Each App Store upgrade gets four times as long. A timed-out step is stopped and the run continues. Some status queries have separate time limits.
 
 macOS updates are reported, never installed ([`check.macos_updates`](checks.md#updates-and-versions)).
 
@@ -12,18 +14,18 @@ macOS updates are reported, never installed ([`check.macos_updates`](checks.md#u
 
 | Task | Updates | Runs | Skipped when |
 |---|---|---|---|
-| `update.brew` | Homebrew formulae and casks | `brew update`, then `brew upgrade` | no `brew`. Casks that update themselves are listed, not upgraded |
-| `update.mas` | App Store apps | `mas upgrade <id>` for each outdated app | no [`mas`](https://github.com/mas-cli/mas), or no Mac password: it is asked once, in a terminal, and [forgotten right after](safety.md#administrator-privileges) |
+| `update.brew` | Homebrew formulae and casks | `brew update`, then `brew upgrade` if packages are outdated | no `brew`. Self-updating casks that Homebrew leaves out are listed separately |
+| `update.mas` | App Store apps | `mas upgrade <id>` for each outdated app | no [`mas`](https://github.com/mas-cli/mas), or no `sudo` authorization. If needed, macup asks for your Mac password in an interactive terminal and [invalidates the authorization afterward](safety.md#administrator-privileges) |
 | `update.apps` | Apps outside Homebrew and the App Store that update themselves (OBS, VS Code, Postman, …) | nothing: [their own update feeds and the Homebrew cask catalog](#apps-that-update-themselves) say which are behind, to open or restart | no `curl`, or no source can be read. Apps Homebrew installed and App Store apps are left to their own steps |
 
 If `brew update` fails, macup records the error, runs `brew outdated` and still tries `brew upgrade` if outdated packages are found. The run exits with status 3 even if the upgrade succeeds.
 
 ### Apps that update themselves
 
-`macup apps` shows only these, with the reason for each app it cannot compare; `macup check` only counts those, their names and the reasons are in its report. Both only look. An app gets its answer from the first of these that has one:
+`macup apps` shows why each app could not be compared. `macup check` puts the count in the terminal and the names and reasons in its report. Neither command installs app updates. An app gets its answer from the first source that has one.
 
-1. **Its Sparkle feed** (`SUFeedURL`). Versions for another macOS, another chip or Windows are skipped, and so are betas, unless the installed build is one: then the next beta counts.
-2. **Its `app-update.yml`** (Electron): `latest-mac.yml` on the developer's server, or in the latest GitHub release. Other services (Amazon S3, …) are not read.
+1. **Its Sparkle feed** (`SUFeedURL`). macup checks the supported macOS version and skips Windows updates and ARM-only updates on Intel. It uses the default channel and, if the installed build matches an entry in the feed, that entry's channel too.
+2. **Its `app-update.yml`** (Electron). macup reads `latest-mac.yml` or the configured channel's `*-mac.yml` from the developer's server or the latest GitHub release. Other providers, such as Amazon S3, are skipped.
 3. **The Homebrew cask catalog**, by the app's name, by the cask's name together with the bundle id, or by the one app a `.pkg` cask puts into `/Applications` (Zoom; only when both versions begin with the same number, as a package may be numbered on its own). A version the app's Sparkle feed has only for another macOS or chip is not taken from here either.
 
 - **What goes out:** requests to the addresses the apps themselves name, only over https; an `http` feed is skipped. Feeds are kept for 3 hours in `~/Library/Caches/macup/feeds`. After three servers that do not answer in time, the run asks no more of them.
@@ -93,7 +95,7 @@ If `brew update` fails, macup records the error, runs `brew outdated` and still 
 `macup check` installs nothing. It asks:
 
 - Homebrew what is outdated (`brew outdated`), without `brew update`, and says when its package list is more than a day old;
-- npm what is outdated globally (`npm outdated -g`);
+- npm what is outdated globally (`npm outdated -g --json`);
 - the App Store (`mas outdated`);
 - Grok whether a newer version is out;
 - the update feeds of apps outside Homebrew and the App Store, and the Homebrew cask catalog ([how](#apps-that-update-themselves));

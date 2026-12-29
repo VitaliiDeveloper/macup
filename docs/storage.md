@@ -1,6 +1,6 @@
 # Inspect storage
 
-[Usage](usage.md) · [Safety](safety.md) · [JSON fields](scripting.md#storage-results) · [Recovery](#recover-a-move)
+[Get started](index.md) · [Usage](usage.md) · [Safety](safety.md) · [JSON fields](scripting.md#storage-results) · [Recovery](#recover-a-move)
 
 Start with one local folder. Run this as yourself in Terminal.
 
@@ -42,7 +42,7 @@ macup storage scan "$HOME/Downloads" --exclude-dir "$HOME/Downloads/Private"
 
 - Repeat `--exclude-dir` for more existing, accessible directories. Duplicates are OK. Excluding the scan root or its parent gives an empty successful scan. A sibling named Private2 stays in scope.
 - Use quoted absolute paths with the actual spelling on disk, including case and Unicode. Avoid links, extra slashes, `.` and `..`. Use `/private/tmp` instead of the `/tmp` symlink. An alias can fail even if Finder opens it. An invalid exclusion stops the command before scanning.
-- The same option works with `duplicates`, `ai`, personal `review` and a [deep check](#add-a-scan-to-a-check). **Repeat your exclusions on each request.** They do not hide paths from other checks, app inventory or cleanup. Use [task filters](usage.md#options) separately. A maintenance run accepts exclusions only with a deep check, never with an update, cleanup or pick.
+- The same option works with `duplicates`, `ai`, personal `review` and a [deep check](#add-a-scan-to-a-check). **Repeat your exclusions on each request.** They do not hide paths from other checks, app inventory or cleanup. Use [task filters](usage.md#options) separately. Maintenance runs accept exclusions only with a deep check. Omit `--yes` and `--pick`.
 
 The scanner stays on the selected local volume. It skips symbolic links, other mounted volumes, special files, cloud placeholders flagged as dataless and names ending in lowercase `.icloud`. Locally downloaded cloud files can still appear. Changes to synced files may reach other devices.
 
@@ -52,7 +52,7 @@ Text and [JSON](scripting.md#storage-results) flag skipped packages and cloud it
 
 **Folder not found or not accessible?** Check the exact spelling, capitalization and permissions. Use a local folder with no symbolic links in its path. If macup cannot open the folder, it exits with code 3 and omits totals in text.
 
-**Check for partial results.** macOS may ask for folder access. Denied access inside the folder, a changed tree or a timeout can leave some sizes unknown (exit 3). Measured entries can still appear. An incomplete list cannot establish that a folder is empty. Close writers and retry if appropriate. Press Control–C to interrupt (130). Ordinary storage scans have no overall time limit. A pending read can delay cancellation. There is no snapshot.
+**Check for partial results.** macOS may ask for folder access. Denied access inside the folder or a changed tree can leave some sizes unknown (exit 3). Measured entries can still appear. An incomplete list cannot establish that a folder is empty. Close writers and retry if appropriate. Press Control–C to interrupt (130). Standalone scans have no overall time limit. A pending read can delay cancellation. There is no snapshot.
 
 ## Inspect AI storage
 
@@ -125,7 +125,7 @@ macup check --deep --skip check.mcp,clean.reports
 
 The check still queries update services, can refresh local caches, writes a new report that can contain file names, and appends a history entry. See [network access and local writes](safety.md#before-a-check).
 
-**At `Clean now?`, leave the line empty and press Return to skip the listed items.** Storage results never create cleanup keys. Other tasks can still offer items independently.
+**If `Clean now?` appears, leave the line empty and press Return to skip the listed items.** Storage results never create cleanup keys. Other tasks can still offer items independently.
 
 `macup deep` and `macup --deep` also start a deep check. `-n` and `--dry-run` are aliases for `check`. Combining `--deep` with `update`, `clean` or `all` **still runs the requested updates or cleanup** and does not allow exclusions.
 
@@ -133,13 +133,13 @@ The check still queries update services, can refresh local caches, writes a new 
 
 | Group | Deep results |
 | --- | --- |
-| `home` | Largest 12 direct entries, including single-dot hidden names |
+| `home` | Largest 12 direct entries, including hidden names that begin with one dot |
 | `application_support` | Largest 10 non-hidden direct entries in `~/Library/Application Support` |
 | `old_downloads` | Same age rule as above. Text shows count and size, JSON includes all matches |
 | `large_files` | First 10 matches over 1 GiB anywhere in Downloads, in traversal order. Larger files can appear later and be omitted |
 | `project_artifacts` | Largest 8 outer build folders under [project_dirs](configuration.md), including configured roots outside home |
 
-Rankings and displayed sizes use allocation. The deep text rounds up to whole KiB first and displays decimal KB, MB or GB. The “1 GB” heading uses the 1 GiB file length test. Totals precede display limits. Build folders include `node_modules`, `Pods`, `.build`, `.dart_tool`, `DerivedData`, `.next`, `.venv`, Rust or Maven `target` and Gradle `build`. macup checks the root itself and up to six levels below it. Nested artifacts contribute to their outer folder. Missing default project roots are normal.
+Size-ranked groups and displayed sizes use allocation. The deep text rounds up to whole KiB first and displays decimal KB, MB or GB. The “1 GB” heading uses the 1 GiB file length test. Totals precede display limits. Build folders include `node_modules`, `Pods`, `.build`, `.dart_tool`, `DerivedData`, `.next`, `.venv`, Rust or Maven `target` and Gradle `build`. macup checks the root itself and up to six levels below it. Nested artifacts contribute to their outer folder. Missing default project roots are normal.
 
 A partial deep scan adds one failed step and exits 3. Check `incomplete` on the [JSON report and each group](scripting.md#storage-results). With the default project folders, a blocked folder under `~/Library/Caches` affects only `home`. A problem in Downloads also affects both Downloads groups. A separate project folder can affect just `project_artifacts`. A blocked parent or a timeout can leave several groups incomplete.
 
@@ -167,7 +167,7 @@ Each token can use up to half of the Mac’s command-line limit in bytes (`getco
 macup storage apps
 ```
 
-This reads app metadata, related Library locations, service definitions and the running process list. It lists apps directly in `/Applications` and `~/Applications` or up to two folders below them (levels 1 through 3). `macup apps` separately checks for updates over the network. `macup uninstall` removes macup itself.
+This reads app metadata, related Library locations, service definitions and the running process list. It lists apps directly in `/Applications` and `~/Applications` or up to two folders below them (levels 1 through 3). To measure a related data folder, use `macup storage scan`. `macup apps` separately checks for updates over the network. `macup uninstall` removes macup itself.
 
 **Few apps qualify for a move to the Trash.** The inventory accepts relative framework links such as `Helpers` and `XPCServices` when they resolve inside the same app. Even a common link such as `Versions/Current` still disqualifies that app from a move.
 

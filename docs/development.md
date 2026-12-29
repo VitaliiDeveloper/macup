@@ -48,7 +48,7 @@ In **Workers & Pages → macup → Settings → Build**, keep the repository roo
 | Build output directory | `.build/docs` |
 | Include paths | `docs/*`, `overrides/*`, `mkdocs.yml`, `tools/build-docs.sh`, `tests/docs.py`, `README.md`, `CHANGELOG.md` |
 
-Keep the [build watch paths](https://developers.cloudflare.com/pages/configuration/build-watch-paths/) in sync with the inputs in `.github/workflows/docs.yml`. Cloudflare uses a single trailing `*` to include nested files. The workflow also checks changes to itself.
+Cloudflare [build watch paths](https://developers.cloudflare.com/pages/configuration/build-watch-paths/) use a single trailing `*` to include nested files. The GitHub workflow also checks changes to itself and to `install.sh` and `LICENSE`, which the README links to. Changes to those three files alone do not trigger a Pages build.
 
 ## Architecture
 

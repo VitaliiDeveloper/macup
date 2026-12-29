@@ -9,6 +9,8 @@ on:
       - 'mkdocs.yml'
       - 'README.md'
       - 'CHANGELOG.md'
+      - 'install.sh'
+      - 'LICENSE'
       - 'tests/docs.py'
       - 'tools/build-docs.sh'
       - '.github/workflows/docs.yml'

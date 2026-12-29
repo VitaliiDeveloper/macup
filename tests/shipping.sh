@@ -46,7 +46,7 @@ release_asset(){
 # --- tools/bump-formula.sh: the formula points at the release asset, only once it exists and matches its SHA-256
 tap="$work/tap"; mkdir -p "$tap/Formula" "$FAKE_REMOTE"
 formula(){ # DEPENDS_ON [URL SHA256]: a formula shaped like the tap's
-  printf 'class Macup < Formula\n  url "%s"\n  sha256 "%s"\n  license "MIT"\n\n%s  def install\n    bin.install "macup"\n  end\nend\n' \
+  printf 'class Macup < Formula\n  url "%s"\n  sha256 "%s"\n  license "FSL-1.1-MIT"\n\n%s  def install\n    bin.install "macup"\n  end\nend\n' \
     "${2:-https://example.com/old.tar.gz}" "${3:-$(printf '%064d' 0)}" "${1:+  $1$'\n\n'}" >"$tap/Formula/macup.rb"
 }
 formula 'depends_on :macos'
@@ -65,7 +65,7 @@ out=$(bump 9.9 "$tap"); rc=$?
 out=$(bump 9.9.9 "$tap"); rc=$?
 [ $rc = 1 ] && grep -q 'no release asset at .*: wait for the release workflow' <<<"$out" && unchanged \
   && pass "bump-formula: no release asset yet, the formula stays" || fail "bump-formula before the asset (rc=$rc): $out"
-printf 'fake binary\n' >"$work/macup"; release_asset 9.9.9 "$work/macup"; good_sum=$(cat "$published"); rm "$published"
+printf 'fake binary\n' >"$work/macup"; release_asset 9.9.9 "$work/macup" LICENSE; good_sum=$(cat "$published"); rm "$published"
 out=$(bump 9.9.9 "$tap"); rc=$?
 [ $rc = 1 ] && grep -q 'no published SHA-256' <<<"$out" && unchanged && pass "bump-formula: the asset without its SHA-256 yet (uploads are one by one), the formula stays" || fail "bump-formula without the .sha256 (rc=$rc): $out"
 echo "$(printf '%064d' 1)  macup-9.9.9-macos-universal.tar.gz" >"$published"
@@ -74,9 +74,11 @@ out=$(bump 9.9.9 "$tap"); rc=$?
   && pass "bump-formula: an asset that does not match its published SHA-256 is refused" || fail "bump-formula checksum (rc=$rc): $out"
 echo "$good_sum" >"$published"
 out=$(bump 9.9.9 "$tap"); rc=$?
+grep -qxF '  license :cannot_represent # Macup Community License 1.0' "$tap/Formula/macup.rb" \
+  && pass "bump-formula: the archive's Community License replaces FSL" || fail "bump-formula: wrong license"
 [ $rc = 0 ] && grep -qxF "  url \"$asset_url\"" "$tap/Formula/macup.rb" && grep -qx "  sha256 \"${good_sum%% *}\"" "$tap/Formula/macup.rb" \
   && grep -qx '  depends_on macos: :ventura' "$tap/Formula/macup.rb" && ! grep -qx '  depends_on :macos' "$tap/Formula/macup.rb" \
-  && [ "$(git -C "$tap" diff --numstat | awk '{print $1+$2}')" = 6 ] && grep -q "^+  sha256 \"${good_sum%% *}\"" <<<"$out" && grep -qx '+  depends_on macos: :ventura' <<<"$out" \
+  && [ "$(git -C "$tap" diff --numstat | awk '{print $1+$2}')" = 8 ] && grep -q "^+  sha256 \"${good_sum%% *}\"" <<<"$out" && grep -qx '+  depends_on macos: :ventura' <<<"$out" \
   && grep -q 'commit -m "macup 9.9.9"' <<<"$out" && [ "$(git -C "$tap" rev-list --count HEAD)" = 1 ] && ! grep -qE '^git (-C [^ ]+ )?(commit|push)' "$FAKE_REMOTE/git.log" \
   && [ "$(cat "$FAKE_REMOTE/curl.log")" = "$asset_url"$'\n'"$asset_url.sha256" ] \
   && pass "bump-formula: url and sha256 of the release asset, depends_on :macos becomes macOS 13, the diff shown, nothing committed" || { fail "bump-formula edit (rc=$rc): $out"; cat "$tap/Formula/macup.rb"; }
@@ -88,7 +90,13 @@ git -C "$tap" checkout -q -- Formula/macup.rb
 out=$(bump --commit 9.9.9 "$tap"); rc=$?
 [ $rc = 0 ] && [ "$(git -C "$tap" log -1 --format=%s)" = "macup 9.9.9" ] && [ -z "$(git -C "$tap" status --porcelain)" ] && ! grep -qE '^git (-C [^ ]+ )?push' "$FAKE_REMOTE/git.log" \
   && pass "bump-formula --commit: committed, never pushed" || fail "bump-formula --commit (rc=$rc): $out"
-formula "" "$asset_url" "${good_sum%% *}"; formula_before=$(cat "$tap/Formula/macup.rb")
+printf 'Unknown license\n' >"$work/LICENSE"; release_asset 9.9.9 "$work/macup" "$work/LICENSE"
+before=$(cat "$tap/Formula/macup.rb")
+out=$(bump 9.9.9 "$tap"); rc=$?
+[ $rc = 1 ] && grep -q 'unknown release license' <<<"$out" && unchanged \
+  && pass "bump-formula: an unknown license leaves the formula alone" || fail "bump-formula: unknown license (rc=$rc): $out"
+printf '# Functional Source License, Version 1.1, MIT Future License\n' >"$work/LICENSE"; release_asset 9.9.9 "$work/macup" "$work/LICENSE"
+formula "" "$asset_url" "$(awk '{print $1}' "$published")"; formula_before=$(cat "$tap/Formula/macup.rb")
 git -C "$tap" -c user.name=test -c user.email=test@example.com commit -qam "no depends_on"
 out=$(bump 9.9.9 "$tap"); rc=$?
 [ $rc = 0 ] && [ "$(cat "$tap/Formula/macup.rb")" = "${formula_before/$'\n\n'  def install/$'\n\n'  depends_on macos: :ventura$'\n\n'  def install}" ] && grep -qx '+  depends_on macos: :ventura' <<<"$out" \
@@ -101,7 +109,7 @@ printf 'class Macup < Formula\n  url "x"\n  sha256 "y"\nend\n' >"$tap/Formula/ma
 out=$(bump 9.9.9 "$tap"); rc=$?
 [ $rc = 1 ] && grep -q 'found no place for "depends_on macos: :ventura"' <<<"$out" && unchanged && [ ! -s "$FAKE_REMOTE/curl.log" ] \
   && pass "bump-formula: a formula with no place for the macOS limit stops it before any download" || fail "bump-formula, no place (rc=$rc): $out"
-printf 'class Macup < Formula\n  url "x"\n  sha256 "y"\n\n  depends_on "z"\n  depends_on :macos\nend\n' >"$tap/Formula/macup.rb"
+printf 'class Macup < Formula\n  url "x"\n  sha256 "y"\n  license "MIT"\n\n  depends_on "z"\n  depends_on :macos\nend\n' >"$tap/Formula/macup.rb"
 out=$(bump 9.9.9 "$tap"); rc=$?
 [ $rc = 0 ] && [ "$(sed -n '/depends_on/p' "$tap/Formula/macup.rb")" = '  depends_on macos: :ventura'$'\n''  depends_on "z"' ] \
   && pass "bump-formula: depends_on :macos after another depends_on is replaced, not kept beside the limit" || { fail "bump-formula, later :macos (rc=$rc): $out"; cat "$tap/Formula/macup.rb"; }

@@ -2,7 +2,7 @@
 
 [Get started](index.md) · [Usage](usage.md) · [Live events](events.md)
 
-A program that shows macup's results its own way (a menu bar app, a GUI) needs no terminal output to parse.
+Private scripts and interfaces can use JSON and live events within your [licensed use](install.md#license). Under the Community License, distributing macup or offering others a GUI, plugin, API or hosted service built on it requires [separate written permission](mailto:lavreniuk.vitalii@gmail.com), even if users install the CLI themselves.
 
 ## The flow
 
@@ -18,7 +18,7 @@ Add `--events` to either command to get [one JSON object per line](events.md) as
 
 ## Invoking a bundled executable
 
-For a host app, use the absolute path to the executable inside the bundle. Pass arguments separately. Keep the user's valid absolute `HOME`, set `MACUP_BY=app` for history, disconnect stdin and read stdout and stderr separately without a terminal. A minimal system `PATH` is enough to start. macup normally adds common tool directories. Installed tools, permissions and [network access](safety.md) affect coverage.
+If you have permission to bundle macup, use the absolute path to the executable inside the bundle. Pass arguments separately. Keep the user's valid absolute `HOME`, set `MACUP_BY=app` for history, disconnect stdin and read stdout and stderr separately without a terminal. A minimal system `PATH` is enough to start. macup normally adds common tool directories. Installed tools, permissions and [network access](safety.md) affect coverage.
 
 Use this invocation set for an integration.
 

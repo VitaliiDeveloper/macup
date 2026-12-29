@@ -12,6 +12,8 @@ In this [example check](docs/first-check.md), **Could free** is an estimate. Pre
 
 ## Install macup
 
+The CLI is [free for personal use and teams of up to 3 people](#license) maintaining their own Macs. Larger organizations and anyone servicing clients’ Macs need a paid business license.
+
 You need **Apple silicon (M1 or newer) and macOS 13 Ventura or later**. Press Command–Space, type **Terminal** and press Return. Run macup as yourself, without `sudo`.
 
 **With Homebrew**
@@ -85,7 +87,20 @@ Control–C leaves earlier changes in place. [Check the result](docs/first-check
 
 ## License
 
-[FSL-1.1-MIT](LICENSE) (Functional Source License) allows use, modification and sharing for its permitted purposes. It restricts competing uses and grants MIT terms for each version two years after release. Versions through 3.2.0 were released under MIT.
+The [Macup Community License 1.0](LICENSE) covers the CLI and its engine. You can read the source and [contribute changes](docs/development.md). The following terms apply to versions distributed with this license.
+
+| How you use macup | What you need |
+| --- | --- |
+| Maintain your own Mac, including one you use for freelance work | Free for individuals, with no revenue limit |
+| Maintain Macs for internal use, including personal Macs used for work | Free for up to 3 people. Count the whole organization, including contractors and affiliates, even if only one person runs macup. From 4 people, get a paid business license before use. |
+| Service clients’ Macs or run checks for clients, even without charging | A paid business license before use, regardless of team size |
+| Redistribute, resell or bundle macup, or offer others a GUI, API or service built on it | Separate written permission, even with a business license or a separately installed CLI |
+
+Private scripts and interfaces are allowed within your licensed use. You may share or sell the reports you generate. [Contact Vitalii Lavreniuk](mailto:lavreniuk.vitalii@gmail.com) for business licensing or other permissions.
+
+**Macup Desktop** is a separate paid application. Its license covers the engine bundled with the app when used through Desktop. Standalone CLI use is licensed separately.
+
+Earlier grants still apply. Versions through [3.2.0](https://github.com/VitaliiDeveloper/macup/blob/v3.2.0/LICENSE) remain under MIT. Releases under [FSL-1.1-MIT](https://github.com/VitaliiDeveloper/macup/blob/v3.3.0/LICENSE) retain their MIT grant after two years per version. The Community License has no automatic switch to MIT.
 
 ## Author
 

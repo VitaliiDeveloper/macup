@@ -2,6 +2,10 @@
 
 ## 3.8.1 — 2026-12-29
 
+**License change.** Before upgrading, review the [Macup Community License 1.0](https://github.com/VitaliiDeveloper/macup/blob/v3.8.1/LICENSE). Individuals and teams of up to 3 people can maintain their own Macs for free. Larger organizations and anyone servicing clients’ Macs need a [paid business license](mailto:lavreniuk.vitalii@gmail.com). Redistribution and offering third-party products built on macup require separate written permission.
+
+This release has no automatic switch to MIT. Versions through 3.2.0 remain under MIT. Releases 3.3.0 through 3.8.0 retain their FSL-1.1-MIT terms, including MIT rights after two years per version.
+
 - Run `macup docs` to open the [web guide](https://macup.pages.dev/) in your default browser. If the site is unreachable, macup opens its bundled copy with offline search and command copying. If the browser fails to launch, macup prints the URL or local path and returns the launcher's exit code.
 - See a sample check in the [quick start](https://macup.pages.dev/) and copy individual commands from the [command guide](https://macup.pages.dev/usage).
 - `macup storage ai --json` omits `known_host` for missing data folders.

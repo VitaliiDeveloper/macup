@@ -2,6 +2,14 @@
 
 [Get started](index.md) · [Usage](usage.md) · [Configuration](configuration.md)
 
+## License
+
+Check the `LICENSE` file in the [release archive](https://github.com/VitaliiDeveloper/macup/releases) before installing or upgrading. Earlier versions keep their original terms.
+
+Under the [Macup Community License 1.0](https://github.com/VitaliiDeveloper/macup/blob/main/LICENSE), individuals and organizations of up to 3 people can maintain their own Macs for free. Count everyone across the organization and its affiliates, including contractors. Larger organizations and anyone using macup to service clients’ Macs need a [paid business license](mailto:lavreniuk.vitalii@gmail.com) before use. Working on a client project on your own Mac is fine.
+
+Macup Desktop has its own paid license. It covers the bundled engine when used through Desktop. Installing the CLI does not license Desktop.
+
 ## Requirements
 
 - **Apple silicon (M1 or newer) and macOS 13 Ventura or later.** Starting with macup 3.8.0, Intel Macs are unsupported. The download stays universal for compatibility with existing installers and updaters.

@@ -1,12 +1,12 @@
 #!/bin/bash
-# macup — the bootstrap that moves a 2.9 install onto the 3.0 binary. https://github.com/VitaliiDeveloper/macup · FSL-1.1-MIT License
+# macup — the bootstrap that moves a 2.9 install onto the 3.0 binary. https://github.com/VitaliiDeveloper/macup · Macup Community License 1.0
 #
 # A 2.9 copy updates itself from main/macup: it reads MACUP_VERSION below, installs this file over itself and checks it with
 # bash -n, nothing more. The next run lands here: this downloads the release binary, checks it, replaces itself with it by
 # rename, points the schedule at it and runs the command that was asked for. A Mac older than macOS 13, where the binary
 # cannot start, gets the last 2.9 script instead. Until the binary is published, a run uses the last 2.9 from a temporary
 # copy and replaces nothing.
-MACUP_VERSION="3.8.0"
+MACUP_VERSION="3.8.1"
 LEGACY_VERSION="2.9.2"   # the last 2.9.x, for Macs older than macOS 13
 
 REPO="${MACUP_REPO:-VitaliiDeveloper/macup}"

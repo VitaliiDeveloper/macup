@@ -8,6 +8,8 @@ In this [sample check](first-check.md), **Could free** estimates a saving of 17.
 
 ## Install and verify
 
+The CLI is free for individuals and teams of up to 3 people maintaining their own Macs. [Check the license before installing](install.md#license), especially if you provide services to clients.
+
 **Apple silicon (M1 or newer) · macOS 13 Ventura or later**
 
 Open Terminal with Command–Space. Run as yourself, without `sudo`.

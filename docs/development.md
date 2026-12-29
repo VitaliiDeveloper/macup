@@ -4,6 +4,8 @@
 
 ## Build and test
 
+Anyone can build, modify and test macup to submit a contribution. Read section 6 of the [Macup Community License](https://github.com/VitaliiDeveloper/macup/blob/main/LICENSE) before submitting. You keep ownership and grant permission to use your contribution in commercial products including Macup Desktop.
+
 ```bash
 ./build.sh
 ```
@@ -113,7 +115,7 @@ These commands leave the files being measured alone. The check writes a report a
 
 - Verify a release archive with `gh attestation verify ARCHIVE --repo VitaliiDeveloper/macup` for releases built with attestations.
 - The [tap workflow](https://github.com/VitaliiDeveloper/homebrew-macup/actions/workflows/update.yml) independently detects new stable releases twice an hour. It verifies the tag-bound attestation, Apple signature and archive checksum, tests both upgrade and installation, then updates the tap. Its manual trigger also tests the current release. No tap credentials are stored in macup.
-- For manual recovery, `tools/bump-formula.sh X.Y.Z [TAP_DIR]` points the Homebrew tap's `Formula/macup.rb` at that archive (URL and SHA-256, once the asset exists), shows the diff and prints the commit and push commands; `--commit` commits in the tap, nothing is ever pushed. The tap defaults to `~/Documents/Work-Projects/homebrew-macup`.
+- For manual recovery, `tools/bump-formula.sh X.Y.Z [TAP_DIR]` updates the URL, SHA-256 and license in the Homebrew tap's `Formula/macup.rb` from the published archive. It stops on an unknown license, shows the diff on success and prints the commit and push commands. `--commit` commits in the tap without pushing. The tap defaults to `~/Documents/Work-Projects/homebrew-macup`.
 - `tools/screenshots.sh` rebuilds macup and writes `check.svg`, `summary.svg` and `menu.svg` in `docs/images` using a fake home and simulated sizes. The README’s `preview.svg` and the [walkthrough’s](first-check.md) `guide-*.svg` files are separate excerpts. Check their text against sanitized terminal captures with `tools/screenshots/ansi2svg.py` and verify readability at phone width.
 
 Release notes are in [CHANGELOG.md](https://github.com/VitaliiDeveloper/macup/blob/main/CHANGELOG.md); the history of the port from bash is in [swift-port-plan.md](https://github.com/VitaliiDeveloper/macup/blob/main/docs/swift-port-plan.md).

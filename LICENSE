@@ -1,110 +1,136 @@
-# Functional Source License, Version 1.1, MIT Future License
+Macup Community License 1.0
 
-## Abbreviation
+Copyright 2026 Vitalii Lavreniuk and Macup contributors
+Licensor: Vitalii Lavreniuk
+Business licensing and other permissions: lavreniuk.vitalii@gmail.com
 
-FSL-1.1-MIT
+1. Scope
 
-## Notice
+"Software" means the Macup command-line tool (CLI), its engine, source
+code, builds, scripts, documentation and other project materials provided
+with these terms, subject to section 7. Anyone may view and study the
+public source. If you do not accept these terms, do not exercise rights
+under this license. No rights are granted except as expressly stated.
 
-Copyright 2026 Vitalii Lavreniuk
+Macup Desktop is the Licensor's separately licensed paid application.
+This license grants no right to use Macup Desktop. A valid Macup Desktop
+license covers use of the bundled engine through that application within
+the scope of the Desktop license, without a separate CLI fee. It grants
+no standalone CLI rights. You may use the standalone CLI independently
+under these terms.
 
-## Terms and Conditions
+2. Free use
 
-### Licensor ("We")
+The Licensor grants eligible users a free, worldwide, non-exclusive,
+non-transferable license to download, build, install, run and privately
+modify the Software and make the copies needed for the uses below.
+There is no revenue limit.
 
-The party offering the Software under these Terms and Conditions.
+- As an individual, you may maintain your own Macs for yourself, including
+  as a sole proprietor. Having a job or clients does not disqualify you.
+  Working on a client's project on your own Mac does not by itself make
+  maintenance of that Mac a service for the client.
+- The owners, employees and members of a company, organization or team
+  of up to 3 people may use the Software for internal maintenance of
+  Macs the organization owns or leases and personal Macs they use for
+  its work.
 
-### The Software
+Count everyone who owns, works for, contracts for or belongs to the
+organization or team, whether or not they use the Software. Include its
+affiliates (entities that control it, are controlled by it or share its
+control). Count each person once across the whole group. A team inside
+a larger organization counts as that whole organization. If the count
+exceeds 3, obtain a business license before further organizational use.
 
-The "Software" is each version of the software that we make available under
-these Terms and Conditions, as indicated by our inclusion of these Terms and
-Conditions with the Software.
+3. Paid business use
 
-### License Grant
+Use by or on behalf of an organization, company or team of more than
+3 people requires a paid business license in advance, even for internal
+use or on a personally owned Mac. Using the Software to provide services
+to a client, including checking, updating or cleaning a client's Mac,
+also requires a paid business license in advance, regardless of either
+party's size or whether you charge for the work. The Licensor may agree
+in writing to a free trial.
 
-Subject to your compliance with this License Grant and the Patents,
-Redistribution and Trademark clauses below, we hereby grant you the right to
-use, copy, modify, create derivative works, publicly perform, publicly display
-and redistribute the Software for any Permitted Purpose identified below.
+A business license takes effect when the Licensor and customer agree in
+writing on the customer, versions, authorized users, term and fee, and
+the agreed fee is paid. During that term the Licensor grants the customer
+a worldwide, non-exclusive, non-transferable license for its authorized
+users to copy, build, install, run and privately modify the covered
+versions for internal use and to perform services for clients. Clients
+who receive only the service or its reports need no separate license.
+Clients who keep or run the Software need their own rights to do so.
+The other sections still apply unless the Licensor expressly agrees
+otherwise in writing.
 
-### Permitted Purpose
+4. Automation and outputs
 
-A Permitted Purpose is any purpose other than a Competing Use. A Competing Use
-means making the Software available to others in a commercial product or
-service that:
+Within your permitted use you may run scheduled tasks, use private
+scripts and interfaces, and process CLI output, including JSON and live
+events. You may not use automation to give others access beyond that
+permitted use.
 
-1. substitutes for the Software;
+The Licensor claims no ownership of your data or results. You may use,
+share and sell reports and other results from permitted use, including
+after the license ends. This grants no rights to distribute the Software
+itself or to disclose third-party data without permission.
 
-2. substitutes for any other product or service we offer using the Software
-   that exists as of the date we make the Software available; or
+5. Restrictions
 
-3. offers the same or substantially similar functionality as the Software.
+Unless the Licensor separately authorizes it in writing, you may not:
 
-Permitted Purposes specifically include using the Software:
+- sell, rent, sublicense, redistribute or make the Software or a modified
+  version available to others, even for free or under another name
+- copy its code into another product, embed or bundle the Software, or
+  offer its functionality to others as a hosted service, API, plugin
+  or white-label product
+- use the Software to provide others with a graphical interface, wrapper
+  or integration that exposes its functionality, including by invoking
+  a separately installed CLI or processing its JSON or event stream
+- remove or obscure license, copyright or attribution notices
 
-1. for your internal use and access;
+These restrictions are subject to the permissions in sections 2, 3, 4,
+6 and 7. A business license alone does not authorize redistribution or
+offering a competing interface. No trademark or endorsement rights are
+granted.
 
-2. for non-commercial education;
+6. Contributions
 
-3. for non-commercial research; and
+Anyone may copy, modify and test the Software solely to prepare and
+submit a contribution to the official Macup repository. You may share
+the changes there for review. This exception does not cover production use.
 
-4. in connection with professional services that you provide to a licensee
-   using the Software in accordance with these Terms and Conditions.
+You retain ownership of your contributions. By intentionally submitting
+a contribution for inclusion under these terms, you confirm that you
+have the right to do so and grant the Licensor a perpetual, worldwide,
+irrevocable, non-exclusive, royalty-free right to use, reproduce, modify,
+display, distribute, sublicense and sell that contribution as part of
+Macup, including Macup Desktop, and their derivatives under these or
+other terms, including commercial terms. A separate written contribution
+agreement controls if it differs.
 
-### Patents
+7. Other rights and earlier versions
 
-To the extent your use for a Permitted Purpose would necessarily infringe our
-patents, the license grant above includes a license under our patents. If you
-make a claim against any party that the Software infringes or contributes to
-the infringement of any patent, then your patent license to the Software ends
-immediately.
+These terms do not limit rights granted independently by applicable law,
+the hosting platform's terms (including public forks on GitHub) or
+another license. Third-party components remain under their own terms.
 
-### Redistribution
+Earlier grants remain in effect for the material released under them.
+Versions through 3.2.0 were released under MIT. Versions released under
+FSL-1.1-MIT starting with 3.3.0 retain that license, including the
+irrevocable grant of MIT rights two years after each version was made
+available. This Community License has no automatic conversion to MIT.
 
-The Terms and Conditions apply to all copies, modifications and derivatives of
-the Software.
+8. Termination and liability
 
-If you redistribute any copies, modifications or derivatives of the Software,
-you must include a copy of or a link to these Terms and Conditions and not
-remove any copyright notices provided in or with the Software.
+Your rights under this license end if you breach its terms. Business
+rights also end when the agreed term expires. Stop using the Software
+under the expired or terminated rights and delete copies held solely
+under them. Sections 4 (rights in outputs), 5, 6 (rights in contributions),
+7 and 8 survive termination.
 
-### Disclaimer
-
-THE SOFTWARE IS PROVIDED "AS IS" AND WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING WITHOUT LIMITATION WARRANTIES OF FITNESS FOR A PARTICULAR
-PURPOSE, MERCHANTABILITY, TITLE OR NON-INFRINGEMENT.
-
-IN NO EVENT WILL WE HAVE ANY LIABILITY TO YOU ARISING OUT OF OR RELATED TO THE
-SOFTWARE, INCLUDING INDIRECT, SPECIAL, INCIDENTAL OR CONSEQUENTIAL DAMAGES,
-EVEN IF WE HAVE BEEN INFORMED OF THEIR POSSIBILITY IN ADVANCE.
-
-### Trademarks
-
-Except for displaying the License Details and identifying us as the origin of
-the Software, you have no right under these Terms and Conditions to use our
-trademarks, trade names, service marks or product names.
-
-## Grant of Future License
-
-We hereby irrevocably grant you an additional license to use the Software under
-the MIT license that is effective on the second anniversary of the date we make
-the Software available. On or after that date, you may use the Software under
-the MIT license, in which case the following will apply:
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of
-this software and associated documentation files (the "Software"), to deal in
-the Software without restriction, including without limitation the rights to
-use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
-of the Software, and to permit persons to whom the Software is furnished to do
-so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+To the extent permitted by applicable law, the Software is provided as is,
+without warranties of any kind, including merchantability, fitness for a
+particular purpose and non-infringement. To that extent the Licensor and
+contributors are not liable for damages arising from the Software or its use.
+Nothing here excludes liability or rights that cannot lawfully be excluded.

@@ -2,7 +2,7 @@
 public struct Arguments: Equatable {
     /// One-off commands (2.9's arguments.sh's CMD); they run before any check, update or cleanup.
     public enum Command: String, CaseIterable {
-        case lang, last, history, reports, tasks, config, selfUpdate = "self_update", uninstall, schedule, help, version
+        case lang, last, history, reports, tasks, config, selfUpdate = "self_update", uninstall, schedule, docs, help, version
     }
 
     public var dry = false
@@ -106,6 +106,7 @@ public struct Arguments: Equatable {
             case "config", "--config": result.command = .config
             case "self-update", "selfupdate", "upgrade": result.command = .selfUpdate
             case "uninstall": result.command = .uninstall
+            case "docs": result.command = .docs
             case "help", "-h", "--help": result.command = .help
             case "version", "-v", "--version": result.command = .version
             default:

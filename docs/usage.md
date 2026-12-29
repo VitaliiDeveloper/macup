@@ -15,6 +15,7 @@ This checks update feeds and saves a report. It skips Claude server probes and o
 | Command | What you get |
 | --- | --- |
 | `macup` | [Interactive menu](#use-the-menu). Type `q` to quit |
+| `macup docs` | Open the [web guide](https://macup.pages.dev/) in your default browser. On 3.8.0 and earlier, use the link |
 | `macup storage scan "$HOME/Downloads"` | [Largest files and folders](storage.md), without a report |
 | `macup last` | [Latest report](#reports-and-history) summary |
 | `macup tasks` | Task IDs and status |

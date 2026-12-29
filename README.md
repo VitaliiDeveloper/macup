@@ -73,6 +73,7 @@ Control–C leaves earlier changes in place. [Check the result](docs/first-check
 | Command | Purpose |
 | --- | --- |
 | `macup` | [Menu](docs/usage.md#use-the-menu). Type `q` to quit. Empty Return starts a plain check |
+| `macup docs` | Open the [web guide](https://macup.pages.dev/) in your default browser. On 3.8.0 and earlier, use the link |
 | `macup storage duplicates "$HOME/Downloads"` | [Find duplicate files](docs/storage.md#find-exact-duplicates) |
 | `macup storage apps` | List [installed apps and related data](docs/storage.md#inspect-installed-apps) |
 | `macup storage ai` | Measure [AI storage](docs/storage.md#inspect-ai-storage) |

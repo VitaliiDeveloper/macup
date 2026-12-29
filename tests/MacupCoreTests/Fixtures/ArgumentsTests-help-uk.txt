@@ -18,6 +18,7 @@
   macup self-update  Встановити свіжу версію з GitHub (через Homebrew: brew upgrade macup)
   macup schedule     Необов'язково: перевірка за розкладом зі сповіщенням (weekly, daily, off)
   macup uninstall    Видалити macup і все, що він створив; --yes без питання
+  macup docs         Відкрити документацію в стандартному браузері
   macup help         Ця довідка
 
 Місце на диску (використовуй абсолютні шляхи без символічних посилань)

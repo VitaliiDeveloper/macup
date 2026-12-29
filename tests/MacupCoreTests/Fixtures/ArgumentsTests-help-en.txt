@@ -18,6 +18,7 @@ Commands
   macup self-update  Install the latest macup from GitHub (with Homebrew: brew upgrade macup)
   macup schedule     Optional: a scheduled check with a notification (weekly, daily, off)
   macup uninstall    Remove macup and everything it made; --yes skips the question
+  macup docs         Open the web guide in your default browser
   macup help         This help
 
 Storage (use absolute paths without symbolic links)

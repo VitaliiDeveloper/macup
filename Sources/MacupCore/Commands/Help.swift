@@ -25,6 +25,7 @@ public enum Help {
               macup self-update  Встановити свіжу версію з GitHub (через Homebrew: brew upgrade macup)
               macup schedule     Необов'язково: перевірка за розкладом зі сповіщенням (weekly, daily, off)
               macup uninstall    Видалити macup і все, що він створив; --yes без питання
+              macup docs         Відкрити документацію в стандартному браузері
               macup help         Ця довідка
 
             Місце на диску (використовуй абсолютні шляхи без символічних посилань)
@@ -106,6 +107,7 @@ public enum Help {
               macup self-update  Установить свежую версию с GitHub (через Homebrew: brew upgrade macup)
               macup schedule     Необязательно: проверка по расписанию с уведомлением (weekly, daily, off)
               macup uninstall    Удалить macup и всё, что он создал; --yes без вопроса
+              macup docs         Открыть документацию в браузере по умолчанию
               macup help         Эта справка
 
             Место на диске (используйте абсолютные пути без символических ссылок)
@@ -187,6 +189,7 @@ public enum Help {
               macup self-update  Install the latest macup from GitHub (with Homebrew: brew upgrade macup)
               macup schedule     Optional: a scheduled check with a notification (weekly, daily, off)
               macup uninstall    Remove macup and everything it made; --yes skips the question
+              macup docs         Open the web guide in your default browser
               macup help         This help
 
             Storage (use absolute paths without symbolic links)

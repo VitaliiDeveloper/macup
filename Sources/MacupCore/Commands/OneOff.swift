@@ -50,6 +50,11 @@ public enum OneOff {
             out.write("macup \(Env.version)\n")
         case .help:
             out.write(Help.text(lang: context.lang, colors: context.colors, conf: env.paths.tildify(env.conf)))
+        case .docs:
+            let url = "https://macup.pages.dev/"
+            let status = runTool(["open", url], context.shell)
+            if status != 0 { Shell.writeText(url + "\n", to: 2) }
+            return status
         case .tasks:
             out.write(TasksCommand.text(context, json: arguments.json))
         case .history:

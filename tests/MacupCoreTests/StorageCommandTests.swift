@@ -41,7 +41,7 @@ final class StorageCommandTests: XCTestCase {
     }
 
     func testConsumedStorageKeepsLegacyReadOnlyCommands() throws {
-        for command in ["apps", "help", "--help", "-h", "version", "--version", "-v",
+        for command in ["apps", "docs", "help", "--help", "-h", "version", "--version", "-v",
                         "last", "--last", "history", "--history", "tasks", "--tasks", "reports", "--reports"] {
             let joined = try Arguments.parse([command, "--only=storage"])
             XCTAssertEqual(try Arguments.parse([command, "--only", "storage"]), joined, command)
@@ -59,7 +59,7 @@ final class StorageCommandTests: XCTestCase {
             "storage review /one", "storage review /one --file relative", "storage review /one --related /two",
             "storage review-app /One.app --related /two --related /two", "storage review-app /One.app --file /two",
             "storage trash", "storage trash --token second", "storage trash first second", "storage trash first --token",
-            "storage trash first --token first", "storage trash first --token clean", "storage trash first --token --yes",
+            "storage trash first --token first", "storage trash first --token clean", "storage trash first --token docs", "storage trash first --token --yes",
             "storage trash first --pick key", "storage trash first --yes", "storage trash first --events",
             "storage trash first --exclude-dir /one", "storage trash first uninstall", "storage scan /one clean",
             "storage apps update", "clean --pick storage apps", "uninstall --yes storage apps", "reports storage apps",
